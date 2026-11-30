@@ -102,7 +102,7 @@ The **USPS share** comes from the first of these that applies:
 
 1. **The product's own split**, if it had at least 5 shipments **we paid for** last month. For example 3 USPS and 7 UPS gives 30% USPS.
     - **Collect and third-party UPS shipments are left out.** The customer chose UPS and paid for it, so they say nothing about our choice. Who paid comes from the UPS invoice lines in the cost report.
-    - UPS shipments not yet on an imported invoice (invoices lag a few weeks) can't be checked, so they count as ours.
+    - UPS shipments not yet on an imported invoice (invoices lag a few weeks) can't be checked yet. They count at the product's checked split: if 10 of its 11 checked UPS shipments were collect, only 1 in 11 of the unchecked ones counts as ours. With nothing checked yet, they all count as ours.
 2. **The warehouse's split at this weight:** the share of that warehouse's packages in the product's weight band that went USPS. Bands: under 1 lb, 1–5, 5–10, 10–20, 20–50, 50–150 lb, by the product's **USPS** billable weight (its real weight class). A warehouse needs 20 packages in the band; otherwise the company's split for the band is used.
 3. **No shipments in the band at all:** the cheaper carrier.
 
@@ -229,12 +229,13 @@ The blended cost is an expected average, not a quote for one order. These are it
 - **A month of orders is thin** for slow movers; they fall back to stock or the company split.
 - **Surcharges are one ratio per warehouse and weight band.** Within a band, a big box pays more handling than a small one, and a delivery-area address more than a city one.
 - **The warehouse carrier mix is a habit at a weight**, not the product's. A product sold mostly through a retailer that requires UPS, with fewer than 5 of our own shipments a month, will cost more than shown.
-- **Recent UPS shipments** aren't on an invoice yet, so the tool can't yet tell if they were collect; they count as ours until the next cost report.
+- **Recent UPS shipments** aren't on an invoice yet, so the tool estimates who paid from the product's checked shipments until the next cost report.
 - **USPS cubic pricing** and USPS extras a quote doesn't include aren't modelled.
 - **Quotes go to one ZIP per zone**, so a zone's price is that ZIP's price.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share | 06103 stayed at 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and all counted as ours |
 | Nov 25, 2026 | A product's own carrier split leaves out collect and third-party UPS shipments | Customers who ship on their own UPS account choose the carrier; counting them made products look UPS-heavy (06103: 18 of 20 were Home Depot's) |
 | Nov 24, 2026 | Salsify gets the cheapest carrier as a 3rd value; Carrier choice report added | Requested by the shipping team |
 | Nov 23, 2026 | Default carrier method = our actual carrier mix | Cheapest carrier was 15–26% under what we paid below 10 lb; the actual mix landed within 4% |

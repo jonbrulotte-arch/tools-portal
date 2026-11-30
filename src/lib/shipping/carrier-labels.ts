@@ -15,3 +15,14 @@ export function carrierCounts(carriers: Record<string, number> | null | undefine
     .map(([c, n]) => `${n} ${CARRIER_LABELS[c] ?? c}`)
     .join(", ");
 }
+
+/**
+ * How many of a product's UPS shipments not yet on an invoice ("UPS pending") to count as ours: the same share as
+ * its UPS shipments whose payer is known (a product whose checked UPS shipments are 10 of 11 collect is mostly
+ * shipped collect), else all of them. `rate` is that prepaid share, or null when none is known yet.
+ */
+export function pendingAsOurs(carriers: Record<string, number> | null | undefined): { pending: number; ours: number; rate: number | null } {
+  const pending = carriers?.["UPS pending"] ?? 0, prepaid = carriers?.UPS ?? 0, collect = carriers?.["UPS collect"] ?? 0;
+  const rate = prepaid + collect > 0 ? prepaid / (prepaid + collect) : null;
+  return { pending, ours: rate == null ? pending : pending * rate, rate };
+}

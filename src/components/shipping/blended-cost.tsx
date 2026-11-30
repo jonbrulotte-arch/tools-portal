@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { BlendDetail, BlendSummary } from "@/lib/shipping/blended-view";
+import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
 
 const money = (v: number | null) => (v == null ? "—" : `$${v.toFixed(2)}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -44,7 +45,7 @@ export function BlendedCell({ b, origins }: { b: BlendSummary | null; origins: {
 export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail; origins: { code: string; name: string }[]; showCells?: boolean }) {
   const name = (c: string) => origins.find((o) => o.code === c)?.name ?? c;
   const collect = b.shipmentCarriers?.["UPS collect"] ?? 0;
-  const pending = b.shipmentCarriers?.["UPS pending"] ?? 0;
+  const { pending, rate: pendingRate } = pendingAsOurs(b.shipmentCarriers);
   const zones = [...new Set(b.cells.map((c) => c.zone))].sort((x, y) => x - y);
   const used = origins.filter((o) => b.cells.some((c) => c.origin === o.code));
   return (
@@ -78,7 +79,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
       <p className="text-sm text-gray-700">
         Carrier:{" "}
         {b.carrier.source === "product" && b.carrier.shipments
-          ? `${pct(b.carrier.shipments.usps / (b.carrier.shipments.usps + b.carrier.shipments.ups))} USPS, ${pct(b.carrier.shipments.ups / (b.carrier.shipments.usps + b.carrier.shipments.ups))} UPS, from this product's own ${b.carrier.shipments.usps + b.carrier.shipments.ups} shipments last month${pending ? ` (${pending} UPS not matched to a UPS invoice yet, so who paid isn't known: counted as ours)` : ", all prepaid"}`
+          ? `${pct(b.carrier.shipments.usps / (b.carrier.shipments.usps + b.carrier.shipments.ups))} USPS, ${pct(b.carrier.shipments.ups / (b.carrier.shipments.usps + b.carrier.shipments.ups))} UPS, from this product's own ${Math.round(b.carrier.shipments.usps + b.carrier.shipments.ups)} shipments last month we paid for`
           : Object.entries(b.carrier.uspsShare)
               .map(([o, s]) =>
                 b.carrier.method === "cheapest" || s == null
@@ -87,6 +88,10 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
               )
               .join(" · ")}
         {collect > 0 && `. ${collect} UPS collect/third-party shipment${collect === 1 ? " is" : "s are"} left out: the customer chose the carrier and paid for it`}
+        {pending > 0 &&
+          `. ${pending} UPS shipment${pending === 1 ? " isn't" : "s aren't"} on a UPS invoice yet, so who paid isn't known: ${
+            pendingRate == null ? "counted as ours" : `counted at this product's known split (${pct(pendingRate)} of its checked UPS shipments were ours), so about ${Math.round(pending * pendingRate * 10) / 10} as ours`
+          }`}
         {Object.values(b.carrier.upsUplift).some((v) => v > 0) &&
           `. UPS includes surcharges: ${Object.entries(b.carrier.upsUplift)
             .filter(([, v]) => v > 0)

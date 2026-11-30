@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandIndex, blendedCost, cellCost, mixFrom, ownUspsShare, realityCheck, upsUpliftFrom, uspsShareFor, warehouseShare, type ProductRate } from "@/lib/shipping/blended-cost";
+import { bandIndex, blendedCost, cellCost, mixFrom, ownUspsShare, pendingAsOurs, realityCheck, upsUpliftFrom, uspsShareFor, warehouseShare, type ProductRate } from "@/lib/shipping/blended-cost";
 import type { ItemInventory } from "@/lib/shipping/mango-inventory";
 
 const origins = [{ code: "LV", name: "Las Vegas, NV" }, { code: "GV", name: "Groveport, OH" }];
@@ -201,7 +201,12 @@ describe("carrier mix and UPS surcharges", () => {
     expect(ownUspsShare({ UPS: 2, USPS: 2 })).toBeNull(); // 4 is too few
     // collect/third-party UPS doesn't count (the customer chose UPS); UPS not invoiced yet counts as ours
     expect(ownUspsShare({ UPS: 2, "UPS collect": 15, USPS: 1 })).toBeNull();
-    expect(ownUspsShare({ UPS: 3, "UPS pending": 1, "UPS collect": 15, USPS: 1 })).toEqual({ share: 0.2, ups: 4, usps: 1 });
+    // UPS not invoiced yet: counted at the product's checked split when it has one, else all as ours
+    expect(ownUspsShare({ "UPS pending": 4, USPS: 1 })).toEqual({ share: 0.2, ups: 4, usps: 1 });
+    expect(ownUspsShare({ UPS: 4, "UPS pending": 4, USPS: 2 })).toEqual({ share: 0.2, ups: 8, usps: 2 });
+    // 06103 (Nov 30): 1 USPS, 1 UPS prepaid, 10 collect, 17 not invoiced → 17 × 1/11 ≈ 1.5 ours: too few, warehouse split
+    expect(pendingAsOurs({ USPS: 1, UPS: 1, "UPS collect": 10, "UPS pending": 17 })).toMatchObject({ pending: 17, rate: 1 / 11 });
+    expect(ownUspsShare({ USPS: 1, UPS: 1, "UPS collect": 10, "UPS pending": 17 })).toBeNull();
     // too few → the warehouse's split at its weight
     expect(blendedCost(rates, m, share, { ups: 2, usps: 2 }, { UPS: 2, USPS: 2 }).carrier).toMatchObject({ source: "warehouse", uspsShare: { LV: 0.75 } });
     // cheapest-carrier setting ignores the product's own split

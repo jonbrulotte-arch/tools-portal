@@ -1,4 +1,5 @@
-import { CARRIER_LABELS, carrierCounts } from "@/lib/shipping/carrier-labels";
+import { CARRIER_LABELS, carrierCounts, pendingAsOurs } from "@/lib/shipping/carrier-labels";
+export { pendingAsOurs };
 import { prisma } from "@/lib/prisma";
 import { getSetting, type BlendSettings } from "@/lib/settings";
 import { ZONES, upsTier, uspsTier } from "@/lib/shipping/weights";
@@ -299,12 +300,12 @@ function cellOpts(mix: MixData, origin: string, w: Partial<BilledWeights> | null
 }
 
 /**
- * The product's own USPS share, from its UPS and USPS shipments last month (Mango), when it has at least
- * MIN_OWN_SHIPMENTS of them; otherwise null and the warehouse's split at its weight is used.
+ * The product's own USPS share, from its UPS and USPS shipments last month (Mango) that we paid for, when it has at
+ * least MIN_OWN_SHIPMENTS of them; otherwise null and the warehouse's split at its weight is used.
  */
 export function ownUspsShare(carriers: Record<string, number> | null | undefined): { share: number; ups: number; usps: number } | null {
   // collect/third-party UPS shipments are left out: the customer chose the carrier, and we didn't pay for them
-  const ups = (carriers?.UPS ?? 0) + (carriers?.["UPS pending"] ?? 0), usps = carriers?.USPS ?? 0;
+  const ups = (carriers?.UPS ?? 0) + pendingAsOurs(carriers).ours, usps = carriers?.USPS ?? 0;
   return ups + usps >= MIN_OWN_SHIPMENTS ? { share: usps / (ups + usps), ups, usps } : null;
 }
 
