@@ -66,15 +66,15 @@ The warehouse share says how a product's orders divide between Las Vegas and Gro
 
 | # | Rule | Share used | Shown as |
 | --- | --- | --- | --- |
-| 1 | 5 or more shipments last month (UPS and USPS) | Their split, e.g. 11 Groveport and 3 Las Vegas → 79% / 21% | Own shipments |
+| 1 | 5 or more shipments we paid for last month (UPS and USPS) | Their split, e.g. 11 Groveport and 3 Las Vegas → 79% / 21% | Own shipments |
 | 2 | Stocked in one warehouse only | 100% from there | One warehouse (may understate) |
 | 3 | Stocked in both | 100% from the warehouse with most of the stock (equal stock → company split) | Most stock (may understate) |
-| 4 | Not stocked, 1–4 shipments | Their split | Few shipments |
+| 4 | Not stocked, 1–4 shipments we paid for | Their split | Few shipments |
 | 5 | No Mango data, or no stock and no shipments | Company-wide split: each warehouse's share of all our prepaid packages | Company split |
 
 **How a shipment is placed in a warehouse.** Each order on the product's Mango page has a tracking number. If it's in an imported cost report, the report says which warehouse shipped it (works for USPS and UPS). Otherwise a UPS number contains our shipper account, which maps to a warehouse. FedEx, freight and labels not yet in a cost report can't be placed and aren't counted.
 
-**Collect shipments count here.** A Home Depot order billed to Home Depot's UPS account still leaves from our warehouse, so it counts toward the warehouse split (but not toward the carrier choice in Step 5).
+**Only shipments we paid for count.** Collect and third-party shipments (a Home Depot order on Home Depot's UPS account, for example) are left out, as in Step 5: this analysis is about our own shipping, and a retailer's orders can come from a different warehouse than ours. UPS shipments not on an invoice yet count at the product's checked prepaid share.
 
 **Why "may understate":** rules 2 and 3 send every order from one warehouse, including customers the other warehouse normally serves. The tool uses that warehouse's usual zone mix, which leans toward its nearby zones, so the cost can be low. These products are flagged.
 
@@ -202,7 +202,7 @@ Each product's blended cost is written weekly to one Salsify property as four va
 | # | Value | Example |
 | --- | --- | --- |
 | 1 | Blended cost, to the cent | `17.12` |
-| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 UPS shipments last month: all Groveport, OH` |
+| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 UPS shipments we paid for last month: all Groveport, OH` |
 | 3 | Cheapest carrier for the product, on average over its orders (`USPS`, `UPS`, or `Unknown`) | `USPS` |
 | 4 | Date pushed (Pacific time) | `2026-11-23` |
 
@@ -235,6 +235,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Nov 30, 2026 | The warehouse split also leaves out collect and third-party shipments | The analysis is for our own shipping; Home Depot's orders were only in the same data |
 | Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share | 06103 stayed at 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and all counted as ours |
 | Nov 25, 2026 | A product's own carrier split leaves out collect and third-party UPS shipments | Customers who ship on their own UPS account choose the carrier; counting them made products look UPS-heavy (06103: 18 of 20 were Home Depot's) |
 | Nov 24, 2026 | Salsify gets the cheapest carrier as a 3rd value; Carrier choice report added | Requested by the shipping team |

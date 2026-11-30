@@ -25,6 +25,8 @@ export type ItemInventory = {
   shipmentCarriers: Record<string, number>;
   /** Placed shipments billed collect or to a third party, per warehouse. */
   collectShipments: Record<string, number>;
+  /** Placed UPS shipments not on an imported invoice yet, per warehouse. */
+  pendingShipments: Record<string, number>;
   otherShipments: number;
   unitsLastMonth: number | null;
   snapshotAt: string | null;
@@ -76,7 +78,7 @@ export async function refreshItemInventory(s: ShippingRatesSettings, part: strin
   try {
     const page = await fetchInventoryPage(s, part);
     const sum = await summarizePage(s, page);
-    const data = { description: page.description, stock: sum.stock, shipments: sum.shipments, shipmentCarriers: sum.shipmentCarriers, collectShipments: sum.collectShipments, billingChecked: true, otherShipments: sum.otherShipments, unitsLastMonth: page.unitsLastMonth, snapshotAt: page.snapshotAt, fetchedAt: new Date(), error: null, errorAt: null };
+    const data = { description: page.description, stock: sum.stock, shipments: sum.shipments, shipmentCarriers: sum.shipmentCarriers, collectShipments: sum.collectShipments, pendingShipments: sum.pendingShipments, billingChecked: true, otherShipments: sum.otherShipments, unitsLastMonth: page.unitsLastMonth, snapshotAt: page.snapshotAt, fetchedAt: new Date(), error: null, errorAt: null };
     return toItem(await prisma.productInventory.upsert({ where: { partNumber: part }, create: { partNumber: part, ...data }, update: data }));
   } catch (err) {
     const error = errorMessage(err).slice(0, 500);
@@ -103,6 +105,7 @@ export function toItem(r: Row): ItemInventory {
     shipments: (r.shipments ?? {}) as Record<string, number>,
     shipmentCarriers: billingKnown(r.shipmentCarriers as Record<string, number> | null, r.billingChecked),
     collectShipments: (r.collectShipments ?? {}) as Record<string, number>,
+    pendingShipments: (r.pendingShipments ?? {}) as Record<string, number>,
     otherShipments: r.otherShipments,
     unitsLastMonth: r.unitsLastMonth,
     snapshotAt: r.snapshotAt,

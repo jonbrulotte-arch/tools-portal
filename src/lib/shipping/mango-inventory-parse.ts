@@ -122,6 +122,7 @@ export function summarizeInventory(p: MangoInventoryPage, siteToOrigin: Record<s
   for (const [site, origin] of Object.entries(siteToOrigin)) if (p.sites[site]) stock[origin] = p.sites[site];
   const shipments: Record<string, number> = {};
   const collect: Record<string, number> = {};
+  const pending: Record<string, number> = {};
   const carriers: Record<string, number> = {};
   let other = 0;
   for (const s of p.shipments) {
@@ -133,7 +134,8 @@ export function summarizeInventory(p: MangoInventoryPage, siteToOrigin: Record<s
       shipments[origin] = (shipments[origin] ?? 0) + 1;
       carriers[carrier] = (carriers[carrier] ?? 0) + 1;
       if (carrier === "UPS collect") collect[origin] = (collect[origin] ?? 0) + 1;
+      if (carrier === "UPS pending") pending[origin] = (pending[origin] ?? 0) + 1;
     } else other++;
   }
-  return { stock, shipments, collectShipments: collect, shipmentCarriers: carriers, otherShipments: other };
+  return { stock, shipments, collectShipments: collect, pendingShipments: pending, shipmentCarriers: carriers, otherShipments: other };
 }

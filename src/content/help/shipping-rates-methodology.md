@@ -138,10 +138,10 @@ How a product's orders divide between the warehouses, from the first rule that a
 
 | # | Rule | Basis shown |
 | --- | --- | --- |
-| 1 | **5 or more shipments last month**, UPS and USPS: their split. | *Own shipments* |
+| 1 | **5 or more shipments we paid for last month**, UPS and USPS: their split. Collect and third-party shipments are left out, and UPS not invoiced yet counts at the product's checked prepaid share (as for the carrier split). | *Own shipments* |
 | 2 | **Stocked in one warehouse only**: 100% from there. | *One warehouse* (may understate) |
 | 3 | **Stocked in both**: 100% from the warehouse with **most of the stock**, as that's the one that usually ships it. Equal stock uses the company-wide split. | *Most stock* (may understate) |
-| 4 | **Not stocked, but 1–4 shipments**: their split. | *Few shipments* |
+| 4 | **Not stocked, but 1–4 shipments we paid for**: their split. | *Few shipments* |
 | 5 | **No Mango data, or nothing stocked and no shipments**: the company-wide split, each warehouse's share of all prepaid packages in the cost report. | *Company split* |
 
 **Placing a shipment in a warehouse.** Each order on the product's Mango page has a tracking number:
@@ -230,6 +230,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 | Nov 23, 2026 | UPS quotes raised by each warehouse's **surcharge ratio** per weight band, from the cost report. | About a third of UPS spend is charges other than freight; quotes priced by weight to a typical ZIP leave out size- and address-based ones. |
 | Nov 23, 2026 | On packages over 50 lb, all additional handling counts as already quoted. | UPS charges one additional handling per package, and the quote over 50 lb has it. |
 | Nov 23, 2026 | The carrier split's weight band comes from the USPS billable weight, not UPS's. | A 0.28 lb part that UPS bills at 2 lb was being treated as a 1–5 lb package (Las Vegas: 43% USPS) instead of an under-1 lb one (88% USPS). |
+| Nov 30, 2026 | The warehouse split also uses only the shipments we paid for. | The analysis is for our own shipping; a retailer's collect orders can come from a different warehouse than ours. |
 | Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share. | 06103 still priced 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and were all counted as ours. |
 | Nov 25, 2026 | A product's own carrier split leaves out **collect and third-party UPS** shipments; the dialog shows them apart. | Customers who ship collect choose UPS themselves, so counting them made products look like they ship on the wrong carrier. |
 | Nov 23, 2026 | A product with 5+ UPS/USPS shipments last month uses its own carrier split. | Its own history beats the warehouse's habit at its weight, for example for parts sold mostly through retailers that require UPS. |

@@ -26,7 +26,7 @@ describe("Mango inventory page", () => {
 
   it("maps sites and UPS accounts to warehouses (Buffalo ignored)", () => {
     const s = summarizeInventory(parseInventoryPage(page, "56831"), { "0": "LV", "3": "GV" }, UPS_ACCOUNTS);
-    expect(s).toEqual({ stock: { LV: { onHand: 0, allocated: 0 }, GV: { onHand: 1319, allocated: 16 } }, shipments: { GV: 2 }, collectShipments: {}, shipmentCarriers: { "UPS pending": 2 }, otherShipments: 1 });
+    expect(s).toEqual({ stock: { LV: { onHand: 0, allocated: 0 }, GV: { onHand: 1319, allocated: 16 } }, shipments: { GV: 2 }, collectShipments: {}, pendingShipments: { GV: 2 }, shipmentCarriers: { "UPS pending": 2 }, otherShipments: 1 });
   });
 
   it("places other carriers' shipments by the cost reports' tracking-number record", () => {

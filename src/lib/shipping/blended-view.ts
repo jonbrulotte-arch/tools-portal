@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { loadQuotes, loadHistory } from "@/lib/shipping/analysis";
 import { loadInventory, type ItemInventory } from "@/lib/shipping/mango-inventory";
-import { blendedCost, loadMix, realityCheck, warehouseShare, type BilledWeights, type BlendCell, type BlendedCost, type MixData, type ProductRate } from "@/lib/shipping/blended-cost";
+import { blendedCost, loadMix, ourShipments, realityCheck, warehouseShare, type BilledWeights, type BlendCell, type BlendedCost, type MixData, type ProductRate } from "@/lib/shipping/blended-cost";
 
 // Server-side reads that put the blended cost on screen: the per-product summary (Products table,
 // detail dialog, CSV, Product quote) and the reality check card.
@@ -26,6 +26,8 @@ export type BlendSummary = {
   /** Shipments per carrier (see CARRIER_LABELS), and those billed collect or to a third party per warehouse. */
   shipmentCarriers: Record<string, number>;
   collectShipments: Record<string, number>;
+  /** Shipments we paid for per warehouse (what the warehouse split uses). */
+  ourShipments: Record<string, number>;
   otherShipments: number;
   inventoryAsOf: string | null;
   inventoryError: string | null;
@@ -64,6 +66,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     shipments: item?.shipments ?? {},
     shipmentCarriers: item?.shipmentCarriers ?? {},
     collectShipments: item?.collectShipments ?? {},
+    ourShipments: item ? ourShipments(item) : {},
     otherShipments: item?.otherShipments ?? 0,
     inventoryAsOf: item?.fetchedAt ?? null,
     inventoryError: item?.error ?? null,

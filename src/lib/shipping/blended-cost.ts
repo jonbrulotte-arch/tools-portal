@@ -172,11 +172,26 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /**
  * How the product's orders split between warehouses:
- *  1. its own shipments last month (UPS and USPS), when there are at least 5;
+ *  1. its own shipments last month that we paid for (UPS and USPS; collect/third-party left out, UPS not invoiced
+ *     yet counted at the product's checked prepaid share), when there are at least 5;
  *  2. otherwise where it's stocked: one warehouse → 100% there; both → 100% from the one with the most stock
  *     (that's the warehouse that usually ships it);
  *  3. otherwise its few shipments, else the company-wide split.
  */
+/**
+ * A product's shipments last month that we paid for, per warehouse: all of them less the collect/third-party ones,
+ * with UPS not invoiced yet counted at the product's checked prepaid share (as the carrier split does).
+ */
+export function ourShipments(inv: Pick<ItemInventory, "shipments" | "shipmentCarriers" | "collectShipments" | "pendingShipments">): Record<string, number> {
+  const { rate } = pendingAsOurs(inv.shipmentCarriers);
+  return Object.fromEntries(
+    Object.entries(inv.shipments ?? {}).map(([o, n]) => {
+      const pending = inv.pendingShipments?.[o] ?? 0;
+      return [o, Math.max(0, n - (inv.collectShipments?.[o] ?? 0) - (rate == null ? 0 : pending * (1 - rate)))];
+    }),
+  );
+}
+
 export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<MixData, "originSplit">, origins: { code: string; name: string }[]): WarehouseShare {
   const name = (c: string) => origins.find((o) => o.code === c)?.name ?? c;
   const codes = origins.map((o) => o.code);
@@ -187,15 +202,20 @@ export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<
   };
   if (!inv || !inv.fetchedAt) return company(inv?.error ? `No Mango data (${inv.error}): company-wide split` : "No Mango data yet: company-wide split");
 
-  const shipped = codes.filter((c) => (inv.shipments[c] ?? 0) > 0);
-  const nShip = shipped.reduce((a, c) => a + inv.shipments[c], 0);
+  const ours = ourShipments(inv);
+  const shipped = codes.filter((c) => (ours[c] ?? 0) > 0);
+  const nShip = shipped.reduce((a, c) => a + ours[c], 0);
+  const collect = inv.shipmentCarriers?.["UPS collect"] ?? 0;
   const fromShipments = (basis: ShareBasis): WarehouseShare => {
-    const shares = Object.fromEntries(shipped.map((c) => [c, inv.shipments[c] / nShip]));
+    const shares = Object.fromEntries(shipped.map((c) => [c, ours[c] / nShip]));
     const top = shipped.sort((a, b) => shares[b] - shares[a])[0];
-    const kinds = Object.entries(inv.shipmentCarriers ?? {}).filter(([, n]) => n > 0);
-    const one = kinds.length === 1 ? ` ${CARRIER_LABELS[kinds[0][0]] ?? kinds[0][0]}` : "";
-    const how = kinds.length > 1 ? ` (${carrierCounts(inv.shipmentCarriers)})` : "";
-    const label = `${basis === "few-shipments" ? "From only" : "From"} ${nShip}${one} shipment${nShip === 1 ? "" : "s"} last month${how}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
+    const mine = Object.fromEntries(Object.entries(inv.shipmentCarriers ?? {}).filter(([k, n]) => n > 0 && k !== "UPS collect"));
+    const kinds = Object.keys(mine);
+    const n = Math.round(nShip * 10) / 10;
+    const one = kinds.length === 1 && n === mine[kinds[0]] ? ` ${CARRIER_LABELS[kinds[0]] ?? kinds[0]}` : "";
+    const how = kinds.length > 1 || (kinds.length === 1 && !one) ? ` (${carrierCounts(mine)})` : "";
+    const left = collect ? `; ${collect} UPS collect/third-party left out` : "";
+    const label = `${basis === "few-shipments" ? "From only" : "From"} ${n}${one} shipment${n === 1 ? "" : "s"} we paid for last month${how}${left}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
     return { shares, basis, label, understates: false };
   };
   if (nShip >= MIN_OWN_SHIPMENTS) return fromShipments("shipments");

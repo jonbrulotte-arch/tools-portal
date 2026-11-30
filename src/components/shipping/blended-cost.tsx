@@ -114,10 +114,11 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
             </p>
             <p className="text-gray-600">
               Shipments last month (UPS and USPS): {(b.shipments[o.code] ?? 0).toLocaleString()}
-              {(b.collectShipments?.[o.code] ?? 0) > 0 && (
+              {(b.shipments[o.code] ?? 0) > 0 && (b.ourShipments?.[o.code] ?? b.shipments[o.code]) !== b.shipments[o.code] && (
                 <>
                   {" "}
-                  ({((b.shipments[o.code] ?? 0) - b.collectShipments[o.code]).toLocaleString()} prepaid, {b.collectShipments[o.code].toLocaleString()} collect/third-party)
+                  (about {(Math.round((b.ourShipments[o.code] ?? 0) * 10) / 10).toLocaleString()} we paid for
+                  {(b.collectShipments?.[o.code] ?? 0) > 0 ? `; ${b.collectShipments[o.code].toLocaleString()} collect/third-party` : ""})
                 </>
               )}
             </p>
