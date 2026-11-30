@@ -41,7 +41,7 @@ Quote one product from both warehouses to every zone.
 Many products ship from either Las Vegas or Groveport, and the cost depends on where the customer is. The **Blended cost** column on the Products tab gives one expected shipping cost per unit:
 
 - **Warehouse share**: how this product's orders split between the warehouses. It's read from Mango every night:
-  - **Own shipments**: if the product had at least 5 shipments **we paid for** last month (UPS and USPS), its own split is used. Each tracking number is matched to the warehouse that shipped it. Collect and third-party shipments (the customer's own UPS account) are left out; the product's details show them apart, for example *From 6 shipments we paid for last month (1 USPS, 5 UPS prepaid); 15 UPS collect/third-party left out*.
+  - **Own shipments**: if the product had at least 5 shipments **we paid for** last month (UPS and USPS), its own split is used. Each tracking number is matched to the warehouse that shipped it. Collect and third-party shipments (the customer's own UPS account) are left out; the product's details show the shipments used (for example *From 6 of our shipments last month (1 USPS, 5 UPS)*), and a footnote lists the collect shipments not counted.
   - **One warehouse**: if it's stocked in only one warehouse, 100% is from there.
   - **Most stock**: if it's stocked in both, 100% is from the warehouse holding most of the stock, which is the one that usually ships it.
   - **Company split**: if Mango has no data, the company-wide split from the cost report is used.

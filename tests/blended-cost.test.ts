@@ -33,14 +33,14 @@ describe("warehouse share", () => {
     const s = warehouseShare(inv({ shipments: { GV: 11, LV: 3 }, shipmentCarriers: { UPS: 5, USPS: 9 }, stock: { LV: { onHand: 5, allocated: 0 } } }), mix, origins);
     expect(s).toMatchObject({ basis: "shipments", understates: false });
     expect(s.shares.GV).toBeCloseTo(11 / 14);
-    expect(s.label).toBe("From 14 shipments we paid for last month (9 USPS, 5 UPS prepaid): 79% Groveport, OH");
+    expect(s.label).toBe("From 14 of our shipments last month (9 USPS, 5 UPS): 79% Groveport, OH");
     // USPS-only products now have their own split too
-    expect(warehouseShare(inv({ shipments: { LV: 6 }, shipmentCarriers: { USPS: 6 } }), mix, origins)).toMatchObject({ basis: "shipments", shares: { LV: 1 }, label: "From 6 USPS shipments we paid for last month: all Las Vegas, NV" });
+    expect(warehouseShare(inv({ shipments: { LV: 6 }, shipmentCarriers: { USPS: 6 } }), mix, origins)).toMatchObject({ basis: "shipments", shares: { LV: 1 }, label: "From 6 of our USPS shipments last month: all Las Vegas, NV" });
   });
   it("names collect shipments apart from the ones we paid for", () => {
     const s = warehouseShare(inv({ shipments: { LV: 21 }, shipmentCarriers: { UPS: 5, "UPS collect": 15, USPS: 1 }, collectShipments: { LV: 15 } }), mix, origins);
     expect(s).toMatchObject({ basis: "shipments", shares: { LV: 1 } });
-    expect(s.label).toBe("From 6 shipments we paid for last month (1 USPS, 5 UPS prepaid); 15 UPS collect/third-party left out: all Las Vegas, NV");
+    expect(s.label).toBe("From 6 of our shipments last month (1 USPS, 5 UPS): all Las Vegas, NV");
   });
   it("splits warehouses on the shipments we paid for, not the collect ones", () => {
     // Groveport ships the retailer's collect orders, Las Vegas our own: the split follows ours
@@ -54,7 +54,7 @@ describe("warehouse share", () => {
   it("one warehouse stocked: 100% there, flagged as possibly understated", () => {
     const s = warehouseShare(inv({ stock: { LV: { onHand: 0, allocated: 0 }, GV: { onHand: 1319, allocated: 16 } }, shipments: { GV: 2 } }), mix, origins);
     expect(s).toMatchObject({ shares: { GV: 1 }, basis: "stock-one", understates: true });
-    expect(s.label).toMatch(/Stocked in Groveport, OH only .*may understate/);
+    expect(s.label).toBe("Stocked in Groveport, OH only (too few of our own shipments last month to use their split)");
   });
   it("both stocked, few shipments, no data, and no record fall back sensibly", () => {
     // stocked in both: the warehouse with most of the stock ships it (13017: Groveport 1,283 of 1,763)
@@ -62,7 +62,7 @@ describe("warehouse share", () => {
     expect(both).toMatchObject({ basis: "stock-both", shares: { GV: 1 }, understates: true });
     expect(both.label).toMatch(/^Stocked in both; ships from Groveport, OH, which has most of the stock \(73%\)/);
     expect(warehouseShare(inv({ stock: { LV: { onHand: 9, allocated: 0 }, GV: { onHand: 9, allocated: 0 } } }), mix, origins)).toMatchObject({ basis: "stock-both", shares: { LV: 0.4, GV: 0.6 } });
-    expect(warehouseShare(inv({ shipments: { LV: 2 } }), mix, origins)).toMatchObject({ basis: "few-shipments", shares: { LV: 1 }, label: "From only 2 shipments we paid for last month: all Las Vegas, NV" });
+    expect(warehouseShare(inv({ shipments: { LV: 2 } }), mix, origins)).toMatchObject({ basis: "few-shipments", shares: { LV: 1 }, label: "From only 2 of our shipments last month: all Las Vegas, NV" });
     expect(warehouseShare(inv(), mix, origins)).toMatchObject({ basis: "company", label: "No stock or shipment data in Mango: company-wide split" });
     expect(warehouseShare(null, mix, origins)).toMatchObject({ basis: "company", label: "No Mango data yet: company-wide split" });
     expect(warehouseShare(inv({ fetchedAt: null, error: "Mango answered HTTP 500" }), mix, origins).label).toMatch(/No Mango data \(Mango answered HTTP 500\)/);

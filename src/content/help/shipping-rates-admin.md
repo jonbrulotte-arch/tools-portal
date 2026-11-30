@@ -143,7 +143,7 @@ One Salsify property gets four values per product, always in this order:
 | # | Value | Example |
 | --- | --- | --- |
 | 1 | The blended cost, amount only | `17.12` |
-| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 UPS shipments we paid for last month: all Groveport, OH` |
+| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 of our UPS shipments last month: all Groveport, OH` |
 | 3 | The cheapest carrier for the product: `USPS` or `UPS` (`Unknown` if no zone has both prices) | `USPS` |
 | 4 | The date it was pushed (Pacific) | `2026-11-23` |
 

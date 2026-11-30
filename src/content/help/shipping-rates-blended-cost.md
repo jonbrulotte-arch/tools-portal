@@ -202,7 +202,7 @@ Each product's blended cost is written weekly to one Salsify property as four va
 | # | Value | Example |
 | --- | --- | --- |
 | 1 | Blended cost, to the cent | `17.12` |
-| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 UPS shipments we paid for last month: all Groveport, OH` |
+| 2 | A note: `OK: …` with how the warehouse split was decided, or every issue with the price | `OK: from 13 of our UPS shipments last month: all Groveport, OH` |
 | 3 | Cheapest carrier for the product, on average over its orders (`USPS`, `UPS`, or `Unknown`) | `USPS` |
 | 4 | Date pushed (Pacific time) | `2026-11-23` |
 

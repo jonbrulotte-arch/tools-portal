@@ -1,4 +1,4 @@
-import { CARRIER_LABELS, carrierCounts, pendingAsOurs } from "@/lib/shipping/carrier-labels";
+import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
 export { pendingAsOurs };
 import { prisma } from "@/lib/prisma";
 import { getSetting, type BlendSettings } from "@/lib/settings";
@@ -205,19 +205,19 @@ export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<
   const ours = ourShipments(inv);
   const shipped = codes.filter((c) => (ours[c] ?? 0) > 0);
   const nShip = shipped.reduce((a, c) => a + ours[c], 0);
-  const collect = inv.shipmentCarriers?.["UPS collect"] ?? 0;
   const fromShipments = (basis: ShareBasis): WarehouseShare => {
     const shares = Object.fromEntries(shipped.map((c) => [c, ours[c] / nShip]));
     const top = shipped.sort((a, b) => shares[b] - shares[a])[0];
-    const mine = Object.fromEntries(Object.entries(inv.shipmentCarriers ?? {}).filter(([k, n]) => n > 0 && k !== "UPS collect"));
-    const kinds = Object.keys(mine);
-    const n = Math.round(nShip * 10) / 10;
-    const one = kinds.length === 1 && n === mine[kinds[0]] ? ` ${CARRIER_LABELS[kinds[0]] ?? kinds[0]}` : "";
-    const how = kinds.length > 1 || (kinds.length === 1 && !one) ? ` (${carrierCounts(mine)})` : "";
-    const left = collect ? `; ${collect} UPS collect/third-party left out` : "";
-    const label = `${basis === "few-shipments" ? "From only" : "From"} ${n}${one} shipment${n === 1 ? "" : "s"} we paid for last month${how}${left}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
+    // our shipments only, by carrier (collect/third-party ones aren't mentioned: the footnote accounts for them)
+    const usps = inv.shipmentCarriers?.USPS ?? 0;
+    const n = Math.max(1, Math.round(nShip)), ups = Math.max(0, n - usps);
+    const known = Object.values(inv.shipmentCarriers ?? {}).some((x) => x > 0);
+    const kind = !known || (usps && ups) ? "" : usps ? " USPS" : " UPS";
+    const how = known && usps && ups ? ` (${usps} USPS, ${ups} UPS)` : "";
+    const label = `${basis === "few-shipments" ? "From only" : "From"} ${n} of our${kind} shipment${n === 1 ? "" : "s"} last month${how}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
     return { shares, basis, label, understates: false };
   };
+  const tooFew = nShip > 0 ? " (too few of our own shipments last month to use their split)" : "";
   if (nShip >= MIN_OWN_SHIPMENTS) return fromShipments("shipments");
 
   const stocked = codes.filter((c) => (inv.stock[c]?.onHand ?? 0) > 0);
@@ -225,7 +225,7 @@ export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<
     return {
       shares: { [stocked[0]]: 1 },
       basis: "stock-one",
-      label: `Stocked in ${name(stocked[0])} only (uses ${name(stocked[0])}'s usual zone mix, so it may understate the cost)`,
+      label: `Stocked in ${name(stocked[0])} only${tooFew}`,
       understates: true,
     };
   }
