@@ -190,6 +190,10 @@ So bands from 50 lb up get no surcharge, whatever the cost report shows. If the 
 - **The carrier mix** is a warehouse's habit at a weight, not this product's. A product sold mostly through a retailer that requires UPS will cost more than shown.
 - **USPS cubic pricing** for small, dense parcels isn't modelled.
 
+### Channel filter (optional)
+
+With **Only count selected channels** on (Settings → Blended cost method), everything above is worked out from the newest cost report's packages in the ticked channels only (a package's channel is its UPS reference 5, else its marketplace; no channel = left out): zone mix, residential share, company warehouse split, carrier mix per weight band, and the UPS surcharge ratio (from those packages' own charges). A product's own shipments count only from ticked channels (its cost report channel, else Mango's marketplace name). The reality check and the Carrier choice report use the same packages. Off, or with nothing ticked, every prepaid package counts.
+
 ## 8. Reality check
 
 This checks the **method**, not each product. It uses the newest processed cost report and the newest finished quote run (live preferred; a run still going, cancelled or failed is skipped). For each billed-weight band (under 1 lb, 1–5, 5–10, 10–20, 20–50, 50–150 lb) it compares, for the cost report's own shipments:
@@ -230,6 +234,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 | Nov 23, 2026 | UPS quotes raised by each warehouse's **surcharge ratio** per weight band, from the cost report. | About a third of UPS spend is charges other than freight; quotes priced by weight to a typical ZIP leave out size- and address-based ones. |
 | Nov 23, 2026 | On packages over 50 lb, all additional handling counts as already quoted. | UPS charges one additional handling per package, and the quote over 50 lb has it. |
 | Nov 23, 2026 | The carrier split's weight band comes from the USPS billable weight, not UPS's. | A 0.28 lb part that UPS bills at 2 lb was being treated as a 1–5 lb package (Las Vegas: 43% USPS) instead of an under-1 lb one (88% USPS). |
+| Dec 2, 2026 | Optional **channel filter** (Settings): only the ticked channels' packages and orders feed the model, the reality check and the Carrier choice report. Off by default. | Some customers ship prepaid on our account under agreements that dictate the carrier, which skewed the carrier mix (Groveport under 1 lb: 39% USPS, mostly from retailer channels that always go UPS). |
 | Nov 30, 2026 | The warehouse split also uses only the shipments we paid for. | The analysis is for our own shipping; a retailer's collect orders can come from a different warehouse than ours. |
 | Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share. | 06103 still priced 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and were all counted as ours. |
 | Nov 25, 2026 | A product's own carrier split leaves out **collect and third-party UPS** shipments; the dialog shows them apart. | Customers who ship collect choose UPS themselves, so counting them made products look like they ship on the wrong carrier. |

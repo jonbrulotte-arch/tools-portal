@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { loadHistory, loadQuotes } from "@/lib/shipping/analysis";
 import { loadMix, realityCheck, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
+import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
+import { filteredHistory } from "@/lib/shipping/blended-view";
 import { channelOf, filterChoices, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
 
 // Server-side reads for the Carrier choice report (page and Excel export).
@@ -37,17 +39,24 @@ export async function loadCarrierChoice() {
     report: report ? { fileName: report.fileName, dateFrom: report.dateFrom?.toISOString() ?? null, dateTo: report.dateTo?.toISOString() ?? null } : null,
     run: run ? { mode: run.mode, at: run.createdAt.toISOString() } : null,
   };
-  if (!mix || !report || !run) return { ...base, problem: "no-data" as const, rows: [] as ChoiceRow[], modelTotal: null };
-  if (!report._count.packages) return { ...base, problem: "no-packages" as const, rows: [] as ChoiceRow[], modelTotal: null };
-  const [packages, quotes, history] = await Promise.all([prisma.shippingPackage.findMany({ where: { reportId: report.id } }), loadQuotes(run.id), loadHistory(report.id)]);
+  if (!mix || !report || !run) return { ...base, problem: "no-data" as const, rows: [] as ChoiceRow[], modelTotal: null, channels: null };
+  if (!report._count.packages) return { ...base, problem: "no-packages" as const, rows: [] as ChoiceRow[], modelTotal: null, channels: null };
+  const set = mix.filter?.applied ? includedChannels(s.blend.channels) : null;
+  const [all, quotes, history] = await Promise.all([
+    prisma.shippingPackage.findMany({ where: { reportId: report.id } }),
+    loadQuotes(run.id),
+    set ? filteredHistory(report.id, s.blend.channels) : loadHistory(report.id).then((h) => h.map((x) => ({ ...x, total: x.avg * x.count }))),
+  ]);
+  // with the channel filter on, only the counted channels' packages (the same ones the blended cost uses)
+  const packages = all.filter((p) => countsChannel(set, packageChannel(p)));
   const chart = quotes.map((q) => ({ service: q.service, origin: q.origin, zone: q.zone, weight: q.weight, amount: q.amount }));
   const rows = priceChoices(
     packages.map((p) => ({ ...p, carrier: p.carrier === "USPS" ? ("USPS" as const) : ("UPS" as const), shippedAt: p.shippedAt?.toISOString() ?? null })),
     chart,
     mix,
   );
-  const modelTotal = realityCheck(history.map((h) => ({ ...h, total: h.avg * h.count })), chart, mix).carrierChoice;
-  return { ...base, problem: null, rows, modelTotal };
+  const modelTotal = realityCheck(history, chart, mix).carrierChoice;
+  return { ...base, problem: null, rows, modelTotal, channels: set ? { include: s.blend.channels?.include ?? [], kept: packages.length, total: all.length } : null };
 }
 
 export const TABLE_LIMIT = 500;
@@ -64,6 +73,8 @@ export async function carrierChoiceView(filter: ChoiceFilter) {
     run: data.run,
     problem: data.problem,
     modelTotal: data.modelTotal,
+    /** The channel filter (Settings), when on: which channels count and how many packages it kept. */
+    channelFilter: data.channels,
     /** All packages that went on the more expensive carrier, before the filter. */
     overall: overall.totals,
     summary: summarizeChoices(shown, (c) => name.get(c) ?? c),

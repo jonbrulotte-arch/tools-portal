@@ -24,6 +24,7 @@ const COUNTED: Record<ProductShipment["counted"], { label: string; variant: "suc
   pending: { label: "Not invoiced yet", variant: "warning", title: "Not on an imported UPS invoice yet: counted at this product's own rate" },
   collect: { label: "Collect: not counted", variant: "secondary", title: "Billed to the customer's or a third party's UPS account: they chose the carrier" },
   "not-placed": { label: "Not placed", variant: "secondary", title: "FedEx, freight, or not in an imported cost report yet" },
+  "other-channel": { label: "Other channel: not counted", variant: "secondary", title: "The channel filter (Settings) doesn't count this channel" },
 };
 
 function ProductShipments({ data, name }: { data: BlendShipments; name: (c: string) => string }) {
@@ -41,13 +42,14 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
             {n(list.length)} in Mango{data.product.readAt ? ` (read ${formatDateTime(data.product.readAt)})` : ""}: {n(count("ours"))} counted as ours
             {pending ? `, ${n(pending)} not invoiced yet (counted at ${data.product.pendingRate == null ? "100%" : pct(data.product.pendingRate)})` : ""}
             {count("collect") ? `, ${n(count("collect"))} collect/third-party (not counted)` : ""}
+            {count("other-channel") ? `, ${n(count("other-channel"))} from channels the filter doesn't count` : ""}
             {count("not-placed") ? `, ${n(count("not-placed"))} not placed in a warehouse` : ""}. Paid, zone and weight come from the cost report when the package is in it.
           </p>
           <TableWrap>
             <thead>
               <tr>
                 <Th>Shipped</Th>
-                <Th>Marketplace</Th>
+                <Th title="UPS reference 5 or marketplace from the cost report, else Mango's marketplace">Channel</Th>
                 <Th>Customer PO</Th>
                 <Th>SO</Th>
                 <Th>Tracking</Th>
@@ -67,7 +69,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
               {list.map((s) => (
                 <Tr key={s.tracking}>
                   <Td className="whitespace-nowrap">{s.shipDate?.slice(0, 10) || s.orderDate?.slice(0, 10) || "—"}</Td>
-                  <Td>{s.marketplace ?? "—"}</Td>
+                  <Td>{s.channel ?? s.marketplace ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{s.po ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{s.so ?? "—"}</Td>
                   <Td className="whitespace-nowrap font-mono text-xs">{s.tracking}</Td>
@@ -96,7 +98,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
   );
 }
 
-function Warehouse({ w, report, packagesKept, productSplit }: { w: WarehouseBand; report: BlendShipments["report"]; packagesKept: boolean; productSplit: boolean }) {
+function Warehouse({ w, report, packagesKept, productSplit, counting }: { w: WarehouseBand; report: BlendShipments["report"]; packagesKept: boolean; productSplit: boolean; counting: string[] | null }) {
   const [allChannels, setAllChannels] = useState(false);
   const total = w.usps + w.ups;
   const c = w.charges;
@@ -106,6 +108,7 @@ function Warehouse({ w, report, packagesKept, productSplit }: { w: WarehouseBand
       <h4 className="text-sm font-semibold text-gray-900">
         {w.name}: our packages {w.band === "Under 1 lb" ? "under 1 lb" : `at ${w.band}`} in the cost report{report?.from ? ` (${day(report.from)} – ${day(report.to)})` : ""}
       </h4>
+      {counting && <p className="text-xs text-gray-500">Channel filter on: counting only {counting.join(", ")}. Other channels are listed below for reference, greyed out.</p>}
       <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
         <li>
           <span className="font-medium">Carrier mix:</span>{" "}
@@ -142,9 +145,10 @@ function Warehouse({ w, report, packagesKept, productSplit }: { w: WarehouseBand
             </thead>
             <tbody>
               {channels.map((r) => (
-                <Tr key={r.channel}>
+                <Tr key={r.channel} className={r.counted ? undefined : "text-gray-400"}>
                   <Td className="max-w-[14rem] truncate" title={r.channel}>
                     {r.channel}
+                    {!r.counted && <span className="ml-1 text-xs">(not counted)</span>}
                   </Td>
                   <Td className="text-right tabular-nums">{n(r.usps)}</Td>
                   <Td className="text-right tabular-nums">{n(r.ups)}</Td>
@@ -244,7 +248,7 @@ export function BlendShipmentsDrill({ drill, origins, shares, productSplit }: { 
         <div className="space-y-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
           <ProductShipments data={data} name={name} />
           {data.warehouses.map((w) => (
-            <Warehouse key={w.origin} w={w} report={data.report} packagesKept={data.packagesKept} productSplit={productSplit} />
+            <Warehouse key={w.origin} w={w} report={data.report} packagesKept={data.packagesKept} productSplit={productSplit} counting={data.channels} />
           ))}
           {!data.warehouses.length && <p className="text-sm text-gray-500">No cost report or billable weight to show the warehouse packages for.</p>}
         </div>

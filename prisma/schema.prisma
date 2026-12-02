@@ -754,6 +754,12 @@ model ShippingPackage {
   shipRef      String?
   destCompany  String?
   destState    String?
+  /// UPS charges in the surcharge ratio's buckets (null on USPS labels and on reports processed before they were kept)
+  freight        Float?
+  fuel           Float?
+  residential    Float?
+  weightHandling Float?
+  other          Float?
 
   @@index([reportId, carrier])
 }

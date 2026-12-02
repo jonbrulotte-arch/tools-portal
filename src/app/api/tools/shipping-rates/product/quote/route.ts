@@ -8,7 +8,7 @@ import { productQuoteSchema } from "@/lib/shipping/product-schema";
 import { SHIPPING_TOOL } from "@/lib/shipping/access";
 import { refreshItemInventory } from "@/lib/shipping/mango-inventory";
 import { loadMix } from "@/lib/shipping/blended-cost";
-import { blendFor, rateOf } from "@/lib/shipping/blended-view";
+import { blendFor, rateOf, withChannelFilter } from "@/lib/shipping/blended-view";
 
 // Quotes one product (weight + size) to every zone from the chosen warehouses and compares with the rate chart.
 export async function POST(req: Request) {
@@ -25,7 +25,8 @@ export async function POST(req: Request) {
       body.inventory ? refreshItemInventory(s, body.partNumber) : Promise.resolve(null),
       loadMix(),
     ]);
-    const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, inventory);
+    const filtered = inventory ? (await withChannelFilter([inventory], s.blend.channels))[0] : null;
+    const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, filtered);
     const failed = result.rows.filter((r) => r.error).length;
     await logAudit({
       action: "shipping.product_quoted",

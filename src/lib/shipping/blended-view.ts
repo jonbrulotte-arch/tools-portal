@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import type { ChannelFilter } from "@/lib/settings";
+import { channelFilteredInventory, counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 import { getSetting } from "@/lib/settings";
 import { loadQuotes, loadHistory } from "@/lib/shipping/analysis";
 import { loadInventory, type ItemInventory } from "@/lib/shipping/mango-inventory";
@@ -28,6 +30,8 @@ export type BlendSummary = {
   collectShipments: Record<string, number>;
   /** Shipments we paid for per warehouse (what the warehouse split uses). */
   ourShipments: Record<string, number>;
+  /** The channel filter (Settings), when on: the channels counted, whether it applied, and the product's shipments it left out. */
+  channels: { include: string[]; applied: boolean; kept: number; total: number; otherShipments: number; listMissing: boolean } | null;
   otherShipments: number;
   inventoryAsOf: string | null;
   inventoryError: string | null;
@@ -40,7 +44,27 @@ export type BlendContext = { mix: MixData | null; origins: { code: string; name:
 
 export async function blendContext(parts: string[]): Promise<BlendContext> {
   const [mix, s, inventory] = await Promise.all([loadMix(), getSetting("shippingRates"), loadInventory(parts)]);
-  return { mix, origins: s.origins, inventory };
+  return { mix, origins: s.origins, inventory: new Map((await withChannelFilter([...inventory.values()], s.blend.channels)).map((i) => [i.partNumber, i])) };
+}
+
+/**
+ * Products' shipment counts with only the channels the filter counts (Settings → Blended cost method), each shipment's
+ * channel taken from the cost report's record of its tracking number, else Mango's marketplace. Unchanged when the
+ * filter is off.
+ */
+export async function withChannelFilter(items: ItemInventory[], filter: ChannelFilter | null | undefined): Promise<ItemInventory[]> {
+  const set = includedChannels(filter);
+  if (!set) return items;
+  const trackings = [...new Set(items.flatMap((i) => (i.shipmentList ?? []).map((x) => x.tracking.toUpperCase())))];
+  const byTracking = new Map<string, string | null>();
+  for (let i = 0; i < trackings.length; i += 5000) {
+    const rows = await prisma.shippingPackage.findMany({ where: { tracking: { in: trackings.slice(i, i + 5000) } }, select: { tracking: true, channel: true, marketplace: true } });
+    for (const r of rows) byTracking.set(r.tracking.toUpperCase(), packageChannel(r));
+  }
+  return items.map((i) => {
+    const f = channelFilteredInventory(i, set, byTracking);
+    return { ...f, otherChannels: f.otherChannels, channelListMissing: f.listMissing };
+  });
 }
 
 /** A product's rate per warehouse/zone/service: the live quote, else the rate chart's price. */
@@ -69,6 +93,9 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     shipmentCarriers: item?.shipmentCarriers ?? {},
     collectShipments: item?.collectShipments ?? {},
     ourShipments: item ? ourShipments(item) : {},
+    channels: ctx.mix.filter
+      ? { include: ctx.mix.filter.include, applied: ctx.mix.filter.applied, kept: ctx.mix.filter.kept, total: ctx.mix.filter.total, otherShipments: item?.otherChannels ?? 0, listMissing: item?.channelListMissing ?? false }
+      : null,
     otherShipments: item?.otherShipments ?? 0,
     inventoryAsOf: item?.fetchedAt ?? null,
     inventoryError: item?.error ?? null,
@@ -100,6 +127,22 @@ export async function ratesForItems(itemIds: string[]): Promise<Map<string, Prod
   return out;
 }
 
+/** What we paid per carrier/service/warehouse/zone/weight, from the report's packages in the counted channels only. */
+export async function filteredHistory(reportId: string, filter: ChannelFilter | null | undefined) {
+  const set = includedChannels(filter);
+  const rows = await prisma.shippingPackage.findMany({ where: { reportId }, select: { carrier: true, service: true, origin: true, zone: true, billedWeight: true, cost: true, channel: true, marketplace: true } });
+  const m = new Map<string, { carrier: string; service: string; origin: string; zone: number; weight: number; count: number; total: number }>();
+  for (const r of rows) {
+    if (!countsChannel(set, packageChannel(r))) continue;
+    const k = [r.carrier, r.service, r.origin, r.zone, r.billedWeight].join("|");
+    const h = m.get(k) ?? { carrier: r.carrier, service: r.service, origin: r.origin, zone: r.zone, weight: r.billedWeight, count: 0, total: 0 };
+    h.count++;
+    h.total += r.cost;
+    m.set(k, h);
+  }
+  return [...m.values()];
+}
+
 /** The reality check card: newest cost report vs the newest finished quote run (live preferred). */
 export async function loadRealityCheck() {
   const [mix, report, run, s] = await Promise.all([
@@ -109,12 +152,12 @@ export async function loadRealityCheck() {
     getSetting("shippingRates"),
   ]);
   if (!mix || !report || !run) return null;
-  const [history, quotes] = await Promise.all([loadHistory(report.id), loadQuotes(run.id)]);
+  const [history, quotes] = await Promise.all([mix.filter?.applied ? filteredHistory(report.id, s.blend.channels) : loadHistory(report.id).then((h) => h.map((x) => ({ ...x, total: x.avg * x.count }))), loadQuotes(run.id)]);
   const check = realityCheck(
-    history.map((h) => ({ ...h, total: h.avg * h.count })),
+    history,
     quotes.map((q) => ({ service: q.service, origin: q.origin, zone: q.zone, weight: q.weight, amount: q.amount })),
     mix,
   );
-  return { ...check, reportFrom: report.dateFrom?.toISOString() ?? null, reportTo: report.dateTo?.toISOString() ?? null, runAt: run.createdAt.toISOString(), runMode: run.mode, origins: s.origins.map((o) => ({ code: o.code, name: o.name })) };
+  return { ...check, filter: mix.filter ?? null, reportFrom: report.dateFrom?.toISOString() ?? null, reportTo: report.dateTo?.toISOString() ?? null, runAt: run.createdAt.toISOString(), runMode: run.mode, origins: s.origins.map((o) => ({ code: o.code, name: o.name })) };
 }
 export type RealityCheckView = NonNullable<Awaited<ReturnType<typeof loadRealityCheck>>>;

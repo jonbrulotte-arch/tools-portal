@@ -68,6 +68,8 @@ Click a product to see the details: the cost, the range, how the split was decid
 
 Shipments are listed one by one from inventory reads made after Dec 2, 2026; read inventory again to see them for a product read earlier.
 
+If your managers have turned on **Only count selected channels** (Settings), the details say which channels are counted, and the drill-down marks shipments and channels that aren't.
+
 The full formulas and a worked example are in *Shipping Rates Generator: methodology & calculations*.
 
 **Product quote** shows the same blended cost for any part you look up. While quoting, it reads that part's stock and shipments from Mango. Quote both warehouses for a complete blend. If you type the dimensions without a part number, the company-wide split is used.

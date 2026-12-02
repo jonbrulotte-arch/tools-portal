@@ -34,6 +34,8 @@ Five sources feed the blended cost. Prices come from the carriers; everything th
 
 **Simulated prices.** If the tool is in simulated mode (no live carrier access), every figure is labelled Simulated and nothing is pushed to Salsify.
 
+**Optional channel filter.** Some customers ship prepaid on our account under agreements that dictate the carrier (retailer routing guides that require UPS even for a 0.2 lb part). With *Only count selected channels* on (Settings → Blended cost method), only the ticked channels' packages and orders (for example Amazon, eBay, Walmart) feed every step below, the reality check and the Carrier choice report. A package's channel is its UPS reference 5, else its marketplace; packages with no channel are left out. Off by default.
+
 ## Step 1: the weight each carrier bills
 
 Carriers bill the **greater of the actual weight and the dimensional (DIM) weight**, and each carrier has its own rule. So a product has two billable weights, one per carrier.
@@ -235,6 +237,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 2, 2026 | Optional channel filter: only the ticked channels' packages and orders shape the cost | Retailers with routing guides that require UPS skewed the carrier mix (Groveport under 1 lb: 39% USPS) |
 | Nov 30, 2026 | The warehouse split also leaves out collect and third-party shipments | The analysis is for our own shipping; Home Depot's orders were only in the same data |
 | Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share | 06103 stayed at 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and all counted as ours |
 | Nov 25, 2026 | A product's own carrier split leaves out collect and third-party UPS shipments | Customers who ship on their own UPS account choose the carrier; counting them made products look UPS-heavy (06103: 18 of 20 were Home Depot's) |

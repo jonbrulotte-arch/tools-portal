@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { bandIndex, loadMix, uspsShareFor, WEIGHT_BANDS, MIN_BAND_MIX_SHIPMENTS, type MixData } from "@/lib/shipping/blended-cost";
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
+import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 import { toItem } from "@/lib/shipping/mango-inventory";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 import type { UpsChargeTotals } from "@/lib/shipping/report";
@@ -28,8 +29,10 @@ const TABLE_ROWS = 200;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export type ProductShipment = ShipmentRecord & {
-  /** How it counted toward the blended cost. */
-  counted: "ours" | "collect" | "pending" | "not-placed";
+  /** How it counted toward the blended cost ("other-channel": left out by the channel filter). */
+  counted: "ours" | "collect" | "pending" | "not-placed" | "other-channel";
+  /** Its channel: the cost report's (UPS reference 5, else marketplace) for its tracking number, else Mango's marketplace. */
+  channel: string | null;
   /** From the newest cost report with this tracking number (prepaid packages only). */
   paid: number | null;
   zone: number | null;
@@ -39,7 +42,7 @@ export type ProductShipment = ShipmentRecord & {
 };
 
 export type BandPackage = { tracking: string; shippedAt: string | null; carrier: string; service: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; po: string | null; channel: string | null };
-export type ChannelRow = { channel: string; usps: number; ups: number; uspsPaid: number | null; upsPaid: number | null };
+export type ChannelRow = { channel: string; usps: number; ups: number; uspsPaid: number | null; upsPaid: number | null; counted: boolean };
 
 export type WarehouseBand = {
   origin: string;
@@ -67,6 +70,8 @@ export type BlendShipments = {
   packagesKept: boolean;
   product: { readAt: string | null; listKept: boolean; shipments: ProductShipment[]; pendingRate: number | null };
   warehouses: WarehouseBand[];
+  /** The channel filter, when applied: the channels counted. */
+  channels: string[] | null;
 };
 
 const channelOf = (p: { channel: string | null; marketplace: string | null }) => p.channel || p.marketplace || "(none)";
@@ -96,7 +101,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
   const known = list.length
     ? await prisma.shippingPackage.findMany({
         where: { tracking: { in: list.map((x) => x.tracking.toUpperCase()) } },
-        select: { tracking: true, cost: true, zone: true, billedWeight: true, actualWeight: true, service: true, report: { select: { createdAt: true } } },
+        select: { tracking: true, cost: true, zone: true, billedWeight: true, actualWeight: true, service: true, channel: true, marketplace: true, report: { select: { createdAt: true } } },
       })
     : [];
   const newest = new Map<string, (typeof known)[number]>();
@@ -104,10 +109,12 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     const t = k.tracking.toUpperCase(), had = newest.get(t);
     if (!had || had.report.createdAt < k.report.createdAt) newest.set(t, k);
   }
+  const set = mix?.filter?.applied ? includedChannels(s.blend.channels) : null;
   const shipments: ProductShipment[] = list.map((x) => {
     const k = newest.get(x.tracking.toUpperCase());
-    const counted: ProductShipment["counted"] = !x.kind ? "not-placed" : x.kind === "UPS collect" ? "collect" : x.kind === "UPS pending" ? "pending" : "ours";
-    return { ...x, counted, paid: k ? r2(k.cost) : null, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null };
+    const channel = (k ? packageChannel(k) : null) ?? x.marketplace ?? null;
+    const counted: ProductShipment["counted"] = !x.kind ? "not-placed" : x.kind === "UPS collect" ? "collect" : !countsChannel(set, channel) ? "other-channel" : x.kind === "UPS pending" ? "pending" : "ours";
+    return { ...x, channel, counted, paid: k ? r2(k.cost) : null, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null };
   });
 
   // 2. each warehouse's packages in the product's weight band
@@ -118,19 +125,21 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     const i = bandIndex(carrierLb), j = bandIndex(upsLb ?? carrierLb);
     packagesKept = (await prisma.shippingPackage.count({ where: { reportId: mix.reportId } })) > 0;
     for (const origin of q.origins) {
-      const rows = packagesKept
+      const all = packagesKept
         ? await prisma.shippingPackage.findMany({
             where: { reportId: mix.reportId, origin, billedWeight: bandFilter(i) },
             orderBy: [{ shippedAt: "desc" }, { tracking: "asc" }],
             select: { tracking: true, shippedAt: true, carrier: true, service: true, zone: true, actualWeight: true, billedWeight: true, cost: true, po: true, channel: true, marketplace: true },
           })
         : [];
-      const channels = new Map<string, { usps: number[]; ups: number[] }>();
-      for (const r of rows) {
-        const c = channels.get(channelOf(r)) ?? { usps: [], ups: [] };
+      const channels = new Map<string, { usps: number[]; ups: number[]; counted: boolean }>();
+      for (const r of all) {
+        const c = channels.get(channelOf(r)) ?? { usps: [], ups: [], counted: countsChannel(set, packageChannel(r)) };
         (r.carrier === "USPS" ? c.usps : c.ups).push(r.cost);
         channels.set(channelOf(r), c);
       }
+      // with the channel filter on, only the counted channels' packages (the ones the carrier mix and surcharges use)
+      const rows = all.filter((r) => countsChannel(set, packageChannel(r)));
       const usps = rows.filter((r) => r.carrier === "USPS"), ups = rows.filter((r) => r.carrier !== "USPS");
       const bands = mix.upsCharges?.[origin]?.bands;
       warehouses.push({
@@ -145,8 +154,8 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
         uspsPaid: avg(usps.map((r) => r.cost)),
         upsPaid: avg(ups.map((r) => r.cost)),
         byChannel: [...channels.entries()]
-          .map(([channel, c]) => ({ channel, usps: c.usps.length, ups: c.ups.length, uspsPaid: avg(c.usps), upsPaid: avg(c.ups) }))
-          .sort((a, b) => b.usps + b.ups - (a.usps + a.ups)),
+          .map(([channel, c]) => ({ channel, usps: c.usps.length, ups: c.ups.length, uspsPaid: avg(c.usps), upsPaid: avg(c.ups), counted: c.counted }))
+          .sort((a, b) => Number(b.counted) - Number(a.counted) || b.usps + b.ups - (a.usps + a.ups)),
         packages: rows.slice(0, TABLE_ROWS).map((r) => ({ tracking: r.tracking, shippedAt: r.shippedAt?.toISOString() ?? null, carrier: r.carrier, service: r.service, zone: r.zone, actualWeight: r.actualWeight, billedWeight: r.billedWeight, cost: r2(r.cost), po: r.po, channel: r.channel || r.marketplace })),
         surchargeBand: WEIGHT_BANDS[j].label,
         charges: bands?.[j] ?? null,
@@ -160,5 +169,6 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     packagesKept,
     product: { readAt: item?.fetchedAt ?? null, listKept: list.length > 0 || !item?.fetchedAt || Object.keys(item.shipments).length === 0, shipments, pendingRate: pendingAsOurs(item?.shipmentCarriers).rate },
     warehouses,
+    channels: set ? (s.blend.channels?.include ?? []) : null,
   };
 }

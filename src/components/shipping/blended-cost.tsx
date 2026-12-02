@@ -118,6 +118,10 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         {b.inventoryAsOf ? `Mango inventory read ${formatDateTime(b.inventoryAsOf)}` : "No Mango inventory read yet"}
         {b.otherShipments ? `; ${b.otherShipments} other shipment${b.otherShipments === 1 ? "" : "s"} not placed in a warehouse (FedEx, freight, or not in an imported cost report yet)` : ""}
         {collect > 0 && `. Not counted: ${collect} UPS collect/third-party shipment${collect === 1 ? "" : "s"} (shipped on the customer's account)`}
+        {b.channels &&
+          (b.channels.applied
+            ? `. Counting only ${b.channels.include.join(", ")}: ${b.channels.kept.toLocaleString()} of ${b.channels.total.toLocaleString()} packages in the cost report${b.channels.otherShipments ? `, and ${b.channels.otherShipments} of this product's shipments from other channels left out` : ""}${b.channels.listMissing ? " (read inventory again to apply it to this product's own shipments)" : ""}`
+            : ". The channel filter isn't applied yet: import the cost report again so its packages are kept one by one")}
         {pending > 0 &&
           `. ${pending} recent UPS shipment${pending === 1 ? " isn't" : "s aren't"} invoiced yet, so ${pending === 1 ? "it counts" : "they count"} ${
             pendingRate == null ? "as ours" : `at this product's own rate (about ${Math.round(pending * pendingRate * 10) / 10})`

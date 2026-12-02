@@ -1,4 +1,5 @@
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
+import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 export { pendingAsOurs };
 import { prisma } from "@/lib/prisma";
 import { getSetting, type BlendSettings } from "@/lib/settings";
@@ -55,6 +56,18 @@ export type MixData = {
   /** Share of all shipments per warehouse. */
   originSplit: Record<string, number>;
   shipments: number;
+  /** The channel filter (Settings), when on: whether it could be applied, and how many packages it kept. */
+  filter?: MixFilter;
+};
+export type MixFilter = {
+  include: string[];
+  applied: boolean;
+  /** Why it isn't applied: the report has no package rows (processed before they were kept). */
+  reason?: "no-packages";
+  kept: number;
+  total: number;
+  /** False when the report has no per-package charges yet: the UPS surcharge ratios then use every package. */
+  chargesFiltered: boolean;
 };
 
 type AggRow = { origin: string; zone: number; carrier: string; service: string; count: number; weight?: number };
@@ -131,18 +144,103 @@ export function mixFrom(
   };
 }
 
-/** Mixes from the newest processed cost report, or null if there isn't one. */
+export type PackageForMix = {
+  origin: string;
+  zone: number;
+  carrier: string;
+  service: string;
+  billedWeight: number;
+  channel: string | null;
+  marketplace: string | null;
+  freight: number | null;
+  fuel: number | null;
+  residential: number | null;
+  weightHandling: number | null;
+  other: number | null;
+};
+
+/**
+ * Pure: the cost report's totals rebuilt from its package rows, keeping only the packages whose channel counts: the
+ * per-origin/zone/service/weight counts `mixFrom` takes, and each warehouse's UPS charges overall and per weight band
+ * (null when the rows carry no charges, i.e. the report was processed before they were kept).
+ */
+export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number } {
+  const agg = new Map<string, AggRow>();
+  const charges: Record<string, UpsCharges> = {};
+  let kept = 0, withCharges = 0;
+  const noCharges = (): UpsChargeTotals => ({ packages: 0, freight: 0, fuel: 0, residential: 0, weightHandling: 0, other: 0 });
+  for (const p of rows) {
+    if (!countsChannel(set, packageChannel(p))) continue;
+    kept++;
+    const k = [p.origin, p.zone, p.carrier, p.service, p.billedWeight].join("|");
+    const a = agg.get(k) ?? { origin: p.origin, zone: p.zone, carrier: p.carrier, service: p.service, weight: p.billedWeight, count: 0 };
+    a.count++;
+    agg.set(k, a);
+    if (p.carrier === "UPS" && p.freight != null) {
+      withCharges++;
+      const c = (charges[p.origin] ??= { ...noCharges(), bands: WEIGHT_BANDS.map(noCharges) });
+      for (const t of [c, c.bands![bandIndex(p.billedWeight)]]) {
+        t.packages++;
+        t.freight += p.freight;
+        t.fuel += p.fuel ?? 0;
+        t.residential += p.residential ?? 0;
+        t.weightHandling += p.weightHandling ?? 0;
+        t.other += p.other ?? 0;
+      }
+    }
+  }
+  return { agg: [...agg.values()], upsCharges: withCharges ? charges : null, kept };
+}
+
+const MIX_CACHE_MS = 10 * 60_000;
+const mixCache = new Map<string, { at: number; mix: MixData | null }>();
+
+/**
+ * Mixes from the newest processed cost report, or null if there isn't one. With the channel filter on (Settings), from
+ * the report's packages in the ticked channels only; if the report has no package rows yet, from all of it (and
+ * `filter.applied` says so).
+ */
 export async function loadMix(): Promise<MixData | null> {
   const [report, s] = await Promise.all([
     prisma.shippingReport.findFirst({ where: { status: "READY" }, orderBy: { createdAt: "desc" }, select: { id: true, dateFrom: true, dateTo: true, summary: true } }),
     getSetting("shippingRates"),
   ]);
   if (!report) return null;
-  const rows = await prisma.shippingHistoryAgg.groupBy({ by: ["origin", "zone", "carrier", "service", "weight"], where: { reportId: report.id }, _sum: { count: true } });
+  const meta = { reportId: report.id, dateFrom: report.dateFrom?.toISOString() ?? null, dateTo: report.dateTo?.toISOString() ?? null };
+  const reportCharges = (report.summary as ReportSummary | null)?.upsCharges ?? null;
+  const set = includedChannels(s.blend.channels);
+  if (set) {
+    const key = `${report.id}|${JSON.stringify(s.blend)}`;
+    const hit = mixCache.get(key);
+    if (hit && Date.now() - hit.at < MIX_CACHE_MS) return hit.mix;
+    const rows = await prisma.shippingPackage.findMany({
+      where: { reportId: report.id },
+      select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true },
+    });
+    const include = s.blend.channels?.include ?? [];
+    let mix: MixData | null;
+    if (rows.length) {
+      const { agg, upsCharges, kept } = aggFromPackages(rows, set);
+      mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges });
+      mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
+      if (!mix.shipments) mix = null;
+    } else {
+      mix = await unfilteredMix(meta, s.blend, reportCharges);
+      if (mix) mix = { ...mix, filter: { include, applied: false, reason: "no-packages", kept: 0, total: 0, chargesFiltered: false } };
+    }
+    mixCache.clear();
+    mixCache.set(key, { at: Date.now(), mix });
+    return mix;
+  }
+  return unfilteredMix(meta, s.blend, reportCharges);
+}
+
+async function unfilteredMix(meta: { reportId: string; dateFrom: string | null; dateTo: string | null }, blend: BlendSettings, upsCharges: Record<string, UpsCharges> | null) {
+  const rows = await prisma.shippingHistoryAgg.groupBy({ by: ["origin", "zone", "carrier", "service", "weight"], where: { reportId: meta.reportId }, _sum: { count: true } });
   const mix = mixFrom(
     rows.map((r) => ({ origin: r.origin, zone: r.zone, carrier: r.carrier, service: r.service, weight: Number(r.weight), count: r._sum.count ?? 0 })),
-    { reportId: report.id, dateFrom: report.dateFrom?.toISOString() ?? null, dateTo: report.dateTo?.toISOString() ?? null },
-    { blend: s.blend, upsCharges: (report.summary as ReportSummary | null)?.upsCharges ?? null },
+    meta,
+    { blend, upsCharges },
   );
   return mix.shipments ? mix : null;
 }

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { ZONES } from "@/lib/shipping/weights";
 import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
 import { Switch } from "@/components/ui/switch";
+import { ChannelPicker } from "@/components/shipping/channel-picker";
 import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
 import { buildTimeline, JOB_NAMES, type JobKey } from "@/lib/shipping/schedule-timeline";
 import { duration } from "@/lib/format-duration";
@@ -710,6 +711,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Leave this on: UPS&apos;s rating API returns totals with fuel, and the heaviest band (almost all UPS) matching what we paid confirms it. Turn it off only if a live quote comes back without fuel; fuel is then added from the cost report too.
           </p>
+          <ChannelPicker value={blend.channels ?? { enabled: false, include: [] }} onChange={(channels) => setBlend({ ...blend, channels })} />
         </CardContent>
       </Card>
 

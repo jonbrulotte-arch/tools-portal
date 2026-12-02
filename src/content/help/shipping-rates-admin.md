@@ -125,8 +125,21 @@ How the blended cost, the Salsify push and the reality check pick a carrier and 
 | **Carrier choice: Cheapest carrier** | Every package on the cheaper of UPS and USPS. What shipping could cost if carrier choice were perfect; usually below what we pay. | |
 | **Add UPS surcharges to UPS quotes** | Raises each warehouse's UPS quotes by its surcharge ratio for the product's weight band, from the cost report: size-based handling, delivery area, address corrections and so on, as a share of what quotes cover. Products billed over 50 lb get none (their quotes already cover it; see the methodology page). | On |
 | **UPS quotes already include the fuel surcharge** | Leave on. Turn off only if a live UPS quote comes back without fuel; fuel is then added from the cost report too. | On |
+| **Only count selected channels** | Only the ticked channels' packages and orders shape the blended cost (below). | Off |
 
 The reality check on the Products tab shows both carrier choices either way, marks the one in use, and shows each warehouse's surcharge ratios (overall and per weight band) under the table.
+
+### Only count selected channels
+
+Some customers ship **prepaid on our account** under agreements that dictate the carrier: retailer routing guides that require UPS even for a 0.2 lb part. Their packages make UPS look like our habit at that weight and raise the blended cost of everything else. Turn this on and tick the channels whose shipments should shape the cost (for example Amazon, Ebay, Walmart-MP).
+
+- **A channel** is a package's UPS reference 5 (such as LOWES-SFL), else its marketplace (Amazon, Ebay…). The checklist lists every channel in the newest cost report with its USPS and UPS packages and USPS share, so retailers that always go UPS stand out.
+- **What it changes:** only the ticked channels' packages feed the zone mix, residential share, warehouse split, carrier mix and UPS surcharge ratios; only their orders count as a product's own shipments; the reality check and the Carrier choice report use the same packages; the drill-down marks the rest *not counted*.
+- **Packages with no channel** never count while it's on.
+- **A product's own shipments** are matched by their cost report channel, else Mango's marketplace name (Mango spells some differently, e.g. *walmart*): the checklist also lists Mango's names, so tick both spellings.
+- **Off** (or on with nothing ticked): every prepaid package counts, as before.
+
+It needs cost reports imported since Dec 2, 2026 (packages kept one by one, with their charges): until the newest one is imported again, the reality check and the product details say the filter isn't applied yet, or that the surcharge ratios still use every package. Products read from Mango before Dec 2 need **Read inventory now** for their own shipments to be filtered.
 
 Changing these changes every product's blended cost, so the next Salsify push rewrites most products. Reports processed before the surcharge breakdown was added have no ratio: the reality check says so, and the next Mango import (or a fresh upload) fixes it.
 

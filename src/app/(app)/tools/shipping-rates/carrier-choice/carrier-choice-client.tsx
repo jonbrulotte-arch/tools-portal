@@ -155,6 +155,11 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
             Each package we paid for in the cost report of {day(view.report?.dateFrom)} to {day(view.report?.dateTo)}, priced from the {view.run?.mode} quotes of {day(view.run?.at)} on the carrier it went
             with and on the other one. <span className="font-medium text-gray-700">Extra</span> is how much more the carrier used is quoted than the other carrier. Packages on the cheaper carrier aren&apos;t
             listed unless you show every package. <Link href="/help/shipping-rates#carrier-choice" className="text-blue-600 hover:underline">How it&apos;s worked out</Link>
+            {view.channelFilter && (
+              <span className="mt-1 block">
+                Channel filter on: counting only {view.channelFilter.include.join(", ")} ({view.channelFilter.kept.toLocaleString()} of {view.channelFilter.total.toLocaleString()} packages).
+              </span>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

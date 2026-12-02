@@ -81,6 +81,12 @@ export const shippingSettingsSchema = z
       carrierMethod: z.enum(["actual-mix", "cheapest"]),
       upsSurcharges: z.boolean(),
       upsQuotesIncludeFuel: z.boolean(),
+      channels: z
+        .object({
+          enabled: z.boolean(),
+          include: z.array(z.string().trim().min(1).max(100)).max(500),
+        })
+        .optional(),
     }),
     quoteZips: z.record(z.string(), z.record(z.string(), z.union([zip, z.literal("")]))),
     uspsMaxLb: z.coerce.number().int().min(1).max(70),

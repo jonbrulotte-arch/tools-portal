@@ -62,7 +62,10 @@ const REF_COLUMNS: Record<keyof OrderRefs, string> = { po: "customer_po", so: "s
 const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null });
 
 /** A package counted in a report's totals, for the Carrier choice report. */
-export type PackageRow = OrderRefs & { tracking: string; carrier: "UPS" | "USPS"; service: string; origin: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; shippedAt: Date | null; destState: string | null };
+/** A package's UPS charges in the surcharge ratio's buckets (null on USPS labels). */
+export type PackageCharges = { freight: number | null; fuel: number | null; residential: number | null; weightHandling: number | null; other: number | null };
+const NO_PACKAGE_CHARGES: PackageCharges = { freight: null, fuel: null, residential: null, weightHandling: null, other: null };
+export type PackageRow = OrderRefs & PackageCharges & { tracking: string; carrier: "UPS" | "USPS"; service: string; origin: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; shippedAt: Date | null; destState: string | null };
 
 type UpsPkg = { refs: OrderRefs; actual?: number; cost: number; charges: Record<LineKind, number>; weight?: number; zone?: number; service?: "GROUND_COM" | "GROUND_RES"; billedToOthers?: boolean; account: string; originZip: string; city: string; state: string; date?: Date };
 type UspsPkg = { refs: OrderRefs; tracking: string; cost: number; weight: number; originZip: string; city: string; state: string; date?: Date };
@@ -294,11 +297,11 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     }
     add("UPS", p.service, origin, p.zone, "actual", upsTier(p.weight), p.cost, p.date);
     upsUsed++;
-    // home deliveries: the "company" is the person's name, so it's only kept for business (commercial) addresses
-    packages.push({ ...p.refs, destCompany: p.service === "GROUND_COM" ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
     const c = (upsCharges[origin] ??= { ...noCharges(), bands: WEIGHT_BANDS.map(noCharges) });
     const band = c.bands![bandIndex(upsTier(p.weight))];
     const charges = packageCharges(p.charges, p.weight);
+    // home deliveries: the "company" is the person's name, so it's only kept for business (commercial) addresses
+    packages.push({ ...p.refs, ...charges, destCompany: p.service === "GROUND_COM" ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
     for (const t of [c, band]) {
       t.packages++;
       for (const k of CHARGE_KINDS) t[k] += charges[k];
@@ -361,7 +364,7 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     add("USPS", "GROUND_ADVANTAGE", origin, zone, source, uspsTier(p.weight), p.cost, p.date);
     uspsUsed++;
     // USPS labels don't say home or business, and their company column is usually the person: never kept
-    packages.push({ ...p.refs, destCompany: null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
+    packages.push({ ...p.refs, ...NO_PACKAGE_CHARGES, destCompany: null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
   }
 
   const aggregates = [...agg.values()].map((a) => ({
