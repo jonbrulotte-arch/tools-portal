@@ -54,6 +54,26 @@ export async function blendContext(parts: string[]): Promise<BlendContext> {
  * channel taken from the cost report's record of its tracking number, else Mango's marketplace. Unchanged when the
  * filter is off.
  */
+/**
+ * Marketplace (as Mango names it, lower case) → the channel the newest cost report pairs with it most often (e.g.
+ * homedepot → THD-ECOMM), for a product's shipments not in a cost report yet.
+ */
+export async function marketplaceChannels(): Promise<Map<string, string>> {
+  const report = await prisma.shippingReport.findFirst({ where: { status: "READY" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  const out = new Map<string, string>();
+  if (!report) return out;
+  const pairs = await prisma.shippingPackage.groupBy({ by: ["marketplace", "channel"], where: { reportId: report.id, marketplace: { not: null }, channel: { not: null } }, _count: { _all: true } });
+  const best = new Map<string, number>();
+  for (const p of pairs) {
+    const k = p.marketplace!.toLowerCase();
+    if ((best.get(k) ?? 0) < p._count._all) {
+      best.set(k, p._count._all);
+      out.set(k, p.channel!);
+    }
+  }
+  return out;
+}
+
 export async function withChannelFilter(items: ItemInventory[], filter: ChannelFilter | null | undefined): Promise<ItemInventory[]> {
   const set = includedChannels(filter);
   const trackings = [...new Set(items.flatMap((i) => (i.shipmentList ?? []).map((x) => x.tracking.toUpperCase())))];
@@ -66,8 +86,9 @@ export async function withChannelFilter(items: ItemInventory[], filter: ChannelF
     });
     for (const r of rows) byTracking.set(r.tracking.toUpperCase(), { channel: packageChannel(r), customerFreight: r.customerFreight });
   }
+  const byMarketplace = await marketplaceChannels();
   return items.map((i) => {
-    const f = adjustInventory(i, set, byTracking);
+    const f = adjustInventory(i, set, byTracking, byMarketplace);
     return { ...f, otherChannels: f.otherChannels, expeditedShipments: f.expedited, channelListMissing: f.listMissing };
   });
 }

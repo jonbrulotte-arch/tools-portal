@@ -11,13 +11,13 @@ import { apiFetch } from "@/lib/client-fetch";
 import type { ChannelFilter } from "@/lib/settings";
 import type { ChannelList } from "@/lib/shipping/channel-list";
 
-// Checklists of the channels in the newest cost report (with their packages per carrier), for the blended cost's
-// channel filter and for the channels whose destination company is kept (Shipping Rates settings).
+// Checklists of the channels in the newest cost report (UPS reference 5, else Customer_Number; with their packages per
+// carrier), for the blended cost's channel filter and for the channels whose destination company is kept.
 
 const key = (s: string) => s.trim().toLowerCase();
 
 /** A searchable checklist of channels: the newest cost report's (and, with `mango`, Mango's marketplace names). */
-export function ChannelChecklist({ selected, onChange, mango = false, summary }: { selected: string[]; onChange: (v: string[]) => void; mango?: boolean; summary?: (s: { kept: number; total: number; noChannel: number }) => string }) {
+export function ChannelChecklist({ selected, onChange, summary }: { selected: string[]; onChange: (v: string[]) => void; summary?: (s: { kept: number; total: number; noChannel: number }) => string }) {
   const [list, setList] = useState<ChannelList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -34,12 +34,10 @@ export function ChannelChecklist({ selected, onChange, mango = false, summary }:
   const picked = useMemo(() => new Set(selected.map(key)), [selected]);
   const toggle = (name: string, on: boolean) => onChange(on ? [...selected.filter((x) => key(x) !== key(name)), name] : selected.filter((x) => key(x) !== key(name)));
   const t = q.trim().toLowerCase();
-  const mangoNames = mango ? (list?.mango ?? []) : [];
   const rows = [
-    ...(list?.channels ?? []).map((c) => ({ name: c.name, usps: c.usps, ups: c.ups, mango: null as number | null })),
-    ...mangoNames.map((m) => ({ name: m.name, usps: 0, ups: 0, mango: m.shipments })),
-    // ticked names no longer in the lists stay visible so they can be unticked
-    ...selected.filter((x) => list && !list.channels.some((c) => key(c.name) === key(x)) && !mangoNames.some((m) => key(m.name) === key(x))).map((name) => ({ name, usps: 0, ups: 0, mango: null })),
+    ...(list?.channels ?? []).map((c) => ({ name: c.name, usps: c.usps, ups: c.ups, missing: false })),
+    // ticked names no longer in the newest cost report stay visible so they can be unticked
+    ...selected.filter((x) => list && !list.channels.some((c) => key(c.name) === key(x))).map((name) => ({ name, usps: 0, ups: 0, missing: true })),
   ].filter((r) => !t || r.name.toLowerCase().includes(t));
   const kept = (list?.channels ?? []).filter((c) => picked.has(key(c.name))).reduce((a, c) => a + c.usps + c.ups, 0);
   const total = (list?.channels ?? []).reduce((a, c) => a + c.usps + c.ups, 0) + (list?.noChannel ?? 0);
@@ -73,15 +71,15 @@ export function ChannelChecklist({ selected, onChange, mango = false, summary }:
         </thead>
         <tbody>
           {rows.map((r) => (
-            <Tr key={`${r.name}|${r.mango ?? ""}`}>
+            <Tr key={r.name}>
               <Td>
                 <Checkbox checked={picked.has(key(r.name))} onCheckedChange={(v) => toggle(r.name, v === true)} aria-label={`Tick ${r.name}`} />
               </Td>
               <Td className="font-medium">{r.name}</Td>
-              <Td className="text-right tabular-nums">{r.mango == null ? r.usps.toLocaleString() : "—"}</Td>
-              <Td className="text-right tabular-nums">{r.mango == null ? r.ups.toLocaleString() : "—"}</Td>
-              <Td className="text-right tabular-nums">{r.mango == null && r.usps + r.ups ? `${Math.round((r.usps / (r.usps + r.ups)) * 100)}%` : "—"}</Td>
-              <Td className="text-xs text-gray-500">{r.mango == null ? (r.usps + r.ups ? "Cost report" : "Ticked earlier") : `Mango orders (${r.mango.toLocaleString()})`}</Td>
+              <Td className="text-right tabular-nums">{r.missing ? "—" : r.usps.toLocaleString()}</Td>
+              <Td className="text-right tabular-nums">{r.missing ? "—" : r.ups.toLocaleString()}</Td>
+              <Td className="text-right tabular-nums">{!r.missing && r.usps + r.ups ? `${Math.round((r.usps / (r.usps + r.ups)) * 100)}%` : "—"}</Td>
+              <Td className="text-xs text-gray-500">{r.missing ? "Not in the newest cost report" : "Cost report"}</Td>
             </Tr>
           ))}
           {!rows.length && <EmptyRow colSpan={6}>No channels match.</EmptyRow>}
@@ -108,13 +106,12 @@ export function ChannelPicker({ value, onChange }: { value: ChannelFilter; onCha
           <ChannelChecklist
             selected={value.include}
             onChange={(include) => onChange({ ...value, include })}
-            mango
             summary={({ kept, total, noChannel }) =>
               `${value.include.length} ticked${total ? `: ${kept.toLocaleString()} of ${total.toLocaleString()} packages in the newest cost report would count` : ""}${noChannel ? ` (${noChannel.toLocaleString()} have no channel and never count)` : ""}.`
             }
           />
           <p className="text-xs text-gray-500">
-            A product&apos;s own shipment is matched by its cost report channel, else Mango&apos;s marketplace name, so tick both spellings where they differ (for example Walmart-MP and walmart). Names match ignoring capitals.
+            A channel is the cost report&apos;s UPS reference 5, else its Customer_Number (they match when both are there). A product&apos;s own shipment not in a cost report yet takes the channel the report pairs with its marketplace.
           </p>
         </>
       )}

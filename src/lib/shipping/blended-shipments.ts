@@ -5,6 +5,7 @@ import { bandIndex, loadMix, uspsShareFor, WEIGHT_BANDS, MIN_BAND_MIX_SHIPMENTS,
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
 import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 import { toItem } from "@/lib/shipping/mango-inventory";
+import { marketplaceChannels } from "@/lib/shipping/blended-view";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 import type { UpsChargeTotals } from "@/lib/shipping/report";
 
@@ -76,7 +77,7 @@ export type BlendShipments = {
   channels: string[] | null;
 };
 
-const channelOf = (p: { channel: string | null; marketplace: string | null }) => p.channel || p.marketplace || "(none)";
+const channelOf = (p: { channel: string | null }) => p.channel || "(none)";
 const avg = (xs: number[]) => (xs.length ? r2(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
 /** A band's billed-weight range as a Prisma filter (the first band holds everything up to 1 lb; the last, everything above 50). */
@@ -112,9 +113,10 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     if (!had || had.report.createdAt < k.report.createdAt) newest.set(t, k);
   }
   const set = mix?.filter?.applied ? includedChannels(s.blend.channels) : null;
+  const byMarketplace = await marketplaceChannels();
   const shipments: ProductShipment[] = list.map((x) => {
     const k = newest.get(x.tracking.toUpperCase());
-    const channel = (k ? packageChannel(k) : null) ?? x.marketplace ?? null;
+    const channel = (k ? packageChannel(k) : null) ?? (x.marketplace ? byMarketplace.get(x.marketplace.toLowerCase()) : undefined) ?? null;
     const counted: ProductShipment["counted"] = !x.kind ? "not-placed" : x.kind === "UPS collect" ? "collect" : !countsChannel(set, channel) ? "other-channel" : x.kind === "UPS pending" ? "pending" : "ours";
     return { ...x, channel, counted, paid: k ? r2(k.cost) : null, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null, customerFreight: (k?.customerFreight ?? 0) > 0 ? k!.customerFreight : null };
   });
@@ -158,7 +160,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
         byChannel: [...channels.entries()]
           .map(([channel, c]) => ({ channel, usps: c.usps.length, ups: c.ups.length, uspsPaid: avg(c.usps), upsPaid: avg(c.ups), counted: c.counted }))
           .sort((a, b) => Number(b.counted) - Number(a.counted) || b.usps + b.ups - (a.usps + a.ups)),
-        packages: rows.slice(0, TABLE_ROWS).map((r) => ({ tracking: r.tracking, shippedAt: r.shippedAt?.toISOString() ?? null, carrier: r.carrier, service: r.service, zone: r.zone, actualWeight: r.actualWeight, billedWeight: r.billedWeight, cost: r2(r.cost), po: r.po, channel: r.channel || r.marketplace, customerFreight: (r.customerFreight ?? 0) > 0 ? r.customerFreight : null })),
+        packages: rows.slice(0, TABLE_ROWS).map((r) => ({ tracking: r.tracking, shippedAt: r.shippedAt?.toISOString() ?? null, carrier: r.carrier, service: r.service, zone: r.zone, actualWeight: r.actualWeight, billedWeight: r.billedWeight, cost: r2(r.cost), po: r.po, channel: r.channel, customerFreight: (r.customerFreight ?? 0) > 0 ? r.customerFreight : null })),
         surchargeBand: WEIGHT_BANDS[j].label,
         charges: bands?.[j] ?? null,
         ratio: mix.upsUpliftByBand[origin]?.[j] ?? mix.upsUplift[origin] ?? 0,

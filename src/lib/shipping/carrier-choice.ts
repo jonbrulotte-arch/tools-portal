@@ -101,7 +101,7 @@ export type ChoiceFilter = {
   all?: boolean;
 };
 
-export const channelOf = (r: Pick<ChoiceRow, "channel" | "marketplace">) => r.channel || r.marketplace || "(none)";
+export const channelOf = (r: Pick<ChoiceRow, "channel">) => r.channel || "(none)";
 export { customerLabel } from "@/lib/shipping/channel-filter";
 
 export function filterChoices(rows: ChoiceRow[], f: ChoiceFilter): ChoiceRow[] {

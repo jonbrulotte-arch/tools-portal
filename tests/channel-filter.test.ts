@@ -5,7 +5,11 @@ import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { SETTING_DEFAULTS } from "@/lib/settings";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 
-const pkg = (o: Partial<PackageForMix>): PackageForMix => ({ origin: "GV", zone: 4, carrier: "USPS", service: "GROUND_ADVANTAGE", billedWeight: 0.5, channel: null, marketplace: "Amazon", freight: null, fuel: null, residential: null, weightHandling: null, other: null, customerFreight: null, ...o });
+// the report's channel (UPS reference 5, else Customer_Number); `marketplace` here only seeds it, as Customer_Number would
+const pkg = (o: Partial<PackageForMix>): PackageForMix => {
+  const p = { origin: "GV", zone: 4, carrier: "USPS", service: "GROUND_ADVANTAGE", billedWeight: 0.5, channel: null, marketplace: "Amazon", freight: null, fuel: null, residential: null, weightHandling: null, other: null, customerFreight: null, ...o };
+  return { ...p, channel: p.channel ?? p.marketplace };
+};
 const ups = (o: Partial<PackageForMix>) => pkg({ carrier: "UPS", service: "GROUND_RES", billedWeight: 1, marketplace: null, freight: 10, fuel: 2, residential: 3, weightHandling: 0, other: 1, ...o });
 
 describe("channel filter", () => {
@@ -17,9 +21,10 @@ describe("channel filter", () => {
     expect([...includedChannels({ enabled: true, include: [" Amazon ", "walmart-MP"] })!]).toEqual(["amazon", "walmart-mp"]);
   });
 
-  it("matches a package by UPS reference 5, else marketplace, ignoring capitals; no channel never counts", () => {
+  it("matches a package by its channel (UPS reference 5, else Customer_Number), ignoring capitals; no channel never counts", () => {
     const set = includedChannels({ enabled: true, include: ["Amazon", "Ebay"] });
-    expect(packageChannel({ channel: "LOWES-SFL", marketplace: "Amazon" })).toBe("LOWES-SFL");
+    expect(packageChannel({ channel: "LOWES-SFL" })).toBe("LOWES-SFL");
+    expect(packageChannel({ channel: null })).toBeNull();
     expect(counts(set, "AMAZON")).toBe(true);
     expect(counts(set, "LOWES-SFL")).toBe(false);
     expect(counts(set, null)).toBe(false);
@@ -68,8 +73,12 @@ describe("channel filter", () => {
       ],
     };
     const byTracking = new Map([["1ZAAA", { channel: "LOWES-SFL", customerFreight: null }]]);
-    expect(shipmentChannel(item.shipmentList[2], byTracking)).toBe("LOWES-SFL");
-    const f = adjustInventory(item, includedChannels({ enabled: true, include: ["Amazon", "Ebay"] }), byTracking);
+    // shipments not in a cost report yet: the channel the report pairs with their marketplace
+    const byMarketplace = new Map([["amazon", "Amazon"], ["ebay", "Ebay"], ["lowes", "LOWES3SOS"]]);
+    expect(shipmentChannel(item.shipmentList[2], byTracking, byMarketplace)).toBe("LOWES-SFL");
+    expect(shipmentChannel(item.shipmentList[3], byTracking, byMarketplace)).toBe("LOWES3SOS");
+    expect(shipmentChannel(item.shipmentList[3], byTracking)).toBeNull();
+    const f = adjustInventory(item, includedChannels({ enabled: true, include: ["Amazon", "Ebay"] }), byTracking, byMarketplace);
     expect(f).toMatchObject({ shipments: { GV: 3 }, shipmentCarriers: { USPS: 2, "UPS pending": 1 }, pendingShipments: { GV: 1 }, otherChannels: 2, expedited: 0, listMissing: false });
     // no filter: unchanged
     expect(adjustInventory(item, null, byTracking).shipments).toEqual({ GV: 5 });
@@ -119,10 +128,10 @@ describe("channel filter", () => {
   });
 
   it("labels who a package went to without naming a person", () => {
-    expect(customerLabel({ destCompany: null, channel: null, marketplace: "Ebay" })).toBe("Ebay customer");
-    expect(customerLabel({ destCompany: null, channel: "LOWES-SFL", marketplace: null })).toBe("LOWES-SFL customer");
-    expect(customerLabel({ destCompany: null, channel: null, marketplace: null })).toBe("Customer");
-    expect(customerLabel({ destCompany: "ACE HARDWARE 163", channel: "ACE", marketplace: null })).toBe("ACE HARDWARE 163");
+    expect(customerLabel({ destCompany: null, channel: "EBAY" })).toBe("EBAY customer");
+    expect(customerLabel({ destCompany: null, channel: "LOWES-SFL" })).toBe("LOWES-SFL customer");
+    expect(customerLabel({ destCompany: null, channel: null })).toBe("Customer");
+    expect(customerLabel({ destCompany: "ACE HARDWARE 163", channel: "ACE" })).toBe("ACE HARDWARE 163");
     expect(SETTING_DEFAULTS.shippingRates.businessChannels).toEqual([]);
   });
 });

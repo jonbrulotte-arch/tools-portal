@@ -97,7 +97,7 @@ To refresh it, the newest cost report and the newest **finished** live quote run
 ## Carrier choice
 
 **Carrier choice** lists the packages behind the reality check's carrier choice cost: each package we paid for in the newest cost report that went on the carrier with the **higher quote**, with its order:
-- **Customer PO, SO, channel** (UPS package reference 5, such as LOWES-SMP) or **marketplace**, the destination **state**, **Ship to** (the company for channels your managers ticked as business, else "*channel* customer", for example "Ebay customer": no personal names), the tracking number and ship date;
+- **Customer PO, SO, channel** (UPS package reference 5, such as LOWES-SMP) or **marketplace**, the destination **state**, **Ship to** (the company for channels your managers ticked as business, else "*channel* customer", for example "EBAY customer": no personal names), the tracking number and ship date;
 - the warehouse, zone, actual and billed weight, the carrier and what we **paid**;
 - the **UPS quote** and **USPS quote** for that package (the cheaper one in green), and the **Extra**: how much more the carrier used is quoted than the other one.
 

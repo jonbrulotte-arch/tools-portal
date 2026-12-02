@@ -343,7 +343,7 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 <Td className="whitespace-nowrap">{r.po ?? (r.noOrderLink ? <Badge variant="secondary">No order link</Badge> : "—")}</Td>
                 <Td className="whitespace-nowrap">{r.so ?? "—"}</Td>
                 <Td className="max-w-[10rem] truncate" title={[r.channel, r.marketplace].filter(Boolean).join(" · ")}>
-                  {r.channel || r.marketplace || "—"}
+                  {r.channel || "—"}
                 </Td>
                 <Td className="max-w-[12rem] truncate" title={customerLabel(r)}>
                   {customerLabel(r)}

@@ -7,9 +7,9 @@ const enabled = !!process.env.TEST_DATABASE_URL;
 async function report() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("UPS and USPS");
-  const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "marketplace", "ups_pkgref5", "freight"];
+  const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "marketplace", "ups_pkgref5", "freight", "customer_number"];
   ws.addRow(cols);
-  for (let i = 0; i < 30; i++) ws.addRow(["USPS", "2026-11-02", `94000000000000${String(i).padStart(2, "0")}`, "0.4", "", "", 6.1, "89113", "PHOENIX", "AZ", "", "", "Amazon", "", 0]);
+  for (let i = 0; i < 30; i++) ws.addRow(["USPS", "2026-11-02", `94000000000000${String(i).padStart(2, "0")}`, "0.4", "", "", 6.1, "89113", "PHOENIX", "AZ", "", "", "Amazon", "", 0, "AMAZON-MERCH"]);
   // Amazon orders whose customer paid for expedited shipping: they went UPS by the customer's choice
   for (let i = 0; i < 5; i++) {
     const t = `1Z79630500000002${String(i).padStart(2, "0")}`;
@@ -56,19 +56,18 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
     expect(uspsShareFor(off, "LV", 0.4)).toBeCloseTo(30 / 55);
     expect(off.upsUplift.LV).toBeGreaterThan(0);
 
-    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["amazon"] } } });
+    // the channel is UPS reference 5, else Customer_Number: Amazon's USPS labels and UPS packages are both AMAZON-MERCH
+    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["amazon-merch"] } } });
     const on = (await loadMix())!;
-    expect(on.filter).toMatchObject({ applied: true, kept: 30, total: 60, chargesFiltered: false });
+    expect(on.filter).toMatchObject({ applied: true, kept: 35, total: 60, chargesFiltered: true });
+    expect(on.shipments).toBe(35);
+    // its 5 UPS packages were expedited (customer paid): left out of the carrier mix
     expect(uspsShareFor(on, "LV", 0.4)).toBe(1);
-    expect(on.shipments).toBe(30);
-    // AMAZON-MERCH counted too: its expedited packages still stay out of the carrier mix
-    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["amazon", "AMAZON-MERCH"] } } });
-    const merch = (await loadMix())!;
-    expect(merch.shipments).toBe(35);
-    expect(uspsShareFor(merch, "LV", 0.4)).toBe(1);
-
-    // nothing in the counted channels: no mix to price with
-    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["nobody"] } } });
-    expect(await loadMix()).toBeNull();
+    // the marketplace name alone isn't a channel
+    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["Amazon"] } } });
+    // nothing in the ticked channels: every package counts, and the filter says it isn't applied
+    const none = (await loadMix())!;
+    expect(none.filter).toMatchObject({ applied: false, reason: "no-match" });
+    expect(none.shipments).toBe(60);
   });
 });

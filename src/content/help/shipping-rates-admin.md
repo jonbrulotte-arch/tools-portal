@@ -131,12 +131,13 @@ The reality check on the Products tab shows both carrier choices either way, mar
 
 ### Only count selected channels
 
-Some customers ship **prepaid on our account** under agreements that dictate the carrier: retailer routing guides that require UPS even for a 0.2 lb part. Their packages make UPS look like our habit at that weight and raise the blended cost of everything else. Turn this on and tick the channels whose shipments should shape the cost (for example Amazon, Ebay, Walmart-MP).
+Some customers ship **prepaid on our account** under agreements that dictate the carrier: retailer routing guides that require UPS even for a 0.2 lb part. Their packages make UPS look like our habit at that weight and raise the blended cost of everything else. Turn this on and tick the channels whose shipments should shape the cost (for example AMAZON-MERCH, EBAY, WALMART-EC-MER).
 
-- **A channel** is a package's UPS reference 5 (such as LOWES-SFL), else its marketplace (Amazon, Ebay…). The checklist lists every channel in the newest cost report with its USPS and UPS packages and USPS share, so retailers that always go UPS stand out.
+- **A channel** is a package's UPS reference 5 (such as LOWES-SFL), else its *Customer_Number* from Mango (such as AMAZON-MERCH or EBAY on USPS labels); the two always match when both are there. The marketplace column isn't used. The checklist lists every channel in the newest cost report with its USPS and UPS packages and USPS share, so retailers that always go UPS stand out.
 - **What it changes:** only the ticked channels' packages feed the zone mix, residential share, warehouse split, carrier mix and UPS surcharge ratios; only their orders count as a product's own shipments; the reality check and the Carrier choice report use the same packages; the drill-down marks the rest *not counted*.
 - **Packages with no channel** never count while it's on.
-- **A product's own shipments** are matched by their cost report channel, else Mango's marketplace name (Mango spells some differently, e.g. *walmart*): the checklist also lists Mango's names, so tick both spellings.
+- **A product's own shipments** take their cost report channel. One not in a cost report yet (a recent UPS shipment) takes the channel the cost report pairs with its marketplace (for example Homedepot → THD-ECOMM).
+- **If none of the ticked channels is in the cost report** (for example names ticked before Dec 2, 2026, such as *Amazon*), the filter isn't applied and the Products page says so: re-tick the channels.
 - **Off** (or on with nothing ticked): every prepaid package counts, as before.
 
 It needs cost reports imported since Dec 2, 2026 (packages kept one by one, with their charges): until the newest one is imported again, the reality check and the product details say the filter isn't applied yet, or that the surcharge ratios still use every package. Products read from Mango before Dec 2 need **Read inventory now** for their own shipments to be filtered.
@@ -145,7 +146,7 @@ Changing these changes every product's blended cost, so the next Salsify push re
 
 ## Destination companies (privacy)
 
-The Carrier choice report shows who each package went to. So that no person's name is stored, the cost report's destination company is kept **only for the channels ticked here**: tick channels that deliver to businesses (stores, contractors, distributors). Every other package shows as "*channel* customer" (for example "Ebay customer" or "LOWES-SFL customer"), or "Customer" without a channel. Nothing is ticked by default.
+The Carrier choice report shows who each package went to. So that no person's name is stored, the cost report's destination company is kept **only for the channels ticked here**: tick channels that deliver to businesses (stores, contractors, distributors). Every other package shows as "*channel* customer" (for example "EBAY customer" or "LOWES-SFL customer"), or "Customer" without a channel. Nothing is ticked by default.
 
 The list is the channels in the newest cost report, with their USPS and UPS packages. A change takes effect when the next cost report is imported (Import from Mango, or upload it again). Don't tick a channel that delivers to homes, even if it's a retailer: its labels can carry the customer's name.
 

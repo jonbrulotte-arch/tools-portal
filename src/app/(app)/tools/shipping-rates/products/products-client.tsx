@@ -603,7 +603,9 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
           <p className="text-xs text-gray-500">
             {r.filter.applied
               ? `Channel filter on: counting only ${r.filter.include.join(", ")} (${r.filter.kept.toLocaleString()} of ${r.filter.total.toLocaleString()} packages)${r.filter.chargesFiltered ? "" : "; the UPS surcharges still use every package until the cost report is imported again"}.`
-              : "Channel filter on, but not applied yet: import the cost report again so its packages are kept one by one."}
+              : r.filter.reason === "no-match"
+                ? "Channel filter on, but none of the ticked channels is in the cost report: every package counts. Check the channels in Settings."
+                : "Channel filter on, but not applied yet: import the cost report again so its packages are kept one by one."}
           </p>
         )}
       </CardContent>

@@ -126,7 +126,7 @@ describe("cost report processing", () => {
   async function workbook(rows: Record<string, string | number>[]) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("UPS and USPS");
-    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationname", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "customer_po", "so_number", "marketplace", "ups_pkgref5", "destinationcompanyname", "freight"];
+    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationname", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "customer_po", "so_number", "marketplace", "ups_pkgref5", "destinationcompanyname", "freight", "customer_number"];
     ws.addRow(cols);
     for (const r of rows) ws.addRow(cols.map((c) => r[c] ?? null));
     return Buffer.from(await wb.xlsx.writeBuffer());
@@ -199,6 +199,20 @@ describe("cost report processing", () => {
     expect(packages[1]).toMatchObject({ tracking: "1Z9X0F560000000005", service: "GROUND_COM", destCompany: null });
     expect(packages[2]).toMatchObject({ tracking: "9400000000000001", carrier: "USPS", zone: 8, actualWeight: 0.4, billedWeight: 0.5, marketplace: "AMAZON", po: null, destCompany: null });
     for (const name of ["A Person", "ACME", "JANE", "BOB", "Bob"]) expect(JSON.stringify(packages)).not.toContain(name);
+  });
+
+  it("takes the channel from UPS reference 5, else Customer_Number", async () => {
+    const file = await workbook([
+      { shipsource: "UPS", transactiondate: "2026-08-03", trackingnumber: "1Z9X0F560000000009", weight: "1", billedweight: "1", zone: "004", transactionamount: 9.35, ups_chargeclasscode: "FRT", ups_chargedescription: "Ground Residential", destinationcity: "ATLANTA", destinationstate: "GA", ups_pkgref5: "THD-ECOMM", customer_number: "THD-ECOMM", marketplace: "Homedepot" },
+      { shipsource: "USPS", transactiondate: "2026-08-02", trackingnumber: "9400000000000005", weight: "0.4", transactionamount: 6.1, originzip: "89113", destinationcity: "PHOENIX", destinationstate: "AZ", customer_number: "AMAZON-MERCH", marketplace: "Amazon" },
+      { shipsource: "USPS", transactiondate: "2026-08-02", trackingnumber: "9400000000000006", weight: "0.4", transactionamount: 6.1, originzip: "89113", destinationcity: "PHOENIX", destinationstate: "AZ", marketplace: "Amazon" },
+    ]);
+    const { packages } = await parseReport(file, SETTING_DEFAULTS.shippingRates);
+    expect(packages.map((p) => [p.tracking, p.channel, p.marketplace])).toEqual([
+      ["1Z9X0F560000000009", "THD-ECOMM", "Homedepot"],
+      ["9400000000000005", "AMAZON-MERCH", "Amazon"],
+      ["9400000000000006", null, "Amazon"], // the marketplace alone isn't a channel
+    ]);
   });
 
   it("keeps what the customer paid for expedited shipping (the largest on the package's lines)", async () => {

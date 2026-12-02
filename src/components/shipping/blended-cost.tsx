@@ -122,7 +122,9 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         {b.channels &&
           (b.channels.applied
             ? `. Counting only ${b.channels.include.join(", ")}: ${b.channels.kept.toLocaleString()} of ${b.channels.total.toLocaleString()} packages in the cost report${b.channels.otherShipments ? `, and ${b.channels.otherShipments} of this product's shipments from other channels left out` : ""}${b.channels.listMissing ? " (read inventory again to apply it to this product's own shipments)" : ""}`
-            : ". The channel filter isn't applied yet: import the cost report again so its packages are kept one by one")}
+            : b.channels.otherShipments === 0 && b.channels.total
+              ? ". The channel filter isn't applied: none of the ticked channels is in the cost report (check them in Settings)"
+              : ". The channel filter isn't applied yet: import the cost report again so its packages are kept one by one")}
         {pending > 0 &&
           `. ${pending} recent UPS shipment${pending === 1 ? " isn't" : "s aren't"} invoiced yet, so ${pending === 1 ? "it counts" : "they count"} ${
             pendingRate == null ? "as ours" : `at this product's own rate (about ${Math.round(pending * pendingRate * 10) / 10})`

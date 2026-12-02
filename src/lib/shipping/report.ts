@@ -192,6 +192,8 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       /** Fills the order references still empty from this line (the first line with a value wins). */
       const fillRefs = (refs: OrderRefs) => {
         for (const [k, c] of Object.entries(REF_COLUMNS) as [Exclude<keyof OrderRefs, "customerFreight">, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
+        // the channel: UPS reference 5, else Mango's Customer_Number (USPS labels carry only the latter; they agree when both exist)
+        if (!refs.channel && "customer_number" in col!) refs.channel = text(get("customer_number")).slice(0, 120) || null;
         // a customer-paid expedited charge: the largest on any of the package's lines
         if ("freight" in col!) {
           const paid = num(get("freight"));

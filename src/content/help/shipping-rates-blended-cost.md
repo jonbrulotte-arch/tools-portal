@@ -34,7 +34,7 @@ Five sources feed the blended cost. Prices come from the carriers; everything th
 
 **Simulated prices.** If the tool is in simulated mode (no live carrier access), every figure is labelled Simulated and nothing is pushed to Salsify.
 
-**Optional channel filter.** Some customers ship prepaid on our account under agreements that dictate the carrier (retailer routing guides that require UPS even for a 0.2 lb part). With *Only count selected channels* on (Settings → Blended cost method), only the ticked channels' packages and orders (for example Amazon, eBay, Walmart) feed every step below, the reality check and the Carrier choice report. A package's channel is its UPS reference 5, else its marketplace; packages with no channel are left out. Off by default.
+**Optional channel filter.** Some customers ship prepaid on our account under agreements that dictate the carrier (retailer routing guides that require UPS even for a 0.2 lb part). With *Only count selected channels* on (Settings → Blended cost method), only the ticked channels' packages and orders (for example AMAZON-MERCH, EBAY, WALMART-EC-MER) feed every step below, the reality check and the Carrier choice report. A package's channel is its UPS reference 5, else its Customer_Number from Mango (they match when both are there); packages with no channel are left out. Off by default.
 
 ## Step 1: the weight each carrier bills
 

@@ -49,7 +49,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
             <thead>
               <tr>
                 <Th>Shipped</Th>
-                <Th title="UPS reference 5 or marketplace from the cost report, else Mango's marketplace">Channel</Th>
+                <Th title="UPS reference 5, else Customer_Number, from the cost report (for a shipment not in it yet, the channel the report pairs with its marketplace)">Channel</Th>
                 <Th>Customer PO</Th>
                 <Th>SO</Th>
                 <Th>Tracking</Th>
@@ -69,7 +69,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
               {list.map((s) => (
                 <Tr key={s.tracking}>
                   <Td className="whitespace-nowrap">{s.shipDate?.slice(0, 10) || s.orderDate?.slice(0, 10) || "—"}</Td>
-                  <Td>{s.channel ?? s.marketplace ?? "—"}</Td>
+                  <Td>{s.channel ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{s.po ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{s.so ?? "—"}</Td>
                   <Td className="whitespace-nowrap font-mono text-xs">{s.tracking}</Td>

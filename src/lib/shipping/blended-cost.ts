@@ -62,8 +62,8 @@ export type MixData = {
 export type MixFilter = {
   include: string[];
   applied: boolean;
-  /** Why it isn't applied: the report has no package rows (processed before they were kept). */
-  reason?: "no-packages";
+  /** Why it isn't applied: the report has no package rows (processed before they were kept), or no package is in a ticked channel. */
+  reason?: "no-packages" | "no-match";
   kept: number;
   total: number;
   /** False when the report has no per-package charges yet: the UPS surcharge ratios then use every package. */
@@ -239,11 +239,15 @@ export async function loadMix(): Promise<MixData | null> {
     });
     const include = s.blend.channels?.include ?? [];
     let mix: MixData | null;
-    if (rows.length) {
-      const { agg, upsCharges, kept, expedited } = aggFromPackages(rows, set);
+    const { agg, upsCharges, kept, expedited } = aggFromPackages(rows, set);
+    if (rows.length && kept) {
       mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges, carrierMixExclude: expedited });
       mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
       if (!mix.shipments) mix = null;
+    } else if (rows.length) {
+      // none of the ticked channels is in the report (renamed, or a typo): every package counts, and the page says so
+      mix = await unfilteredMix(meta, s.blend, reportCharges);
+      if (mix) mix = { ...mix, filter: { include, applied: false, reason: "no-match", kept: 0, total: rows.length, chargesFiltered: false } };
     } else {
       mix = await unfilteredMix(meta, s.blend, reportCharges);
       if (mix) mix = { ...mix, filter: { include, applied: false, reason: "no-packages", kept: 0, total: 0, chargesFiltered: false } };
