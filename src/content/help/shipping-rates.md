@@ -62,6 +62,12 @@ Click a product to see the details: the cost, the range, how the split was decid
 
 > Note: This is the simple version. A product that ships from one warehouse (*One warehouse* or *Most stock*) ships every order from there, including customers the other warehouse normally serves, but its estimate uses that warehouse's usual zone mix. Its cost may be **low**, and the details show a warning.
 
+**Why is a cost higher than expected?** In a product's details, press **Show the shipments behind this cost**:
+- **This product's shipments last month**, from Mango: the date, marketplace, customer PO and SO, tracking number, warehouse and carrier, whether it **counted** (ours), was **collect** (on the customer's account, not counted), is **not invoiced yet** (counted at the product's own rate) or couldn't be placed, and, when the package is in the cost report, its zone, billed weight and what we paid. Other items in the order are listed, since a multi-item package costs more.
+- **Each warehouse's packages at the product's weight**, from the cost report: the carrier mix the cost uses when the product has fewer than 5 shipments of its own (for example 39% USPS), the average paid on each carrier, the UPS surcharge ratio and the charges behind it, a **by channel** table (which channels ship UPS at this weight), and the packages themselves, newest first.
+
+Shipments are listed one by one from inventory reads made after Dec 2, 2026; read inventory again to see them for a product read earlier.
+
 The full formulas and a worked example are in *Shipping Rates Generator: methodology & calculations*.
 
 **Product quote** shows the same blended cost for any part you look up. While quoting, it reads that part's stock and shipments from Mango. Quote both warehouses for a complete blend. If you type the dimensions without a part number, the company-wide split is used.

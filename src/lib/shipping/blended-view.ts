@@ -32,7 +32,9 @@ export type BlendSummary = {
   inventoryAsOf: string | null;
   inventoryError: string | null;
 };
-export type BlendDetail = BlendSummary & { cells: BlendCell[]; mixFrom: { dateFrom: string | null; dateTo: string | null } };
+/** What the drill-down needs to load the shipments behind a blended cost. */
+export type BlendDrill = { partNumber: string | null; weights: BilledWeights | null };
+export type BlendDetail = BlendSummary & { cells: BlendCell[]; mixFrom: { dateFrom: string | null; dateTo: string | null }; drill: BlendDrill };
 
 export type BlendContext = { mix: MixData | null; origins: { code: string; name: string }[]; inventory: Map<string, ItemInventory> };
 
@@ -72,14 +74,16 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     inventoryError: item?.error ?? null,
     cells: b.cells,
     mixFrom: { dateFrom: ctx.mix.dateFrom, dateTo: ctx.mix.dateTo },
+    drill: { partNumber, weights },
   };
 }
 
 export const summaryOf = (d: BlendDetail | null): BlendSummary | null => {
   if (!d) return null;
-  const { cells: _cells, mixFrom: _mix, ...rest } = d;
+  const { cells: _cells, mixFrom: _mix, drill: _drill, ...rest } = d;
   void _cells;
   void _mix;
+  void _drill;
   return rest;
 };
 

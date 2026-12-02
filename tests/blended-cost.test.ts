@@ -15,7 +15,7 @@ const mix = mixFrom(
   ],
   { reportId: "r", dateFrom: null, dateTo: null },
 );
-const inv = (o: Partial<ItemInventory> = {}): ItemInventory => ({ partNumber: "P", description: null, stock: {}, shipments: {}, shipmentCarriers: {}, collectShipments: {}, pendingShipments: {}, otherShipments: 0, unitsLastMonth: null, snapshotAt: null, fetchedAt: "2026-11-20T00:00:00Z", error: null, ...o });
+const inv = (o: Partial<ItemInventory> = {}): ItemInventory => ({ partNumber: "P", description: null, stock: {}, shipments: {}, shipmentCarriers: {}, collectShipments: {}, pendingShipments: {}, shipmentList: [], otherShipments: 0, unitsLastMonth: null, snapshotAt: null, fetchedAt: "2026-11-20T00:00:00Z", error: null, ...o });
 
 describe("mixes from the cost report", () => {
   it("zone mix per warehouse, residential share, warehouse split", () => {

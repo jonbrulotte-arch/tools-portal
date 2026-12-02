@@ -3,7 +3,24 @@
 // doesn't look like the page we know throws, so a layout change shows up as an error, never as zero stock.
 
 export type SiteStock = { onHand: number; allocated: number };
-export type MangoShipment = { status: string; tracking: string; carrier: string; upsAccount: string | null; qty: number | null };
+export type MangoShipment = {
+  status: string;
+  tracking: string;
+  carrier: string;
+  upsAccount: string | null;
+  qty: number | null;
+  /** Order references shown on Mango's page (no names or addresses). */
+  marketplace?: string | null;
+  po?: string | null;
+  so?: string | null;
+  orderDate?: string | null;
+  shipDate?: string | null;
+  /** The order's other items' IDs. */
+  otherItems?: string[];
+};
+
+/** One of a product's shipments last month, as kept for the blended cost drill-down. `kind`: the carrier key it was counted under (CARRIER_LABELS), or null if it couldn't be placed in a warehouse. */
+export type ShipmentRecord = { tracking: string; orderDate: string | null; shipDate: string | null; marketplace: string | null; po: string | null; so: string | null; qty: number | null; otherItems: string[]; carrier: string; origin: string | null; kind: string | null };
 export type MangoInventoryPage = {
   partNumber: string;
   description: string | null;
@@ -92,8 +109,25 @@ export function parseInventoryPage(html: string, partNumber: string): MangoInven
       const tracking = (r[orders.col("Tracking Number")]?.text ?? "").replace(/\s/g, "");
       if (/cancel/i.test(status) || !tracking) continue;
       const items = r[orders.col("Items Array")]?.text ?? "";
-      const mine = [...items.matchAll(/ID:\s*(\S+)\s*Qty:\s*(\d+)/gi)].find(([, id]) => id.toUpperCase() === part.toUpperCase());
-      shipments.push({ status, tracking, carrier: r[orders.col("Carrier")]?.text ?? "", upsAccount: upsAccountOf(tracking), qty: mine ? Number(mine[2]) : null });
+      const ids = [...items.matchAll(/ID:\s*(\S+)\s*Qty:\s*(\d+)/gi)];
+      const mine = ids.find(([, id]) => id.toUpperCase() === part.toUpperCase());
+      const text = (name: string) => (orders.col(name) >= 0 ? r[orders.col(name)]?.text || null : null);
+      // the marketplace is a logo: its file name ("img/homedepot.png" → "homedepot"), else the cell's text
+      const mk = orders.col("Marketplace") >= 0 ? r[orders.col("Marketplace")] : undefined;
+      const marketplace = mk ? (mk.html.match(/<img[^>]*src=['"][^'"]*?([^/'"]+?)\.(?:png|jpe?g|gif|svg|webp)['"]/i)?.[1] ?? mk.text) || null : null;
+      shipments.push({
+        status,
+        tracking,
+        carrier: r[orders.col("Carrier")]?.text ?? "",
+        upsAccount: upsAccountOf(tracking),
+        qty: mine ? Number(mine[2]) : null,
+        marketplace,
+        po: text("Customer PO"),
+        so: text("SO Number"),
+        orderDate: text("Order Date"),
+        shipDate: text("Shipping Date"),
+        otherItems: ids.map(([, id]) => id).filter((id) => id.toUpperCase() !== part.toUpperCase()),
+      });
     }
   }
 
@@ -124,12 +158,14 @@ export function summarizeInventory(p: MangoInventoryPage, siteToOrigin: Record<s
   const collect: Record<string, number> = {};
   const pending: Record<string, number> = {};
   const carriers: Record<string, number> = {};
+  const list: ShipmentRecord[] = [];
   let other = 0;
   for (const s of p.shipments) {
     const known = tracked.get(s.tracking.toUpperCase());
     const origin = known?.origin ?? (s.upsAccount ? upsAccounts[s.upsAccount] : undefined);
     // UPS placed only by its account isn't on an invoice yet, so who paid isn't known
     const carrier = known ? (known.carrier === "UPS" && known.billing === "collect" ? "UPS collect" : known.carrier) : s.upsAccount ? "UPS pending" : null;
+    list.push({ tracking: s.tracking, orderDate: s.orderDate ?? null, shipDate: s.shipDate ?? null, marketplace: s.marketplace ?? null, po: s.po ?? null, so: s.so ?? null, qty: s.qty, otherItems: s.otherItems ?? [], carrier: s.carrier, origin: origin && carrier ? origin : null, kind: origin && carrier ? carrier : null });
     if (origin && carrier) {
       shipments[origin] = (shipments[origin] ?? 0) + 1;
       carriers[carrier] = (carriers[carrier] ?? 0) + 1;
@@ -137,5 +173,5 @@ export function summarizeInventory(p: MangoInventoryPage, siteToOrigin: Record<s
       if (carrier === "UPS pending") pending[origin] = (pending[origin] ?? 0) + 1;
     } else other++;
   }
-  return { stock, shipments, collectShipments: collect, pendingShipments: pending, shipmentCarriers: carriers, otherShipments: other };
+  return { stock, shipments, shipmentList: list, collectShipments: collect, pendingShipments: pending, shipmentCarriers: carriers, otherShipments: other };
 }

@@ -7,6 +7,7 @@ import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { BlendDetail, BlendSummary } from "@/lib/shipping/blended-view";
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
+import { BlendShipmentsDrill } from "@/components/shipping/blend-shipments";
 
 const money = (v: number | null) => (v == null ? "—" : `$${v.toFixed(2)}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -160,6 +161,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
           </tbody>
         </TableWrap>
       )}
+      {b.drill && <BlendShipmentsDrill drill={b.drill} origins={origins} shares={b.shares} productSplit={b.carrier.source === "product"} />}
     </div>
   );
 }

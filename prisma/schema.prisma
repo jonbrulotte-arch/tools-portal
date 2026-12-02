@@ -499,6 +499,8 @@ model ProductInventory {
   collectShipments Json      @default("{}")
   /// Of the placed shipments, UPS ones not on an imported invoice yet (who paid unknown), per warehouse
   pendingShipments Json      @default("{}")
+  /// Each shipment last month (ShipmentRecord: tracking, dates, marketplace, PO, SO, how it was counted), for the drill-down
+  shipmentList     Json      @default("[]")
   /// Counted since who paid was recorded; older counts' "UPS" doesn't tell prepaid from collect
   billingChecked   Boolean   @default(false)
   /// Shipped orders that couldn't be placed in a warehouse (FedEx, freight, or not in a cost report yet)

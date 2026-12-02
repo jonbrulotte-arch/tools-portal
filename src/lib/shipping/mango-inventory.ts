@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { getSetting, type ShippingRatesSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
 import { isDue } from "@/lib/timezone";
 import { iterateSalsifyList } from "@/lib/salsify";
 import { resolveKey } from "@/lib/shipping/product-rates";
-import { parseInventoryPage, summarizeInventory, type MangoInventoryPage, type SiteStock, type TrackingOrigins } from "@/lib/shipping/mango-inventory-parse";
+import { parseInventoryPage, summarizeInventory, type MangoInventoryPage, type ShipmentRecord, type SiteStock, type TrackingOrigins } from "@/lib/shipping/mango-inventory-parse";
 
 // Reads each product's stock (per warehouse) and last month's shipments from Mango's inventory page,
 // for the blended shipping cost. Mango has no API, so this loads the page per item: a few at a time,
@@ -27,6 +28,8 @@ export type ItemInventory = {
   collectShipments: Record<string, number>;
   /** Placed UPS shipments not on an imported invoice yet, per warehouse. */
   pendingShipments: Record<string, number>;
+  /** Each shipment last month (empty for items read before it was kept). */
+  shipmentList: ShipmentRecord[];
   otherShipments: number;
   unitsLastMonth: number | null;
   snapshotAt: string | null;
@@ -78,7 +81,7 @@ export async function refreshItemInventory(s: ShippingRatesSettings, part: strin
   try {
     const page = await fetchInventoryPage(s, part);
     const sum = await summarizePage(s, page);
-    const data = { description: page.description, stock: sum.stock, shipments: sum.shipments, shipmentCarriers: sum.shipmentCarriers, collectShipments: sum.collectShipments, pendingShipments: sum.pendingShipments, billingChecked: true, otherShipments: sum.otherShipments, unitsLastMonth: page.unitsLastMonth, snapshotAt: page.snapshotAt, fetchedAt: new Date(), error: null, errorAt: null };
+    const data = { description: page.description, stock: sum.stock, shipments: sum.shipments, shipmentCarriers: sum.shipmentCarriers, collectShipments: sum.collectShipments, pendingShipments: sum.pendingShipments, shipmentList: sum.shipmentList as unknown as Prisma.InputJsonValue, billingChecked: true, otherShipments: sum.otherShipments, unitsLastMonth: page.unitsLastMonth, snapshotAt: page.snapshotAt, fetchedAt: new Date(), error: null, errorAt: null };
     return toItem(await prisma.productInventory.upsert({ where: { partNumber: part }, create: { partNumber: part, ...data }, update: data }));
   } catch (err) {
     const error = errorMessage(err).slice(0, 500);
@@ -106,6 +109,7 @@ export function toItem(r: Row): ItemInventory {
     shipmentCarriers: billingKnown(r.shipmentCarriers as Record<string, number> | null, r.billingChecked),
     collectShipments: (r.collectShipments ?? {}) as Record<string, number>,
     pendingShipments: (r.pendingShipments ?? {}) as Record<string, number>,
+    shipmentList: (r.shipmentList ?? []) as unknown as ShipmentRecord[],
     otherShipments: r.otherShipments,
     unitsLastMonth: r.unitsLastMonth,
     snapshotAt: r.snapshotAt,
