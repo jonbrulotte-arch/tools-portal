@@ -70,6 +70,14 @@ Shipments are listed one by one from inventory reads made after Dec 2, 2026; rea
 
 If your managers have turned on **Only count selected channels** (Settings), the details say which channels are counted, and the drill-down marks shipments and channels that aren't.
 
+**Checking the maths: Calculation workbook.** The button at the top of a product's details downloads an Excel workbook that works out that product's blended cost from scratch, to validate the method:
+- **Summary:** the result (carrier cost, expedited credit, blended cost), a **check** that it matches the app to the cent, the range and coverage, the product and the settings used.
+- **Inputs:** the warehouse split (with the shipments or stock it comes from), each warehouse's zone mix, residential share, USPS share and UPS surcharge ratio.
+- **Calculation:** one row per warehouse and zone: weight, the three quotes, UPS with surcharges, the home/business blend, the carrier mix and the cell price.
+- **Quotes**, **Carrier mix & surcharges** (package counts and UPS charges behind the shares and ratio), **Expedited credit** (the rule used and the channel or warehouse rates), **Shipments** (this product's, last month), **Packages by channel** and **Methodology**.
+
+Every step is a live formula: inputs are blue, formulas black, values taken from another tab green. Change an input and the result recalculates.
+
 The full formulas and a worked example are in *Shipping Rates Generator: methodology & calculations*.
 
 **Product quote** shows the same blended cost for any part you look up. While quoting, it reads that part's stock and shipments from Mango. Quote both warehouses for a complete blend. If you type the dimensions without a part number, the company-wide split is used.

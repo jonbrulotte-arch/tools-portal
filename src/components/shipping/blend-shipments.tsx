@@ -60,7 +60,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
             {count("other-channel") ? `, ${n(count("other-channel"))} from channels the filter doesn't count` : ""}
             {count("not-placed") ? `, ${n(count("not-placed"))} not placed in a warehouse` : ""}. Paid, zone and weight come from the cost report when the package is in it.
           </p>
-          <TableWrap>
+          <TableWrap className="[&_td]:px-2.5 [&_th]:px-2.5 [&_td]:text-xs">
             <thead>
               <tr>
                 <Th>Shipped</Th>
@@ -193,7 +193,7 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
               Packages, newest first{total > w.packages.length ? ` (the ${n(w.packages.length)} most recent of ${n(total)})` : ""}
             </summary>
             <div className="border-t border-gray-200">
-              <TableWrap className="rounded-none border-0">
+              <TableWrap className="rounded-none border-0 [&_td]:px-2.5 [&_th]:px-2.5 [&_td]:text-xs">
                 <thead>
                   <tr>
                     <Th>Shipped</Th>
@@ -213,7 +213,7 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
                       <Td className="whitespace-nowrap font-mono text-xs">{p.tracking}</Td>
                       <Td className="max-w-[10rem] truncate">{p.channel ?? "—"}</Td>
                       <Td className="whitespace-nowrap">{p.po ?? "—"}</Td>
-                      <Td className="whitespace-nowrap">
+                      <Td className="min-w-[8rem]">
                         {p.carrier}
                         {p.carrier === "UPS" && <span className="ml-1 text-xs text-gray-500">{p.service === "GROUND_RES" ? "Res" : "Com"}</span>}
                         {p.customerFreight != null && <ExpeditedBadge paid={p.customerFreight} method={expedited} />}

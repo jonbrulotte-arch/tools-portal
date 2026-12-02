@@ -407,12 +407,21 @@ export function ProductsClient(props: {
       {props.reality && <RealityCheckCard r={props.reality} />}
 
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-w-6xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="w-[96vw] max-w-[1800px] max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
-            <DialogTitle>
-              {detail?.item.partNumber}
-              {detail?.item.name ? ` · ${detail.item.name}` : ""}
-            </DialogTitle>
+            <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
+              <DialogTitle>
+                {detail?.item.partNumber}
+                {detail?.item.name ? ` · ${detail.item.name}` : ""}
+              </DialogTitle>
+              {detail?.data?.blended?.cost != null && (
+                <Button asChild variant="outline" size="sm">
+                  <a href={`/api/tools/shipping-rates/products/items/${detail.item.id}/workbook`} download title="Every input and step behind this blended cost, as live formulas, with a check against the app">
+                    <Download className="h-4 w-4" /> Calculation workbook
+                  </a>
+                </Button>
+              )}
+            </div>
             <DialogDescription>
               {detail?.data
                 ? `${lb(detail.data.weight)}${detail.data.dims ? `, ${detail.data.dims.length} × ${detail.data.dims.width} × ${detail.data.dims.height} in` : ""}${detail.data.sizeSource === "fallback" ? " (UPC values)" : ""}. Billable: UPS ${detail.data.upsBillable} lb, USPS ${detail.data.uspsBillable} lb. Quoted ${formatDateTime(detail.data.quotedAt)}.`

@@ -23,7 +23,7 @@ const MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE = 50;
 /** A warehouse's own carrier split for a weight band needs this many shipments; otherwise the company's is used. */
 export const MIN_BAND_MIX_SHIPMENTS = 20;
 /** UPS surcharge ratios are capped here, so a report with odd adjustments can't run away with the cost. */
-const MAX_UPS_UPLIFT = 0.6;
+export const MAX_UPS_UPLIFT = 0.6;
 /**
  * Weight bands starting at or above this get no UPS surcharge. Quotes there already carry additional handling (by
  * the billed weight, so even for boxes UPS bills by size that weigh less), which covers the few large-package and
@@ -207,11 +207,17 @@ export function customerPaidFor(mix: Pick<MixData, "carrierMix" | "customerPaid"
  * all of its packages. Null when the channel isn't in the cost report (or the method isn't "net").
  */
 export function channelPaidFor(mix: Pick<MixData, "channelPaid">, channel: string, origin: string, lb: number): number | null {
+  const d = channelPaidDetail(mix, channel, origin, lb);
+  return d ? d.paid / d.n : null;
+}
+
+/** The packages behind `channelPaidFor`: which level was used ("warehouse", "band" at any warehouse, or "all" of the channel's), and their count and paid. */
+export function channelPaidDetail(mix: Pick<MixData, "channelPaid">, channel: string, origin: string, lb: number): { level: "warehouse" | "band" | "all"; n: number; paid: number } | null {
   const c = mix.channelPaid?.[normChannel(channel)];
   if (!c) return null;
   const i = bandIndex(lb);
   const here = c[origin];
-  if (here && here.n[i] >= MIN_BAND_MIX_SHIPMENTS) return here.paid[i] / here.n[i];
+  if (here && here.n[i] >= MIN_BAND_MIX_SHIPMENTS) return { level: "warehouse", n: here.n[i], paid: here.paid[i] };
   let n = 0, paid = 0, nAll = 0, paidAll = 0;
   for (const m of Object.values(c)) {
     n += m.n[i];
@@ -219,8 +225,8 @@ export function channelPaidFor(mix: Pick<MixData, "channelPaid">, channel: strin
     nAll += m.n.reduce((a, x) => a + x, 0);
     paidAll += m.paid.reduce((a, x) => a + x, 0);
   }
-  if (n >= MIN_BAND_MIX_SHIPMENTS) return paid / n;
-  return nAll ? paidAll / nAll : null;
+  if (n >= MIN_BAND_MIX_SHIPMENTS) return { level: "band", n, paid };
+  return nAll ? { level: "all", n: nAll, paid: paidAll } : null;
 }
 
 export type PackageForMix = {
