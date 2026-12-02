@@ -201,9 +201,23 @@ By default we ship free; a *freight* amount over $0 on an order in the cost repo
 | **Full cost** | Counted like any order | At what the carrier charged | Both columns at full cost |
 | **Leave them out** | Left out (they still count for the zone mix, residential share and warehouse split) | At what the carrier charged | Left out of both columns |
 
-**Net**: what customers paid per shipment is taken off the product's cost (never below $0):
-- **From the product's own shipments** when at least **5** of them we paid for are in a cost report: what customers paid on them ÷ how many. For example 3 of 6 expedited at $8 → $4.00 off.
-- **Otherwise, from its warehouses' packages at its weight:** what customers paid on all of that warehouse's packages in the product's weight band (the carrier mix's band) ÷ all of the band's packages, weighted by the warehouse split. A warehouse with fewer than 20 packages in the band uses the company's band.
+**Net**: what customers paid per shipment is taken off the product's cost (never below $0), in this order:
+1. **From the product's own shipments** when at least **5** of them we paid for are in a cost report: what customers paid on them ÷ how many. For example 3 of 6 expedited at $8 → $4.00 off.
+2. **From its channels last month:** each channel's share of the product's shipments (counted channels, not collect; placed in a warehouse or not) × what that channel's customers paid per package at the product's weight, from each warehouse by the warehouse split. A channel's rate is from its packages at that warehouse and weight band when it has 20 or more there, else its packages in the band at any warehouse (20 or more), else all of its packages. A channel not in the cost report takes the warehouse's rate (next rule) for its share. Example, 00040R: 2 EBAY shipments at $0.00 and 1 STEELMAN-WEB at $1.72 → $0.57.
+3. **Otherwise, from its warehouses' packages at its weight:** what customers paid on all of that warehouse's packages in the product's weight band (the carrier mix's band) ÷ all of the band's packages, weighted by the warehouse split. A warehouse with fewer than 20 packages in the band uses the company's band.
+
+Expedited orders are a channel habit, which is why rule 2 goes by channel. Las Vegas under 1 lb, ticked channels, Sep 14 – Nov 28, 2026:
+
+| Channel | Packages | Expedited | Customers paid per package |
+| --- | --- | --- | --- |
+| AMAZON-MERCH | 991 | 0.2% | $0.02 |
+| EBAY | 752 | 0% | $0.00 |
+| WALMART-EC-MER | 366 | 0% | $0.00 |
+| STEELMAN-WEB | 210 | 58% | $1.72 |
+| DICKIES-DS-ECOM | 202 | 45% | $5.30 |
+| All ticked channels | 2,529 | 9% | $0.58 |
+
+The drill-down's by-channel table shows each channel's figure (*Paid to expedite / pkg*).
 
 The product dialog shows the carrier cost, what came off and where it came from. The cells table shows carrier costs before it comes off.
 
@@ -256,6 +270,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 | Nov 23, 2026 | UPS quotes raised by each warehouse's **surcharge ratio** per weight band, from the cost report. | About a third of UPS spend is charges other than freight; quotes priced by weight to a typical ZIP leave out size- and address-based ones. |
 | Nov 23, 2026 | On packages over 50 lb, all additional handling counts as already quoted. | UPS charges one additional handling per package, and the quote over 50 lb has it. |
 | Nov 23, 2026 | The carrier split's weight band comes from the USPS billable weight, not UPS's. | A 0.28 lb part that UPS bills at 2 lb was being treated as a 1–5 lb package (Las Vegas: 43% USPS) instead of an under-1 lb one (88% USPS). |
+| Dec 2, 2026 | With **Net**, a product with fewer than 5 of its own shipments in a cost report gets what customers paid by **its own channels**, not the warehouse average. | Expedited orders come almost all from a few channels (DICKIES-DS-ECOM $5.30 a package, EBAY $0.00); the warehouse average gave an eBay product $0.60 off it never earns. |
 | Dec 2, 2026 | A setting for **expedited** packages: net of what the customer paid (default), full cost, or left out of the carrier mix and the reality check. | In the Sep–Nov export they all went by ground on the usual carrier at about our usual cost, and customers paid about 77% of it, so leaving them out only shrank the sample. |
 | Dec 2, 2026 | The reality check leaves expedited packages out of *Paid* too, and the channel filter isn't applied to a report imported before USPS labels got their channel. | *Paid* still counted expedited UPS packages the model no longer priced, and an old report with the new channel names counted only those channels' UPS packages (00040R briefly read $16.02). |
 | Dec 2, 2026 | A channel is UPS reference 5, else Mango's Customer_Number (no longer the marketplace). | One name per customer: Amazon's USPS labels and UPS packages are both AMAZON-MERCH. |

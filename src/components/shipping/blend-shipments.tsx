@@ -145,7 +145,7 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
         </li>
         {expedited === "net" && (
           <li>
-            <span className="font-medium">Paid by customers to expedite:</span> {money(w.customerPaid)} per package at this weight, taken off the cost unless the product has 5 or more shipments of its own in the cost report.
+            <span className="font-medium">Paid by customers to expedite:</span> {money(w.customerPaid)} per package at this weight, all counted channels. What comes off the cost is per channel (the last column), by the product&apos;s own channels last month, or its own figure when it has 5 or more shipments in the cost report.
           </li>
         )}
       </ul>
@@ -162,6 +162,7 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
                 <Th className="text-right">USPS share</Th>
                 <Th className="text-right">Avg paid USPS</Th>
                 <Th className="text-right">Avg paid UPS</Th>
+                {expedited === "net" && <Th className="text-right" title="What its customers paid to expedite, per package at this weight">Paid to expedite / pkg</Th>}
               </tr>
             </thead>
             <tbody>
@@ -176,9 +177,10 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
                   <Td className="text-right tabular-nums">{pct(r.usps / Math.max(1, r.usps + r.ups))}</Td>
                   <Td className="text-right tabular-nums">{money(r.uspsPaid)}</Td>
                   <Td className="text-right tabular-nums">{money(r.upsPaid)}</Td>
+                  {expedited === "net" && <Td className="text-right tabular-nums">{money(r.customerPaid)}</Td>}
                 </Tr>
               ))}
-              {!channels.length && <EmptyRow colSpan={6}>No packages at this weight.</EmptyRow>}
+              {!channels.length && <EmptyRow colSpan={expedited === "net" ? 7 : 6}>No packages at this weight.</EmptyRow>}
             </tbody>
           </TableWrap>
           {w.byChannel.length > 10 && (

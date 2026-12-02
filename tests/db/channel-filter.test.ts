@@ -94,10 +94,15 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
     expect(net.total).toBeCloseTo(full.total - 47.45);
     expect(uspsShareFor(net.mix, "LV", 0.4)).toBeCloseTo(30 / 60);
     expect(customerPaidFor(net.mix, "LV", 0.4)).toBeCloseTo(47.45 / 60);
+    // per channel too: AMAZON-MERCH's 35 packages carry all of it, LOWES-SFL's 25 none
+    expect(net.mix.channelPaid?.["amazon-merch"]?.LV.n[0]).toBe(35);
+    expect(net.mix.channelPaid?.["lowes-sfl"]?.LV.paid[0]).toBe(0);
+    expect(full.mix.channelPaid).toBeUndefined();
     // with the channel filter: only AMAZON-MERCH's 35 packages
     const amazon = await paidTotal("net", { enabled: true, include: ["amazon-merch"] });
     expect(amazon.count).toBe(35);
     expect(customerPaidFor(amazon.mix, "LV", 0.4)).toBeCloseTo(47.45 / 35);
+    expect(Object.keys(amazon.mix.channelPaid ?? {})).toEqual(["amazon-merch"]);
   });
 
   it("doesn't filter a report imported before USPS labels had a channel", async () => {

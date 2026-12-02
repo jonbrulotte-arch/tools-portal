@@ -61,12 +61,23 @@ export function adjustInventory<T extends Inv>(
   byTracking: Map<string, TrackingInfo>,
   byMarketplace: Map<string, string> = new Map(),
   method: ExpeditedMethod = "net",
-): T & { otherChannels: number; expedited: number; customerPaid: number; pricedShipments: number; listMissing: boolean } {
+): T & { otherChannels: number; expedited: number; customerPaid: number; pricedShipments: number; channels: Record<string, number>; listMissing: boolean } {
   const hasShipments = Object.values(item.shipments ?? {}).some((n) => n > 0);
   const list = item.shipmentList ?? [];
-  if (!list.length) return { ...item, otherChannels: 0, expedited: 0, customerPaid: 0, pricedShipments: 0, listMissing: !!set && hasShipments };
+  if (!list.length) return { ...item, otherChannels: 0, expedited: 0, customerPaid: 0, pricedShipments: 0, channels: {}, listMissing: !!set && hasShipments };
   const shipments: Record<string, number> = {}, carriers: Record<string, number> = {}, collect: Record<string, number> = {}, pending: Record<string, number> = {};
   let other = 0, expedited = 0, customerPaid = 0, priced = 0;
+  // the product's channels last month (counted ones, ours to pay for; placed in a warehouse or not), for the "net" credit
+  const channels: Record<string, number> = {};
+  const seen = new Map<string, string>();
+  for (const s of list) {
+    if (s.kind === "UPS collect") continue;
+    const ch = shipmentChannel(s, byTracking, byMarketplace);
+    if (!ch || !counts(set, ch)) continue;
+    const name = seen.get(normChannel(ch)) ?? ch;
+    seen.set(normChannel(ch), name);
+    channels[name] = (channels[name] ?? 0) + 1;
+  }
   for (const s of list) {
     if (!s.origin || !s.kind) continue;
     if (!counts(set, shipmentChannel(s, byTracking, byMarketplace))) {
@@ -86,7 +97,7 @@ export function adjustInventory<T extends Inv>(
     if (kind === "UPS collect") collect[s.origin] = (collect[s.origin] ?? 0) + 1;
     if (kind === "UPS pending") pending[s.origin] = (pending[s.origin] ?? 0) + 1;
   }
-  const stats = { otherChannels: other, expedited, customerPaid: Math.round(customerPaid * 100) / 100, pricedShipments: priced, listMissing: false };
+  const stats = { otherChannels: other, expedited, customerPaid: Math.round(customerPaid * 100) / 100, pricedShipments: priced, channels, listMissing: false };
   // nothing to filter and nothing moved: keep Mango's own counts
   if (!set && !(method === "exclude" && expedited)) return { ...item, ...stats };
   return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, ...stats };

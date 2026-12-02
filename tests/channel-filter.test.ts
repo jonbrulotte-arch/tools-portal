@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adjustInventory, counts, customerLabel, expeditedMethod, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
-import { aggFromPackages, blendedCost, customerPaidFor, expeditedCredit, mixFrom, ownUspsShare, realityCheck, uspsShareFor, type PackageForMix, type WarehouseShare } from "@/lib/shipping/blended-cost";
+import { aggFromPackages, blendedCost, channelPaidFor, customerPaidFor, expeditedCredit, mixFrom, ownUspsShare, realityCheck, uspsShareFor, type PackageForMix, type WarehouseShare } from "@/lib/shipping/blended-cost";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { historyFromPackages } from "@/lib/shipping/blended-view";
 import { SETTING_DEFAULTS } from "@/lib/settings";
@@ -197,5 +197,71 @@ describe("channel filter", () => {
     for (const m of ["net", "full", "exclude"]) expect(blend.parse({ ...base, expedited: m }).expedited).toBe(m);
     expect(blend.safeParse({ ...base, expedited: "half" }).success).toBe(false);
     expect(blend.parse(base).expedited).toBeUndefined();
+  });
+
+  it("works out the expedited credit from the product's channels (Las Vegas under 1 lb: eBay customers pay nothing, Steelman's $1.72)", () => {
+    const meta = { reportId: "r", dateFrom: null, dateTo: null };
+    const rows = [
+      ...Array.from({ length: 40 }, () => pkg({ origin: "LV", channel: "EBAY" })),
+      // STEELMAN-WEB: 25 packages, 10 expedited at $4.30 → $1.72 per package
+      ...Array.from({ length: 15 }, () => pkg({ origin: "LV", channel: "STEELMAN-WEB" })),
+      ...Array.from({ length: 10 }, () => pkg({ origin: "LV", channel: "STEELMAN-WEB", customerFreight: 4.3 })),
+      // DICKIES-DS-ECOM: only 10 here, all expedited at $5 (too few in the band: its packages at any warehouse)
+      ...Array.from({ length: 10 }, () => pkg({ origin: "LV", channel: "DICKIES-DS-ECOM", customerFreight: 5 })),
+      ...Array.from({ length: 30 }, () => pkg({ origin: "LV", channel: "DICKIES-DS-ECOM", billedWeight: 3 })),
+    ];
+    const { agg, expedited, paid, channels } = aggFromPackages(rows, null);
+    expect(channels["steelman-web"].LV.n[0]).toBe(25);
+    expect(channels["steelman-web"].LV.paid[0]).toBeCloseTo(43);
+    const mix = mixFrom(agg, meta, { blend: { carrierMethod: "actual-mix", upsSurcharges: false, upsQuotesIncludeFuel: true, expedited: "net" }, expedited: { counts: expedited, paid, channels } });
+    expect(channelPaidFor(mix, "ebay", "LV", 0.5)).toBe(0);
+    expect(channelPaidFor(mix, "STEELMAN-WEB", "LV", 0.5)).toBeCloseTo(1.72);
+    // fewer than 20 in the band anywhere: all of the channel's packages
+    expect(channelPaidFor(mix, "DICKIES-DS-ECOM", "LV", 0.5)).toBeCloseTo(50 / 40);
+    expect(channelPaidFor(mix, "WALMART-EC-MER", "LV", 0.5)).toBeNull();
+    // "full": no channel totals kept
+    expect(mixFrom(agg, meta, { blend: { carrierMethod: "actual-mix", upsSurcharges: false, upsQuotesIncludeFuel: true, expedited: "full" }, expedited: { counts: expedited, paid, channels } }).channelPaid).toBeUndefined();
+
+    const share: WarehouseShare = { shares: { LV: 1 }, basis: "stock-one", label: "", understates: true };
+    const w = { ups: 1, usps: 0.77 };
+    // 00040R: 2 eBay, 1 Steelman last month
+    const c = expeditedCredit(mix, share, w, { customerPaid: 0, shipments: 2, channels: { EBAY: 2, "STEELMAN-WEB": 1 } });
+    expect(c).toMatchObject({ source: "channels", shipments: 3, channels: [{ name: "EBAY", shipments: 2, rate: 0 }, { name: "STEELMAN-WEB", shipments: 1, rate: 1.72 }] });
+    expect(c.credit).toBeCloseTo(1.72 / 3, 2);
+    expect(expeditedCredit(mix, share, w, { customerPaid: 0, shipments: 1, channels: { EBAY: 1 } }).credit).toBe(0);
+    // a channel not in the report: its share at the warehouse's rate
+    const warehouse = customerPaidFor(mix, "LV", 0.77);
+    expect(expeditedCredit(mix, share, w, { customerPaid: 0, shipments: 0, channels: { "WALMART-EC-MER": 1 } })).toMatchObject({ source: "channels", channels: [{ rate: null }] });
+    expect(expeditedCredit(mix, share, w, { customerPaid: 0, shipments: 0, channels: { "WALMART-EC-MER": 1 } }).credit).toBeCloseTo(warehouse, 2);
+    // own figure first (5+ in the report), then channels, then the warehouse
+    expect(expeditedCredit(mix, share, w, { customerPaid: 10, shipments: 5, channels: { EBAY: 5 } })).toMatchObject({ source: "product", credit: 2 });
+    expect(expeditedCredit(mix, share, w, { customerPaid: 0, shipments: 0, channels: {} })).toMatchObject({ source: "warehouse" });
+  });
+
+  it("counts a product's shipments per channel, collect and other channels left out", () => {
+    const s = (o: Partial<ShipmentRecord>): ShipmentRecord => ({ tracking: "T", orderDate: null, shipDate: null, marketplace: null, po: null, so: null, qty: 1, otherItems: [], carrier: "GA", origin: "LV", kind: "USPS", ...o });
+    const item = {
+      shipments: { LV: 2 },
+      shipmentCarriers: { USPS: 2 },
+      collectShipments: {},
+      pendingShipments: {},
+      shipmentList: [
+        s({ tracking: "A" }),
+        s({ tracking: "B" }),
+        s({ tracking: "C", origin: null, kind: null }), // not placed in a warehouse: still a channel
+        s({ tracking: "D", origin: null, kind: null }), // no channel
+        s({ tracking: "E", kind: "UPS collect" }),
+        s({ tracking: "F" }),
+      ],
+    };
+    const byTracking = new Map([
+      ["A", { channel: "EBAY", customerFreight: null }],
+      ["B", { channel: "ebay", customerFreight: null }],
+      ["C", { channel: "STEELMAN-WEB", customerFreight: null }],
+      ["E", { channel: "LOWES-SFL", customerFreight: null }],
+      ["F", { channel: "PEPBOYS", customerFreight: null }],
+    ]);
+    expect(adjustInventory(item, null, byTracking).channels).toEqual({ EBAY: 2, "STEELMAN-WEB": 1, PEPBOYS: 1 });
+    expect(adjustInventory(item, includedChannels({ enabled: true, include: ["ebay", "steelman-web"] }), byTracking).channels).toEqual({ EBAY: 2, "STEELMAN-WEB": 1 });
   });
 });

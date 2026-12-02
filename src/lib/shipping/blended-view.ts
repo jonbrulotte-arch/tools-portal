@@ -93,7 +93,7 @@ export async function withChannelFilter(items: ItemInventory[], blend: Pick<Blen
   const byMarketplace = await marketplaceChannels();
   return items.map((i) => {
     const f = adjustInventory(i, set, byTracking, byMarketplace, method);
-    return { ...f, otherChannels: f.otherChannels, expeditedShipments: f.expedited, pricedShipments: f.pricedShipments, customerPaid: f.customerPaid, channelListMissing: f.listMissing };
+    return { ...f, otherChannels: f.otherChannels, expeditedShipments: f.expedited, pricedShipments: f.pricedShipments, customerPaid: f.customerPaid, shipmentChannels: f.channels, channelListMissing: f.listMissing };
   });
 }
 
@@ -105,7 +105,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
   if (!ctx.mix) return null;
   const item = inv !== undefined ? inv : partNumber ? (ctx.inventory.get(partNumber) ?? null) : null;
   const share = warehouseShare(item, ctx.mix, ctx.origins);
-  const b = blendedCost(rates, ctx.mix, share, weights, item?.shipmentCarriers, item ? { customerPaid: item.customerPaid ?? 0, shipments: item.pricedShipments ?? 0 } : null);
+  const b = blendedCost(rates, ctx.mix, share, weights, item?.shipmentCarriers, item ? { customerPaid: item.customerPaid ?? 0, shipments: item.pricedShipments ?? 0, channels: item.shipmentChannels } : null);
   return {
     cost: b.cost,
     best: b.best,

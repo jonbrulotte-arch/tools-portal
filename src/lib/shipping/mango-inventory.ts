@@ -38,6 +38,8 @@ export type ItemInventory = {
   /** Counted shipments we paid for that are in a cost report, and what customers paid to expedite on them in all. */
   pricedShipments?: number;
   customerPaid?: number;
+  /** Shipments last month per channel (counted channels, not collect), for the expedited credit. */
+  shipmentChannels?: Record<string, number>;
   otherShipments: number;
   unitsLastMonth: number | null;
   snapshotAt: string | null;

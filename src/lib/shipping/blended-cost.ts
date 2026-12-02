@@ -1,5 +1,5 @@
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
-import { counts as countsChannel, expeditedMethod, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
+import { counts as countsChannel, expeditedMethod, includedChannels, normChannel, packageChannel } from "@/lib/shipping/channel-filter";
 export { pendingAsOurs };
 import { prisma } from "@/lib/prisma";
 import { getSetting, type BlendSettings, type ExpeditedMethod } from "@/lib/settings";
@@ -63,7 +63,20 @@ export type MixData = {
    * carrier mix's bands and packages), to be spread over all of the band's packages.
    */
   customerPaid?: Record<string, number[]>;
+  /** The same per channel (lower case): packages and what customers paid, per warehouse and weight band ("net" only). */
+  channelPaid?: ChannelPaid;
 };
+/** Channel (lower case) → warehouse → packages (`n`) and what customers paid to expedite (`paid`), per weight band. */
+export type ChannelPaid = Record<string, Record<string, { n: number[]; paid: number[] }>>;
+
+/** Pure: adds packages (and what their customers paid) to the per-channel totals. */
+export function addChannelPaid(c: ChannelPaid, channel: string | null, origin: string, billedWeight: number, paid: number, n = 1) {
+  if (!channel) return;
+  const m = ((c[normChannel(channel)] ??= {})[origin] ??= { n: WEIGHT_BANDS.map(() => 0), paid: WEIGHT_BANDS.map(() => 0) });
+  const i = bandIndex(billedWeight);
+  m.n[i] += n;
+  m.paid[i] += paid;
+}
 export type MixFilter = {
   include: string[];
   applied: boolean;
@@ -108,7 +121,7 @@ export function upsUpliftFrom(c: UpsChargeTotals | undefined, includesFuel: bool
 export function mixFrom(
   rows: AggRow[],
   meta: { reportId: string; dateFrom: string | null; dateTo: string | null },
-  opts: { blend?: BlendSettings; upsCharges?: Record<string, UpsCharges> | null; expedited?: { counts: BandCounts; paid: Record<string, number[]> } | null } = {},
+  opts: { blend?: BlendSettings; upsCharges?: Record<string, UpsCharges> | null; expedited?: { counts: BandCounts; paid: Record<string, number[]>; channels?: ChannelPaid } | null } = {},
 ): MixData {
   const blend = opts.blend ?? { carrierMethod: "cheapest", upsSurcharges: false, upsQuotesIncludeFuel: true };
   const upsCharges = opts.upsCharges ?? null;
@@ -166,7 +179,7 @@ export function mixFrom(
     })),
     originSplit: Object.fromEntries(Object.entries(byOrigin).map(([o, n]) => [o, n / total])),
     shipments: total,
-    ...(customerPaid ? { customerPaid } : {}),
+    ...(customerPaid ? { customerPaid, ...(opts.expedited?.channels ? { channelPaid: opts.expedited.channels } : {}) } : {}),
   };
 }
 
@@ -186,6 +199,28 @@ export function customerPaidFor(mix: Pick<MixData, "carrierMix" | "customerPaid"
     all += n(o);
   }
   return all ? paid / all : 0;
+}
+
+/**
+ * With "net": what one channel's customers paid to expedite per package, for a warehouse and billed weight: that
+ * channel's packages there when it has 20 or more, else its packages in the band at any warehouse (20 or more), else
+ * all of its packages. Null when the channel isn't in the cost report (or the method isn't "net").
+ */
+export function channelPaidFor(mix: Pick<MixData, "channelPaid">, channel: string, origin: string, lb: number): number | null {
+  const c = mix.channelPaid?.[normChannel(channel)];
+  if (!c) return null;
+  const i = bandIndex(lb);
+  const here = c[origin];
+  if (here && here.n[i] >= MIN_BAND_MIX_SHIPMENTS) return here.paid[i] / here.n[i];
+  let n = 0, paid = 0, nAll = 0, paidAll = 0;
+  for (const m of Object.values(c)) {
+    n += m.n[i];
+    paid += m.paid[i];
+    nAll += m.n.reduce((a, x) => a + x, 0);
+    paidAll += m.paid.reduce((a, x) => a + x, 0);
+  }
+  if (n >= MIN_BAND_MIX_SHIPMENTS) return paid / n;
+  return nAll ? paidAll / nAll : null;
 }
 
 export type PackageForMix = {
@@ -209,9 +244,13 @@ export type PackageForMix = {
  * per-origin/zone/service/weight counts `mixFrom` takes, and each warehouse's UPS charges overall and per weight band
  * (null when the rows carry no charges, i.e. the report was processed before they were kept).
  */
-export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number; expedited: BandCounts; paid: Record<string, number[]> } {
+export function aggFromPackages(
+  rows: PackageForMix[],
+  set: Set<string> | null,
+): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number; expedited: BandCounts; paid: Record<string, number[]>; channels: ChannelPaid } {
   const expedited: BandCounts = {};
   const paid: Record<string, number[]> = {};
+  const channels: ChannelPaid = {};
   const agg = new Map<string, AggRow>();
   const charges: Record<string, UpsCharges> = {};
   let kept = 0, withCharges = 0;
@@ -219,6 +258,7 @@ export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null):
   for (const p of rows) {
     if (!countsChannel(set, packageChannel(p))) continue;
     kept++;
+    addChannelPaid(channels, packageChannel(p), p.origin, p.billedWeight, Math.max(0, p.customerFreight ?? 0));
     if ((p.customerFreight ?? 0) > 0) {
       addBandCount(expedited, p.origin, p.carrier, p.billedWeight);
       (paid[p.origin] ??= WEIGHT_BANDS.map(() => 0))[bandIndex(p.billedWeight)] += p.customerFreight!;
@@ -240,7 +280,7 @@ export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null):
       }
     }
   }
-  return { agg: [...agg.values()], upsCharges: withCharges ? charges : null, kept, expedited, paid };
+  return { agg: [...agg.values()], upsCharges: withCharges ? charges : null, kept, expedited, paid, channels };
 }
 
 const MIX_CACHE_MS = 10 * 60_000;
@@ -280,9 +320,9 @@ export async function loadMix(): Promise<MixData | null> {
     }
     const include = s.blend.channels?.include ?? [];
     let mix: MixData | null;
-    const { agg, upsCharges, kept, expedited, paid } = aggFromPackages(rows, set);
+    const { agg, upsCharges, kept, expedited, paid, channels } = aggFromPackages(rows, set);
     if (rows.length && kept) {
-      mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges, expedited: { counts: expedited, paid } });
+      mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges, expedited: { counts: expedited, paid, channels } });
       mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
       if (!mix.shipments) mix = null;
     } else if (rows.length) {
@@ -302,12 +342,17 @@ export async function loadMix(): Promise<MixData | null> {
 
 async function unfilteredMix(meta: { reportId: string; dateFrom: string | null; dateTo: string | null }, blend: BlendSettings, upsCharges: Record<string, UpsCharges> | null) {
   const method = expeditedMethod(blend);
-  const [rows, exp] = await Promise.all([
+  const [rows, exp, byChannel] = await Promise.all([
     prisma.shippingHistoryAgg.groupBy({ by: ["origin", "zone", "carrier", "service", "weight"], where: { reportId: meta.reportId }, _sum: { count: true } }),
     method === "full"
       ? Promise.resolve([])
       : prisma.shippingPackage.groupBy({ by: ["origin", "carrier", "billedWeight"], where: { reportId: meta.reportId, customerFreight: { gt: 0 } }, _count: { _all: true }, _sum: { customerFreight: true } }),
+    method === "net"
+      ? prisma.shippingPackage.groupBy({ by: ["origin", "billedWeight", "channel"], where: { reportId: meta.reportId, channel: { not: null } }, _count: { _all: true }, _sum: { customerFreight: true } })
+      : Promise.resolve([]),
   ]);
+  const channels: ChannelPaid = {};
+  for (const c of byChannel) addChannelPaid(channels, c.channel, c.origin, c.billedWeight, Math.max(0, c._sum.customerFreight ?? 0), c._count._all);
   const expedited: BandCounts = {};
   const paid: Record<string, number[]> = {};
   for (const e of exp) {
@@ -317,7 +362,7 @@ async function unfilteredMix(meta: { reportId: string; dateFrom: string | null; 
   const mix = mixFrom(
     rows.map((r) => ({ origin: r.origin, zone: r.zone, carrier: r.carrier, service: r.service, weight: Number(r.weight), count: r._sum.count ?? 0 })),
     meta,
-    { blend, upsCharges, expedited: { counts: expedited, paid } },
+    { blend, upsCharges, expedited: { counts: expedited, paid, channels: byChannel.length ? channels : undefined } },
   );
   return mix.shipments ? mix : null;
 }
@@ -453,7 +498,15 @@ export type BlendedCost = {
    * shipment, taken off the cost: from the product's own shipments in a cost report when it has at least 5
    * ("product"), else from its warehouses' packages at its weight ("warehouse").
    */
-  expedited: { method: ExpeditedMethod; credit: number; source: "product" | "warehouse" | null; shipments?: number; paid?: number };
+  expedited: {
+    method: ExpeditedMethod;
+    credit: number;
+    source: "product" | "channels" | "warehouse" | null;
+    shipments?: number;
+    paid?: number;
+    /** With "channels": the product's shipments last month per channel, and what each channel's customers paid per package. */
+    channels?: { name: string; shipments: number; rate: number | null }[];
+  };
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -512,29 +565,62 @@ export function ownUspsShare(carriers: Record<string, number> | null | undefined
   return ups + usps >= MIN_OWN_SHIPMENTS ? { share: usps / (ups + usps), ups, usps } : null;
 }
 
-/** A product's own shipments in a cost report (see adjustInventory), and what customers paid to expedite on them. */
-export type OwnCustomerPaid = { customerPaid: number; shipments: number };
+/**
+ * A product's own shipments in a cost report (see adjustInventory) and what customers paid to expedite on them, and
+ * its shipments last month per channel.
+ */
+export type OwnCustomerPaid = { customerPaid: number; shipments: number; channels?: Record<string, number> };
 
-/** With the expedited method "net": what customers paid per shipment, to take off a product's cost (see BlendedCost.expedited). */
+/**
+ * With the expedited method "net": what customers paid per shipment, to take off a product's cost (see
+ * BlendedCost.expedited), in this order: the product's own shipments in a cost report (5 or more); else its channels
+ * last month, each at what that channel's customers paid per package at its weight; else its warehouses' packages at
+ * its weight.
+ */
 export function expeditedCredit(mix: MixData, share: WarehouseShare, weights?: Partial<BilledWeights> | null, own?: OwnCustomerPaid | null): BlendedCost["expedited"] {
   const method = expeditedMethod(mix.blend);
   if (method !== "net") return { method, credit: 0, source: null };
   if (own && own.shipments >= MIN_OWN_SHIPMENTS) return { method, credit: round2(own.customerPaid / own.shipments), source: "product", shipments: own.shipments, paid: own.customerPaid };
   const lb = weights?.usps ?? weights?.ups ?? null;
-  let sum = 0, w = 0;
-  for (const [origin, s] of Object.entries(share.shares)) {
-    if (s <= 0) continue;
-    // no weight: the warehouse's packages at every weight
-    const rate = lb != null ? customerPaidFor(mix, origin, lb) : (() => {
-      const paid = (mix.customerPaid?.[origin] ?? []).reduce((a, x) => a + x, 0);
-      const m = mix.carrierMix[origin];
-      const n = m ? [...m.ups, ...m.usps].reduce((a, x) => a + x, 0) : 0;
-      return n ? paid / n : 0;
-    })();
-    sum += s * rate;
-    w += s;
+  const origins = Object.entries(share.shares).filter(([, s]) => s > 0);
+  const totalShare = origins.reduce((a, [, s]) => a + s, 0);
+  /** The warehouse's packages at this weight (at every weight when there's none). */
+  const warehouseRate = (origin: string) => {
+    if (lb != null) return customerPaidFor(mix, origin, lb);
+    const paid = (mix.customerPaid?.[origin] ?? []).reduce((a, x) => a + x, 0);
+    const m = mix.carrierMix[origin];
+    const n = m ? [...m.ups, ...m.usps].reduce((a, x) => a + x, 0) : 0;
+    return n ? paid / n : 0;
+  };
+  const acrossWarehouses = (rate: (origin: string) => number) => (totalShare ? origins.reduce((a, [o, s]) => a + s * rate(o), 0) / totalShare : 0);
+  const chans = Object.entries(own?.channels ?? {}).filter(([, n]) => n > 0);
+  const nChan = chans.reduce((a, [, n]) => a + n, 0);
+  if (nChan && mix.channelPaid) {
+    const rows = chans
+      .map(([name, n]) => {
+        const channelRate = (o: string) => (lb == null ? channelOverall(mix, name) : channelPaidFor(mix, name, o, lb));
+        // a channel not in the cost report: its share takes the warehouse's rate
+        const known = channelOverall(mix, name) != null;
+        const value = acrossWarehouses((o) => channelRate(o) ?? warehouseRate(o));
+        return { name, shipments: n, rate: known ? round2(value) : null, value };
+      })
+      .sort((a, b) => b.shipments - a.shipments);
+    const credit = rows.reduce((a, r) => a + (r.shipments / nChan) * r.value, 0);
+    return { method, credit: round2(credit), source: "channels", shipments: nChan, channels: rows.map(({ name, shipments, rate }) => ({ name, shipments, rate })) };
   }
-  return { method, credit: w ? round2(sum / w) : 0, source: "warehouse" };
+  return { method, credit: round2(acrossWarehouses(warehouseRate)), source: "warehouse" };
+}
+
+/** What a channel's customers paid per package over all of its packages (no weight to go by). */
+function channelOverall(mix: Pick<MixData, "channelPaid">, channel: string): number | null {
+  const c = mix.channelPaid?.[normChannel(channel)];
+  if (!c) return null;
+  let n = 0, paid = 0;
+  for (const m of Object.values(c)) {
+    n += m.n.reduce((a, x) => a + x, 0);
+    paid += m.paid.reduce((a, x) => a + x, 0);
+  }
+  return n ? paid / n : null;
 }
 
 export function blendedCost(rates: ProductRate[], mix: MixData, share: WarehouseShare, weights?: BilledWeights | null, ownCarriers?: Record<string, number> | null, ownPaid?: OwnCustomerPaid | null): BlendedCost {

@@ -55,10 +55,14 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         <div>
           <p className="text-sm text-gray-500">Blended shipping cost per unit</p>
           <p className={cn("text-3xl font-bold tabular-nums", b.incomplete ? "text-amber-700" : "text-gray-900")}>{money(b.cost)}</p>
-          {b.expedited?.method === "net" && b.expedited.credit > 0 && (
+          {b.expedited?.method === "net" && (b.expedited.credit > 0 || b.expedited.source === "channels") && (
             <p className="text-xs text-gray-500" title="Settings → Blended cost method → Shipments the customer paid to expedite">
               Carrier cost {money(b.gross)} less {money(b.expedited.credit)} customers paid to expedite
-              {b.expedited.source === "product" ? ` (from this product's ${b.expedited.shipments} shipments in the cost report)` : " (from its warehouses' packages at this weight)"}
+              {b.expedited.source === "product"
+                ? ` (from this product's ${b.expedited.shipments} shipments in the cost report)`
+                : b.expedited.source === "channels"
+                  ? ` (from its channels last month: ${(b.expedited.channels ?? []).map((c) => `${c.name} ${c.shipments} at ${c.rate == null ? "the warehouse rate" : money(c.rate)}`).join(", ")})`
+                  : " (from its warehouses' packages at this weight)"}
             </p>
           )}
         </div>

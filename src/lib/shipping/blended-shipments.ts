@@ -46,7 +46,7 @@ export type ProductShipment = ShipmentRecord & {
 };
 
 export type BandPackage = { tracking: string; shippedAt: string | null; carrier: string; service: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; po: string | null; channel: string | null; customerFreight: number | null };
-export type ChannelRow = { channel: string; usps: number; ups: number; uspsPaid: number | null; upsPaid: number | null; counted: boolean };
+export type ChannelRow = { channel: string; usps: number; ups: number; uspsPaid: number | null; upsPaid: number | null; counted: boolean; /** What its customers paid to expedite per package at this weight. */ customerPaid: number | null };
 
 export type WarehouseBand = {
   origin: string;
@@ -141,10 +141,11 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
             select: { tracking: true, shippedAt: true, carrier: true, service: true, zone: true, actualWeight: true, billedWeight: true, cost: true, po: true, channel: true, marketplace: true, customerFreight: true },
           })
         : [];
-      const channels = new Map<string, { usps: number[]; ups: number[]; counted: boolean }>();
+      const channels = new Map<string, { usps: number[]; ups: number[]; counted: boolean; paid: number }>();
       for (const r of all) {
-        const c = channels.get(channelOf(r)) ?? { usps: [], ups: [], counted: countsChannel(set, packageChannel(r)) };
+        const c = channels.get(channelOf(r)) ?? { usps: [], ups: [], counted: countsChannel(set, packageChannel(r)), paid: 0 };
         (r.carrier === "USPS" ? c.usps : c.ups).push(r.cost);
+        c.paid += Math.max(0, r.customerFreight ?? 0);
         channels.set(channelOf(r), c);
       }
       // with the channel filter on, only the counted channels' packages (the ones the carrier mix and surcharges use)
@@ -163,7 +164,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
         uspsPaid: avg(usps.map((r) => r.cost)),
         upsPaid: avg(ups.map((r) => r.cost)),
         byChannel: [...channels.entries()]
-          .map(([channel, c]) => ({ channel, usps: c.usps.length, ups: c.ups.length, uspsPaid: avg(c.usps), upsPaid: avg(c.ups), counted: c.counted }))
+          .map(([channel, c]) => ({ channel, usps: c.usps.length, ups: c.ups.length, uspsPaid: avg(c.usps), upsPaid: avg(c.ups), counted: c.counted, customerPaid: c.usps.length + c.ups.length ? r2(c.paid / (c.usps.length + c.ups.length)) : null }))
           .sort((a, b) => Number(b.counted) - Number(a.counted) || b.usps + b.ups - (a.usps + a.ups)),
         packages: rows.slice(0, TABLE_ROWS).map((r) => ({ tracking: r.tracking, shippedAt: r.shippedAt?.toISOString() ?? null, carrier: r.carrier, service: r.service, zone: r.zone, actualWeight: r.actualWeight, billedWeight: r.billedWeight, cost: r2(r.cost), po: r.po, channel: r.channel, customerFreight: (r.customerFreight ?? 0) > 0 ? r.customerFreight : null })),
         surchargeBand: WEIGHT_BANDS[j].label,

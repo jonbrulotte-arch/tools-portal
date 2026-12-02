@@ -182,10 +182,11 @@ With two warehouses, each warehouse's seven cells are weighted by its own zone m
 ## Step 8: what customers paid to expedite
 
 **Rule (default, *Net of customer payment*):** we ship free by default; when a customer pays freight to expedite, that payment comes off the cost. Per shipment, it's:
-- what customers paid on **the product's own shipments** in the cost report ÷ how many, when it has at least 5 there;
-- otherwise, what customers paid on **its warehouses' packages at its weight** ÷ all of those packages, weighted by the warehouse split.
+1. what customers paid on **the product's own shipments** in the cost report ÷ how many, when it has at least 5 there;
+2. otherwise, by **its channels last month**: each channel's share of its orders × what that channel's customers paid per package at its weight (eBay customers almost never pay; Dickies drop-ship customers pay $5.30 a package on average under 1 lb);
+3. with no channel to go by, what customers paid on **its warehouses' packages at its weight** ÷ all of those packages.
 
-**Example:** carrier cost $8.82 (Step 7); the product shipped 20 orders last month, 4 of them expedited, and their customers paid $28 → $1.40 per shipment → **blended cost $7.42**.
+**Examples:** carrier cost $8.82 (Step 7); the product shipped 20 orders last month, 4 of them expedited, and their customers paid $28 → $1.40 per shipment → **blended cost $7.42**. 00040R had only 3 shipments with a channel (2 eBay at $0.00, 1 Steelman at $1.72) → $0.57 off.
 
 **Why:** in the Sep–Nov 2026 cost report, the 378 expedited packages went by ground on the usual carrier at about our usual cost, and customers paid about 77% of it. The payment is real money against that cost.
 
@@ -250,6 +251,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 2, 2026 | What comes off for expedited orders goes by the product's own channels | Expedited orders are a channel habit |
 | Dec 2, 2026 | Expedited packages (customer paid freight): by default counted like any order, less what customers paid; or at full cost, or left out (Settings). Never flagged in Carrier choice | They ship on the usual carrier at the usual cost, and customers pay most of it |
 | Dec 2, 2026 | Expedited packages (customer paid freight) left out of the carrier mix and never flagged in Carrier choice | The customer chose the service |
 | Dec 2, 2026 | Optional channel filter: only the ticked channels' packages and orders shape the cost | Retailers with routing guides that require UPS skewed the carrier mix (Groveport under 1 lb: 39% USPS) |
