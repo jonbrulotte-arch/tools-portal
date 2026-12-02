@@ -19,7 +19,8 @@ import type { ReportSummary, UpsChargeTotals, UpsCharges } from "@/lib/shipping/
 // The reality check below shows whether that matters.
 
 export const MIN_OWN_SHIPMENTS = 5;
-const MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE = 50;
+/** A warehouse's own residential share needs this many UPS packages; otherwise the company's is used. */
+export const MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE = 50;
 /** A warehouse's own carrier split for a weight band needs this many shipments; otherwise the company's is used. */
 export const MIN_BAND_MIX_SHIPMENTS = 20;
 /** UPS surcharge ratios are capped here, so a report with odd adjustments can't run away with the cost. */
@@ -56,6 +57,10 @@ export type MixData = {
   /** Share of all shipments per warehouse. */
   originSplit: Record<string, number>;
   shipments: number;
+  /** The package counts behind originSplit, zoneMix and resShare (zones 2–8), for showing the working. */
+  originCounts?: Record<string, number>;
+  zoneCounts?: Record<string, Record<number, number>>;
+  resCounts?: Record<string, { res: number; com: number }>;
   /** The channel filter (Settings), when on: whether it could be applied, and how many packages it kept. */
   filter?: MixFilter;
   /**
@@ -179,6 +184,9 @@ export function mixFrom(
     })),
     originSplit: Object.fromEntries(Object.entries(byOrigin).map(([o, n]) => [o, n / total])),
     shipments: total,
+    originCounts: byOrigin,
+    zoneCounts: byOriginZone,
+    resCounts: res,
     ...(customerPaid ? { customerPaid, ...(opts.expedited?.channels ? { channelPaid: opts.expedited.channels } : {}) } : {}),
   };
 }

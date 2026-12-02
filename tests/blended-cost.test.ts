@@ -26,6 +26,15 @@ describe("mixes from the cost report", () => {
     expect(mix.resShare.GV).toBe(0.25);
     expect(mix.shipments).toBe(100);
   });
+  it("keeps the package counts behind the shares (for the calculation workbook)", () => {
+    expect(mix.originCounts).toEqual({ LV: 40, GV: 60 });
+    expect(mix.zoneCounts).toEqual({ LV: { 8: 30, 4: 10 }, GV: { 4: 60 } });
+    expect(mix.resCounts).toEqual({ LV: { res: 15, com: 15 }, GV: { res: 15, com: 45 } });
+    for (const o of ["LV", "GV"]) {
+      expect(mix.originSplit[o]).toBeCloseTo(mix.originCounts![o] / 100);
+      for (const [z, n] of Object.entries(mix.zoneCounts![o])) expect(mix.zoneMix[o][Number(z)]).toBeCloseTo(n / mix.originCounts![o]);
+    }
+  });
 });
 
 describe("warehouse share", () => {

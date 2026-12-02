@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { getSetting } from "@/lib/settings";
 import { loadProductItem } from "@/lib/shipping/product-rates-view";
 import { blendContext } from "@/lib/shipping/blended-view";
-import { bandIndex, channelPaidDetail, MAX_UPS_UPLIFT, MIN_BAND_MIX_SHIPMENTS, MIN_OWN_SHIPMENTS, NO_UPS_SURCHARGE_FROM_LB, ourShipments, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
+import { bandIndex, channelPaidDetail, MAX_UPS_UPLIFT, MIN_BAND_MIX_SHIPMENTS, MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE, MIN_OWN_SHIPMENTS, NO_UPS_SURCHARGE_FROM_LB, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { loadBlendShipments, type ProductShipment } from "@/lib/shipping/blended-shipments";
 import { expeditedMethod, includedChannels } from "@/lib/shipping/channel-filter";
 
@@ -203,26 +203,31 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
 
   // ── Inputs ──
   const ip = ws.Inputs;
-  title(ip, "Inputs: warehouse split, zone mix, and per-warehouse factors", "Blue = an input (from Mango or the cost report); black = worked out here; green = taken from another tab.");
-  ip.columns = [{ width: 20 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 50 }];
-  section(ip, 4, "1. Which warehouse ships the orders (warehouse split)", 10);
-  note(ip, 5, `Rule used: ${b.label}.`);
-  header(ip, 6, ["Warehouse", "Our shipments last month", "Stock on hand", "Company split (cost report)", "Share used", "How"]);
-  const ours = inv ? ourShipments(inv) : {};
-  const shareAt = new Map<string, string>();
+  title(ip, "Inputs: warehouse split, zone mix, and per-warehouse factors", "Blue = an input (counts from Mango or the cost report); black = worked out here; green = taken from another tab. Every share below starts from its counts.");
+  ip.columns = [{ width: 24 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 52 }];
   const allCodes = s.origins.map((o) => o.code);
+  // every warehouse in the cost report (the company totals count them all), ours first
+  const reportCodes = [...allCodes, ...Object.keys(mix.originCounts ?? {}).filter((o) => !allCodes.includes(o))];
+  const period = `${mix.dateFrom?.slice(0, 10) ?? "?"} to ${mix.dateTo?.slice(0, 10) ?? "?"}`;
+  const filterNote = mix.filter?.applied ? ` Only the channels ticked in Settings count (${mix.filter.include.join(", ")}).` : "";
+
+  section(ip, 4, "1. Which warehouse ships the orders (warehouse split)", 11);
+  note(ip, 5, `Rule used: ${b.label}.`);
+  header(ip, 6, ["Warehouse", "Shipments placed last month", "Collect / third party (−)", "UPS not invoiced yet", "Prepaid share for those", "Our shipments", "Stock on hand", "Cost report packages", "Company split", "Share used", "How"]);
   const wFirst = 7, wLast = 6 + allCodes.length;
+  const rateRow = wLast + 1;
+  const shareAt = new Map<string, string>();
   const tie = b.basis === "stock-both" && Object.keys(b.shares).length > 1;
   r = wFirst;
   for (const o of allCodes) {
     const how =
       b.basis === "shipments" || b.basis === "few-shipments"
-        ? f(`IF(SUM(B${wFirst}:B${wLast})>0,B${r}/SUM(B${wFirst}:B${wLast}),0)`)
+        ? f(`IF(SUM(F${wFirst}:F${wLast})>0,F${r}/SUM(F${wFirst}:F${wLast}),0)`)
         : b.basis === "stock-one"
-          ? f(`IF(C${r}>0,1,0)`)
+          ? f(`IF(G${r}>0,1,0)`)
           : b.basis === "stock-both" && !tie
-            ? f(`IF(C${r}=MAX(C${wFirst}:C${wLast}),1,0)`)
-            : f(`IF(D${r}>0,D${r}/SUM(D${wFirst}:D${wLast}),0)`);
+            ? f(`IF(G${r}=MAX(G${wFirst}:G${wLast}),1,0)`)
+            : f(`IF(I${r}>0,I${r}/SUM(I${wFirst}:I${wLast}),0)`);
     const why =
       b.basis === "shipments" || b.basis === "few-shipments"
         ? "Its shipments ÷ all of the product's shipments we paid for"
@@ -231,32 +236,83 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
           : b.basis === "stock-both" && !tie
             ? "The warehouse with the most stock ships"
             : "The company's split";
-    put(ip, r, [name(o), Math.round((ours[o] ?? 0) * 100) / 100, inv?.stock[o]?.onHand ?? 0, mix.originSplit[o] ?? 0, how, why], [undefined, "0.##", INT, PCT, PCT]);
-    shareAt.set(o, ref("Inputs", `E${r}`));
+    put(
+      ip,
+      r,
+      [name(o), inv?.shipments?.[o] ?? 0, inv?.collectShipments?.[o] ?? 0, inv?.pendingShipments?.[o] ?? 0, f(`$E$${rateRow}`), f(`MAX(0,B${r}-C${r}-D${r}*(1-E${r}))`), inv?.stock[o]?.onHand ?? 0, undefined, f(`IF(SUM(H${wFirst}:H${wLast})>0,H${r}/SUM(H${wFirst}:H${wLast}),0)`), how, why],
+      [undefined, INT, INT, INT, PCT, "0.##", INT, INT, PCT, PCT],
+    );
+    shareAt.set(o, ref("Inputs", `J${r}`));
     r++;
   }
-  note(ip, r++, `Our shipments: shipments placed in a warehouse, less collect / third-party ones; UPS not invoiced yet counts at the product's checked prepaid share. The product's own split is used with ${MIN_OWN_SHIPMENTS} or more; otherwise where it's stocked; otherwise the company's split.`);
+  // the prepaid share applied to UPS shipments not invoiced yet: from the product's UPS shipments whose payer is known
+  const sc = inv?.shipmentCarriers ?? {};
+  put(ip, r, ["UPS, payer known", sc.UPS ?? 0, sc["UPS collect"] ?? 0, undefined, f(`IF(B${r}+C${r}>0,B${r}/(B${r}+C${r}),1)`)], [undefined, INT, INT, undefined, PCT]);
+  note(ip, r, "← prepaid, collect: the prepaid share", 6);
   r++;
-  section(ip, r++, "2. Where the orders go: each warehouse's zone mix (share of its prepaid packages in the cost report)", 10);
+  note(ip, r++, `Our shipments = placed − collect / third party − UPS not invoiced × (1 − prepaid share)${b.basis === "shipments" || b.basis === "few-shipments" ? "; they're listed one by one on the Shipments tab" : ""}.${filterNote ? " Counted channels only." : ""} The product's own split is used with ${MIN_OWN_SHIPMENTS} or more; otherwise where it's stocked; otherwise the company's split.`);
+  note(ip, r++, `Cost report packages: our prepaid packages from each warehouse to zones 2–8, ${period} (the totals of part 2).${filterNote}`);
+  r++;
+
+  section(ip, r++, `2. Where the orders go: each warehouse's prepaid packages per zone in the cost report (${period})`, 11);
   header(ip, r++, ["Warehouse", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Zone 6", "Zone 7", "Zone 8", "Total"]);
+  const zc = mix.zoneCounts ?? {};
+  const cntRow = new Map<string, number>();
+  for (const o of reportCodes) {
+    put(ip, r, [name(o), ...[2, 3, 4, 5, 6, 7, 8].map((zz) => zc[o]?.[zz] ?? 0), f(`SUM(B${r}:H${r})`)], [undefined, ...Array(8).fill(INT)]);
+    cntRow.set(o, r++);
+  }
+  r++;
+  header(ip, r++, ["Zone mix", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Zone 6", "Zone 7", "Zone 8", "Total"]);
   const zoneAt = new Map<string, string>();
   for (const o of allCodes) {
-    const z = mix.zoneMix[o] ?? {};
-    put(ip, r, [name(o), ...[2, 3, 4, 5, 6, 7, 8].map((zz) => z[zz] ?? 0), f(`SUM(B${r}:H${r})`)], [undefined, ...Array(8).fill(PCT)]);
+    const c = cntRow.get(o)!;
+    put(ip, r, [name(o), ...["B", "C", "D", "E", "F", "G", "H"].map((col) => f(`IF($I$${c}>0,${col}${c}/$I$${c},0)`)), f(`SUM(B${r}:H${r})`)], [undefined, ...Array(8).fill(PCT)]);
     [2, 3, 4, 5, 6, 7, 8].forEach((zz, k) => zoneAt.set(`${o}|${zz}`, ref("Inputs", `${String.fromCharCode(66 + k)}${r}`)));
     r++;
   }
+  note(ip, r++, `Zone mix = the warehouse's packages to the zone ÷ its packages to zones 2–8. It covers packages of every weight, not only this product's.${filterNote}`);
+  // part 1's "Cost report packages" are part 2's totals
+  allCodes.forEach((o, k) => put(ip, wFirst + k, [undefined, undefined, undefined, undefined, undefined, undefined, undefined, f(`I${cntRow.get(o)}`)], [...Array(7).fill(undefined), INT]));
   r++;
-  section(ip, r++, "3. Per warehouse: home vs business, carrier split and UPS surcharges", 10);
-  header(ip, r++, ["Warehouse", "Residential share", "USPS share used", "UPS surcharge ratio", "", "", "", "", "", "Where from"]);
+
+  section(ip, r++, "3. Per warehouse: home vs business, carrier split and UPS surcharges", 11);
+  header(ip, r++, ["Warehouse", "UPS to homes", "UPS to businesses", "UPS packages", "Own share", "Residential share used", "USPS share used", "UPS surcharge ratio", "", "", "Where from"]);
+  const rc = mix.resCounts ?? {};
+  const resFirst = r, resLast = r + reportCodes.length - 1, resCompany = resLast + 1;
   const resAt = new Map<string, string>(), uspsAt = new Map<string, string>(), upliftAt = new Map<string, string>();
-  for (const o of used) {
-    put(ip, r, [name(o), mix.resShare[o] ?? 0.5, f(shareRef.get(o)!), f(ratioRef.get(o)!), undefined, undefined, undefined, undefined, undefined, "Residential share: its UPS packages to homes (cost report). The other two: see the Carrier mix & surcharges tab."], [undefined, PCT, PCT, PCT]);
-    resAt.set(o, ref("Inputs", `B${r}`));
-    uspsAt.set(o, ref("Inputs", `C${r}`));
-    upliftAt.set(o, ref("Inputs", `D${r}`));
+  for (const o of reportCodes) {
+    const isUsed = used.includes(o);
+    put(
+      ip,
+      r,
+      [
+        name(o),
+        rc[o]?.res ?? 0,
+        rc[o]?.com ?? 0,
+        f(`B${r}+C${r}`),
+        f(`IF(D${r}>0,B${r}/D${r},"")`),
+        f(`IF(I${cntRow.get(o)}=0,0.5,IF(D${r}>=${MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE},E${r},E${resCompany}))`),
+        isUsed ? f(shareRef.get(o)!) : undefined,
+        isUsed ? f(ratioRef.get(o)!) : undefined,
+        undefined,
+        undefined,
+        isUsed ? "USPS share and surcharge ratio: Carrier mix & surcharges tab." : "",
+      ],
+      [undefined, INT, INT, INT, PCT, PCT, PCT, PCT],
+    );
+    resAt.set(o, ref("Inputs", `F${r}`));
+    if (isUsed) {
+      uspsAt.set(o, ref("Inputs", `G${r}`));
+      upliftAt.set(o, ref("Inputs", `H${r}`));
+    }
     r++;
   }
+  put(ip, r, ["Company (all warehouses)", f(`SUM(B${resFirst}:B${resLast})`), f(`SUM(C${resFirst}:C${resLast})`), f(`B${r}+C${r}`), f(`IF(D${r}>0,B${r}/D${r},0.5)`)], [undefined, INT, INT, INT, PCT]);
+  for (let col = 1; col <= 5; col++) ip.getCell(r, col).font = { name: FONT, size: 10, bold: true };
+  r++;
+  note(ip, r++, `Residential share: the warehouse's UPS packages to homes ÷ its UPS packages (zones 2–8, ${period}), when it has ${MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE} or more; otherwise the company's. A warehouse with no packages in the report gets 50%.${filterNote}`);
+  note(ip, r++, "USPS share used and UPS surcharge ratio: worked out on the Carrier mix & surcharges tab, from the package counts and UPS charges at this product's weight.");
 
   // ── Calculation ──
   const ca = ws.Calculation;
@@ -454,9 +510,9 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   section(su, r++, "How the number is built (each step has its tab)", 3);
   const steps: [string, string][] = [
     ["1. A price for every warehouse, zone and service", "Quotes: the live quote for this product's weight and box, else the rate chart."],
-    ["2. Which warehouse ships the orders", `Inputs, part 1. ${b.label}.`],
-    ["3. Where the orders go", "Inputs, part 2: each warehouse's own zone mix from the cost report."],
-    ["4. Home or business", "Inputs, part 3: the warehouse's share of UPS packages to homes."],
+    ["2. Which warehouse ships the orders", `Inputs, part 1: from the product's shipment counts, its stock, or the cost report's packages per warehouse. ${b.label}.`],
+    ["3. Where the orders go", "Inputs, part 2: each warehouse's packages per zone in the cost report, and the zone mix worked out from them."],
+    ["4. Home or business", "Inputs, part 3: the warehouse's UPS packages to homes and to businesses, and the share worked out from them."],
     ["5. Which carrier", "Carrier mix & surcharges, part 1: the USPS share at this weight."],
     ["6. UPS surcharges a quote can't see", "Carrier mix & surcharges, part 2: the ratio added to UPS prices."],
     ["7. Putting it together", "Calculation: a price per warehouse and zone, weighted and averaged."],
@@ -505,9 +561,9 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
     ["2. Warehouse split", true],
     [`From the product's own shipments last month that we paid for (Mango), when there are ${MIN_OWN_SHIPMENTS} or more: collect / third-party UPS shipments are left out, and UPS not invoiced yet counts at the product's checked prepaid share. Otherwise: stocked in one warehouse → 100% there; stocked in both → the warehouse with most of the stock (equal stock → the company's split); no data → the company's split from the cost report. With the channel filter on, only shipments in ticked channels count.`, false],
     ["3. Zone mix", true],
-    ["Each warehouse's share of its prepaid packages per zone in the cost report (its own mix, not the product's). A product stocked in only one warehouse is assumed to ship every order from there using that warehouse's usual mix, which may understate its cost.", false],
+    ["Each warehouse's share of its prepaid packages per zone in the cost report (its own mix, packages of every weight, not the product's). The Inputs tab lists the package counts and works the shares out from them. A product stocked in only one warehouse is assumed to ship every order from there using that warehouse's usual mix, which may understate its cost.", false],
     ["4. Residential share", true],
-    ["The share of the warehouse's UPS packages that went to homes (warehouses with fewer than 50 UPS packages use the company's share). UPS = residential share × residential price + (1 − share) × commercial price.", false],
+    ["The share of the warehouse's UPS packages (zones 2–8) that went to homes; warehouses with fewer than 50 UPS packages use the company's share. The Inputs tab lists the counts. UPS = residential share × residential price + (1 − share) × commercial price.", false],
     ["5. Carrier mix", true],
     [`Settings "Our actual carrier mix": the USPS share is the product's own split when it had ${MIN_OWN_SHIPMENTS}+ shipments we paid for; otherwise the warehouse's share of USPS packages in the product's weight band (by its USPS billable weight), with ${MIN_BAND_MIX_SHIPMENTS}+ packages, else the company's for the band, else none. With no USPS share (or the "Cheapest carrier" setting), each address type takes the cheaper carrier. Cell price = USPS share × USPS + (1 − USPS share) × UPS.`, false],
     ["6. UPS surcharges", true],

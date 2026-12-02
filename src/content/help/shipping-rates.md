@@ -72,7 +72,7 @@ If your managers have turned on **Only count selected channels** (Settings), the
 
 **Checking the maths: Calculation workbook.** The button at the top of a product's details downloads an Excel workbook that works out that product's blended cost from scratch, to validate the method:
 - **Summary:** the result (carrier cost, expedited credit, blended cost), a **check** that it matches the app to the cent, the range and coverage, the product and the settings used.
-- **Inputs:** the warehouse split (with the shipments or stock it comes from), each warehouse's zone mix, residential share, USPS share and UPS surcharge ratio.
+- **Inputs:** the warehouse split, each warehouse's zone mix, residential share, USPS share and UPS surcharge ratio, each worked out from its counts: the product's shipments last month (placed, collect, not invoiced yet) and stock, and the cost report's packages per warehouse and zone and its UPS packages to homes and businesses.
 - **Calculation:** one row per warehouse and zone: weight, the three quotes, UPS with surcharges, the home/business blend, the carrier mix and the cell price.
 - **Quotes**, **Carrier mix & surcharges** (package counts and UPS charges behind the shares and ratio), **Expedited credit** (the rule used and the channel or warehouse rates), **Shipments** (this product's, last month), **Packages by channel** and **Methodology**.
 
