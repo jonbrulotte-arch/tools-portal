@@ -1,10 +1,10 @@
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
-import { loadHistory, loadQuotes } from "@/lib/shipping/analysis";
+import { loadQuotes } from "@/lib/shipping/analysis";
 import { loadMix, realityCheck, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
-import { filteredHistory } from "@/lib/shipping/blended-view";
+import { realityHistory } from "@/lib/shipping/blended-view";
 import { channelOf, customerLabel, filterChoices, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
 
 // Server-side reads for the Carrier choice report (page and Excel export).
@@ -45,7 +45,7 @@ export async function loadCarrierChoice() {
   const [all, quotes, history] = await Promise.all([
     prisma.shippingPackage.findMany({ where: { reportId: report.id } }),
     loadQuotes(run.id),
-    set ? filteredHistory(report.id, s.blend.channels) : loadHistory(report.id).then((h) => h.map((x) => ({ ...x, total: x.avg * x.count }))),
+    realityHistory(report.id, mix).then((h) => h.history),
   ]);
   // with the channel filter on, only the counted channels' packages (the same ones the blended cost uses)
   const packages = all.filter((p) => countsChannel(set, packageChannel(p)));

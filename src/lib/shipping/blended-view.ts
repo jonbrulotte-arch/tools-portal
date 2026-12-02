@@ -33,7 +33,7 @@ export type BlendSummary = {
   /** Shipments whose customer paid for expedited shipping: in the warehouse split, not the carrier split. */
   expeditedShipments: number;
   /** The channel filter (Settings), when on: the channels counted, whether it applied, and the product's shipments it left out. */
-  channels: { include: string[]; applied: boolean; kept: number; total: number; otherShipments: number; listMissing: boolean } | null;
+  channels: { include: string[]; applied: boolean; reason?: string; kept: number; total: number; otherShipments: number; listMissing: boolean } | null;
   otherShipments: number;
   inventoryAsOf: string | null;
   inventoryError: string | null;
@@ -121,7 +121,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     ourShipments: item ? ourShipments(item) : {},
     expeditedShipments: item?.expeditedShipments ?? 0,
     channels: ctx.mix.filter
-      ? { include: ctx.mix.filter.include, applied: ctx.mix.filter.applied, kept: ctx.mix.filter.kept, total: ctx.mix.filter.total, otherShipments: item?.otherChannels ?? 0, listMissing: item?.channelListMissing ?? false }
+      ? { include: ctx.mix.filter.include, applied: ctx.mix.filter.applied, reason: ctx.mix.filter.reason, kept: ctx.mix.filter.kept, total: ctx.mix.filter.total, otherShipments: item?.otherChannels ?? 0, listMissing: item?.channelListMissing ?? false }
       : null,
     otherShipments: item?.otherShipments ?? 0,
     inventoryAsOf: item?.fetchedAt ?? null,
@@ -155,19 +155,38 @@ export async function ratesForItems(itemIds: string[]): Promise<Map<string, Prod
 }
 
 /** What we paid per carrier/service/warehouse/zone/weight, from the report's packages in the counted channels only. */
-export async function filteredHistory(reportId: string, filter: ChannelFilter | null | undefined) {
-  const set = includedChannels(filter);
-  const rows = await prisma.shippingPackage.findMany({ where: { reportId }, select: { carrier: true, service: true, origin: true, zone: true, billedWeight: true, cost: true, channel: true, marketplace: true } });
-  const m = new Map<string, { carrier: string; service: string; origin: string; zone: number; weight: number; count: number; total: number }>();
+export type HistoryRow = { carrier: string; service: string; origin: string; zone: number; weight: number; count: number; total: number };
+
+/** Pure: what we paid per carrier/service/warehouse/zone/weight from package rows, in the counted channels, without expedited packages. */
+export function historyFromPackages(rows: { carrier: string; service: string; origin: string; zone: number; billedWeight: number; cost: number; channel: string | null; customerFreight: number | null }[], set: Set<string> | null) {
+  const m = new Map<string, HistoryRow>();
+  let expedited = 0;
   for (const r of rows) {
     if (!countsChannel(set, packageChannel(r))) continue;
+    // the customer paid to expedite: they chose the service, and the model leaves these out of the carrier mix too
+    if ((r.customerFreight ?? 0) > 0) {
+      expedited++;
+      continue;
+    }
     const k = [r.carrier, r.service, r.origin, r.zone, r.billedWeight].join("|");
     const h = m.get(k) ?? { carrier: r.carrier, service: r.service, origin: r.origin, zone: r.zone, weight: r.billedWeight, count: 0, total: 0 };
     h.count++;
     h.total += r.cost;
     m.set(k, h);
   }
-  return [...m.values()];
+  return { history: [...m.values()], expedited };
+}
+
+/**
+ * What we paid for the reality check (and the Carrier choice report's model total): the report's packages, in the
+ * counted channels when the channel filter applies, without packages the customer paid to expedite (so "paid" covers
+ * the same packages as the model's carrier mix). Reports without package rows fall back to their totals.
+ */
+export async function realityHistory(reportId: string, mix: MixData): Promise<{ history: HistoryRow[]; expedited: number }> {
+  const s = await getSetting("shippingRates");
+  const rows = await prisma.shippingPackage.findMany({ where: { reportId }, select: { carrier: true, service: true, origin: true, zone: true, billedWeight: true, cost: true, channel: true, customerFreight: true } });
+  if (!rows.length) return { history: (await loadHistory(reportId)).map((h) => ({ ...h, total: h.avg * h.count })), expedited: 0 };
+  return historyFromPackages(rows, mix.filter?.applied ? includedChannels(s.blend.channels) : null);
 }
 
 /** The reality check card: newest cost report vs the newest finished quote run (live preferred). */
@@ -179,12 +198,12 @@ export async function loadRealityCheck() {
     getSetting("shippingRates"),
   ]);
   if (!mix || !report || !run) return null;
-  const [history, quotes] = await Promise.all([mix.filter?.applied ? filteredHistory(report.id, s.blend.channels) : loadHistory(report.id).then((h) => h.map((x) => ({ ...x, total: x.avg * x.count }))), loadQuotes(run.id)]);
+  const [{ history, expedited }, quotes] = await Promise.all([realityHistory(report.id, mix), loadQuotes(run.id)]);
   const check = realityCheck(
     history,
     quotes.map((q) => ({ service: q.service, origin: q.origin, zone: q.zone, weight: q.weight, amount: q.amount })),
     mix,
   );
-  return { ...check, filter: mix.filter ?? null, reportFrom: report.dateFrom?.toISOString() ?? null, reportTo: report.dateTo?.toISOString() ?? null, runAt: run.createdAt.toISOString(), runMode: run.mode, origins: s.origins.map((o) => ({ code: o.code, name: o.name })) };
+  return { ...check, filter: mix.filter ?? null, expeditedLeftOut: expedited, reportFrom: report.dateFrom?.toISOString() ?? null, reportTo: report.dateTo?.toISOString() ?? null, runAt: run.createdAt.toISOString(), runMode: run.mode, origins: s.origins.map((o) => ({ code: o.code, name: o.name })) };
 }
 export type RealityCheckView = NonNullable<Awaited<ReturnType<typeof loadRealityCheck>>>;

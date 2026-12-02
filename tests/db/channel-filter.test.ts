@@ -28,6 +28,7 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
   const { prisma } = await import("@/lib/prisma");
   const { processReport } = await import("@/lib/shipping/report");
   const { loadMix, uspsShareFor } = await import("@/lib/shipping/blended-cost");
+  const { realityHistory } = await import("@/lib/shipping/blended-view");
   const { getSetting, setSetting } = await import("@/lib/settings");
 
   beforeAll(async () => {
@@ -69,5 +70,23 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
     const none = (await loadMix())!;
     expect(none.filter).toMatchObject({ applied: false, reason: "no-match" });
     expect(none.shipments).toBe(60);
+  });
+
+  it("leaves expedited packages out of the reality check's paid side", async () => {
+    const s = await getSetting("shippingRates");
+    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: false, include: [] } } });
+    const mix = (await loadMix())!;
+    const { history, expedited } = await realityHistory(mix.reportId, mix);
+    expect(expedited).toBe(5);
+    expect(history.reduce((a, h) => a + h.count, 0)).toBe(55);
+  });
+
+  it("doesn't filter a report imported before USPS labels had a channel", async () => {
+    const s = await getSetting("shippingRates");
+    await prisma.shippingPackage.updateMany({ where: { carrier: "USPS" }, data: { channel: null } });
+    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: true, include: ["amazon-merch", "ebay"] } } });
+    const stale = (await loadMix())!;
+    expect(stale.filter).toMatchObject({ applied: false, reason: "reimport" });
+    expect(stale.shipments).toBe(60);
   });
 });

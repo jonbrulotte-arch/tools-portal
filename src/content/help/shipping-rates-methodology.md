@@ -203,6 +203,8 @@ This checks the **method**, not each product. It uses the newest processed cost 
 - **If cheapest carrier:** the same, but every package on the cheaper carrier.
 - **Carrier choice cost:** (at our carrier mix − if cheapest carrier) × the band's shipments: what shipping the way we did cost over always taking the cheaper carrier, at quoted prices. The card adds the bands up and scales it to a month (× 30 ÷ the report's days). Some of it can't be avoided: retailer routing guides that require UPS, and packages too large for USPS.
 
+**Expedited packages** (the customer paid freight) are left out of both columns: the model's carrier mix leaves them out, so *Paid* does too. With the channel filter applied, both columns use the counted channels' packages only.
+
 **Difference %** = (method − paid) ÷ paid. The overall figure, shown in the badge, is the shipment-weighted average of the absolute differences **for the method chosen in Settings** (marked *used*). The footer row gives it for both methods. **Within 10%** means the method is reliable enough for ROI decisions. Bands with fewer than 20 shipments aren't judged.
 
 **Reading it:**
@@ -236,6 +238,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 | Nov 23, 2026 | UPS quotes raised by each warehouse's **surcharge ratio** per weight band, from the cost report. | About a third of UPS spend is charges other than freight; quotes priced by weight to a typical ZIP leave out size- and address-based ones. |
 | Nov 23, 2026 | On packages over 50 lb, all additional handling counts as already quoted. | UPS charges one additional handling per package, and the quote over 50 lb has it. |
 | Nov 23, 2026 | The carrier split's weight band comes from the USPS billable weight, not UPS's. | A 0.28 lb part that UPS bills at 2 lb was being treated as a 1–5 lb package (Las Vegas: 43% USPS) instead of an under-1 lb one (88% USPS). |
+| Dec 2, 2026 | The reality check leaves expedited packages out of *Paid* too, and the channel filter isn't applied to a report imported before USPS labels got their channel. | *Paid* still counted expedited UPS packages the model no longer priced, and an old report with the new channel names counted only those channels' UPS packages (00040R briefly read $16.02). |
 | Dec 2, 2026 | A channel is UPS reference 5, else Mango's Customer_Number (no longer the marketplace). | One name per customer: Amazon's USPS labels and UPS packages are both AMAZON-MERCH. |
 | Dec 2, 2026 | Destination company kept only for channels ticked as business (Settings); every other package shows as "*channel* customer". Companies stored before were cleared. | Some commercial labels carried a person's name; no personally identifiable information is kept. |
 | Dec 2, 2026 | Packages whose customer paid for **expedited** shipping (the export's *freight* column) are left out of the carrier mix and a product's own carrier split, and never flagged in the Carrier choice report. | The customer chose the service, so it says nothing about our carrier choice. |

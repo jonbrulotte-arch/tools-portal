@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adjustInventory, counts, customerLabel, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
 import { aggFromPackages, mixFrom, ownUspsShare, uspsShareFor, type PackageForMix } from "@/lib/shipping/blended-cost";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
+import { historyFromPackages } from "@/lib/shipping/blended-view";
 import { SETTING_DEFAULTS } from "@/lib/settings";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 
@@ -133,5 +134,15 @@ describe("channel filter", () => {
     expect(customerLabel({ destCompany: null, channel: null })).toBe("Customer");
     expect(customerLabel({ destCompany: "ACE HARDWARE 163", channel: "ACE" })).toBe("ACE HARDWARE 163");
     expect(SETTING_DEFAULTS.shippingRates.businessChannels).toEqual([]);
+  });
+
+  it("builds the reality check's paid side from the counted packages, without expedited ones", () => {
+    const row = (o: Partial<{ carrier: string; channel: string | null; customerFreight: number | null; cost: number }>) => ({ carrier: "UPS", service: "GROUND_RES", origin: "LV", zone: 5, billedWeight: 1, cost: 10, channel: "AMAZON-MERCH", customerFreight: null, ...o });
+    const rows = [row({}), row({ cost: 12 }), row({ customerFreight: 9.49, cost: 30 }), row({ channel: "PEPBOYS", cost: 20 }), row({ channel: null })];
+    const all = historyFromPackages(rows, null);
+    expect(all.expedited).toBe(1);
+    expect(all.history).toEqual([{ carrier: "UPS", service: "GROUND_RES", origin: "LV", zone: 5, weight: 1, count: 4, total: 52 }]);
+    const ours = historyFromPackages(rows, includedChannels({ enabled: true, include: ["amazon-merch"] }));
+    expect(ours).toMatchObject({ expedited: 1, history: [{ count: 2, total: 22 }] });
   });
 });

@@ -63,7 +63,7 @@ export type MixFilter = {
   include: string[];
   applied: boolean;
   /** Why it isn't applied: the report has no package rows (processed before they were kept), or no package is in a ticked channel. */
-  reason?: "no-packages" | "no-match";
+  reason?: "no-packages" | "no-match" | "reimport";
   kept: number;
   total: number;
   /** False when the report has no per-package charges yet: the UPS surcharge ratios then use every package. */
@@ -237,6 +237,16 @@ export async function loadMix(): Promise<MixData | null> {
       where: { reportId: report.id },
       select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true, customerFreight: true },
     });
+    // a report imported before USPS labels got their channel (Customer_Number): filtering it would keep only the
+    // ticked channels' UPS packages and make UPS look like our habit, so every package counts until it's imported again
+    const usps = rows.filter((r) => r.carrier === "USPS");
+    if (usps.length && usps.every((r) => !r.channel)) {
+      let stale = await unfilteredMix(meta, s.blend, reportCharges);
+      if (stale) stale = { ...stale, filter: { include: s.blend.channels?.include ?? [], applied: false, reason: "reimport", kept: 0, total: rows.length, chargesFiltered: false } };
+      mixCache.clear();
+      mixCache.set(key, { at: Date.now(), mix: stale });
+      return stale;
+    }
     const include = s.blend.channels?.include ?? [];
     let mix: MixData | null;
     const { agg, upsCharges, kept, expedited } = aggFromPackages(rows, set);

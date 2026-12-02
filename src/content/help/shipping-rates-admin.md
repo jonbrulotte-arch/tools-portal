@@ -137,6 +137,7 @@ Some customers ship **prepaid on our account** under agreements that dictate the
 - **What it changes:** only the ticked channels' packages feed the zone mix, residential share, warehouse split, carrier mix and UPS surcharge ratios; only their orders count as a product's own shipments; the reality check and the Carrier choice report use the same packages; the drill-down marks the rest *not counted*.
 - **Packages with no channel** never count while it's on.
 - **A product's own shipments** take their cost report channel. One not in a cost report yet (a recent UPS shipment) takes the channel the cost report pairs with its marketplace (for example Homedepot → THD-ECOMM).
+- **After the channel change, import the cost report again before relying on the filter.** A report imported earlier has no channel on its USPS labels; the filter isn't applied to it (every package counts) and the Products page says so.
 - **If none of the ticked channels is in the cost report** (for example names ticked before Dec 2, 2026, such as *Amazon*), the filter isn't applied and the Products page says so: re-tick the channels.
 - **Off** (or on with nothing ticked): every prepaid package counts, as before.
 

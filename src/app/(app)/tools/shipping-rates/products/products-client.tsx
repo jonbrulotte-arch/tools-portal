@@ -599,11 +599,18 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
                     .join("; ")}.`
                 : "on, but the cost report shows none beyond what the quotes include."}
         </p>
+        {r.expeditedLeftOut > 0 && (
+          <p className="text-xs text-gray-500">
+            {r.expeditedLeftOut.toLocaleString()} packages the customer paid to expedite are left out of both columns: the customer chose the service, and the carrier mix leaves them out too.
+          </p>
+        )}
         {r.filter && (
           <p className="text-xs text-gray-500">
             {r.filter.applied
               ? `Channel filter on: counting only ${r.filter.include.join(", ")} (${r.filter.kept.toLocaleString()} of ${r.filter.total.toLocaleString()} packages)${r.filter.chargesFiltered ? "" : "; the UPS surcharges still use every package until the cost report is imported again"}.`
-              : r.filter.reason === "no-match"
+              : r.filter.reason === "reimport"
+                ? "Channel filter on, but not applied: the cost report was imported before USPS labels got their channel (Customer_Number). Import it again; until then every package counts."
+                : r.filter.reason === "no-match"
                 ? "Channel filter on, but none of the ticked channels is in the cost report: every package counts. Check the channels in Settings."
                 : "Channel filter on, but not applied yet: import the cost report again so its packages are kept one by one."}
           </p>
