@@ -5,7 +5,7 @@ import { loadHistory, loadQuotes } from "@/lib/shipping/analysis";
 import { loadMix, realityCheck, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 import { filteredHistory } from "@/lib/shipping/blended-view";
-import { channelOf, filterChoices, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
+import { channelOf, customerLabel, filterChoices, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
 
 // Server-side reads for the Carrier choice report (page and Excel export).
 
@@ -137,12 +137,12 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
 
   const p = sheet(
     "Packages",
-    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Destination company", "State", "No order link", "Customer paid freight ($)"],
+    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Ship to", "State", "No order link", "Customer paid freight ($)"],
     [22, 11, 12, 8, 12, 6, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10],
   );
   const service = (s: string) => (s === "GROUND_RES" ? "Residential" : s === "GROUND_COM" ? "Commercial" : "Ground Advantage");
   for (const r of rows) {
-    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, r.destCompany, r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
+    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, customerLabel(r), r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
   }
   p.getColumn(2).numFmt = "yyyy-mm-dd";
   for (const c of [9, 10, 11, 13, 23]) p.getColumn(c).numFmt = MONEY;

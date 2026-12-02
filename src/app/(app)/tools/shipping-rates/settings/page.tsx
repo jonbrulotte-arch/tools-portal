@@ -57,6 +57,7 @@ export default async function ShippingSettingsPage() {
         mangoInventory: s.mangoInventory,
         salsifyPush: s.salsifyPush,
         blend: s.blend,
+        businessChannels: s.businessChannels ?? [],
       }}
     />
   );

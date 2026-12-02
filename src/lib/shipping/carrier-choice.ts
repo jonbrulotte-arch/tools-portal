@@ -102,6 +102,7 @@ export type ChoiceFilter = {
 };
 
 export const channelOf = (r: Pick<ChoiceRow, "channel" | "marketplace">) => r.channel || r.marketplace || "(none)";
+export { customerLabel } from "@/lib/shipping/channel-filter";
 
 export function filterChoices(rows: ChoiceRow[], f: ChoiceFilter): ChoiceRow[] {
   const q = f.q?.trim().toLowerCase();

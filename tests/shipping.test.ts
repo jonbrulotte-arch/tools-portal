@@ -216,12 +216,16 @@ describe("cost report processing", () => {
     ]);
   });
 
-  it("keeps the company of a business delivery", async () => {
+  it("keeps the destination company only for channels ticked as business", async () => {
     const file = await workbook([
-      { shipsource: "UPS", transactiondate: "2026-08-03", trackingnumber: "1Z9X0F560000000006", weight: "3", billedweight: "3", zone: "004", transactionamount: 12, ups_chargeclasscode: "FRT", ups_chargedescription: "Ground Commercial", destinationname: "Receiving", destinationcompanyname: "ACE HARDWARE 163", destinationcity: "ATLANTA", destinationstate: "GA" },
+      { shipsource: "UPS", transactiondate: "2026-08-03", trackingnumber: "1Z9X0F560000000006", weight: "3", billedweight: "3", zone: "004", transactionamount: 12, ups_chargeclasscode: "FRT", ups_chargedescription: "Ground Commercial", destinationname: "Receiving", destinationcompanyname: "ACE HARDWARE 163", destinationcity: "ATLANTA", destinationstate: "GA", ups_pkgref5: "ACE" },
+      // a commercial delivery on a consumer channel whose "company" is a person: never kept
+      { shipsource: "UPS", transactiondate: "2026-08-03", trackingnumber: "1Z9X0F560000000008", weight: "3", billedweight: "3", zone: "004", transactionamount: 12, ups_chargeclasscode: "FRT", ups_chargedescription: "Ground Commercial", destinationname: "Front desk", destinationcompanyname: "JOHN MURDOCK", destinationcity: "ATLANTA", destinationstate: "GA", ups_pkgref5: "LOWES-SFL" },
     ]);
-    const { packages } = await parseReport(file, SETTING_DEFAULTS.shippingRates);
-    expect(packages[0]).toMatchObject({ destCompany: "ACE HARDWARE 163" });
+    // nothing ticked (the default): no company is kept at all
+    expect((await parseReport(file, SETTING_DEFAULTS.shippingRates)).packages.map((p) => p.destCompany)).toEqual([null, null]);
+    const { packages } = await parseReport(file, { ...SETTING_DEFAULTS.shippingRates, businessChannels: ["ace"] });
+    expect(packages.map((p) => p.destCompany)).toEqual(["ACE HARDWARE 163", null]);
   });
 
   it("rejects a file that isn't the cost report", async () => {

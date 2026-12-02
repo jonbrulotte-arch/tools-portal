@@ -74,6 +74,11 @@ export type ShippingRatesSettings = {
   salsify: { orgId: string; fields: SalsifyFieldMap };
   /** How the blended cost (and the reality check) picks carriers and prices UPS. */
   blend: BlendSettings;
+  /**
+   * Channels that deliver to businesses (UPS reference 5, else marketplace; case-insensitive): only their packages keep
+   * the destination company. Every other package shows as "<channel> customer", so no person's name is ever stored.
+   */
+  businessChannels?: string[];
 };
 /**
  * Blended cost method. `carrierMethod`: "actual-mix" splits each warehouse's packages between UPS and USPS the way
@@ -232,6 +237,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     salsifyPush: { enabled: false, property: "", frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
     mangoInventory: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/current_inventory", sites: { LV: "0", GV: "3" }, frequency: "daily", weekday: 0, hour: 2, timezone: "America/Los_Angeles" },
     blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] } },
+    businessChannels: [],
     quoteZips: {},
     uspsMaxLb: 20,
     upsMaxLb: 150,

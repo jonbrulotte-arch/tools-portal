@@ -69,3 +69,10 @@ export function adjustInventory<T extends Inv>(item: T, set: Set<string> | null,
   }
   return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, otherChannels: other, expedited, listMissing: false };
 }
+
+/**
+ * Who a package went to, without naming a person: the destination company where one is kept (only for channels
+ * ticked as business in Settings), else "<channel> customer" (e.g. "Ebay customer"), else "Customer".
+ */
+export const customerLabel = (r: { destCompany: string | null; channel: string | null; marketplace: string | null }) =>
+  r.destCompany || (r.channel || r.marketplace ? `${r.channel || r.marketplace} customer` : "Customer");

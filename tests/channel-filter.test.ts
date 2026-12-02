@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjustInventory, counts, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
+import { adjustInventory, counts, customerLabel, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
 import { aggFromPackages, mixFrom, ownUspsShare, uspsShareFor, type PackageForMix } from "@/lib/shipping/blended-cost";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { SETTING_DEFAULTS } from "@/lib/settings";
@@ -116,5 +116,13 @@ describe("channel filter", () => {
     const blend = shippingSettingsSchema.shape.blend;
     expect(blend.parse({ carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: true, include: ["Amazon", "Ebay"] } }).channels).toEqual({ enabled: true, include: ["Amazon", "Ebay"] });
     expect(blend.safeParse({ carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: true, include: [""] } }).success).toBe(false);
+  });
+
+  it("labels who a package went to without naming a person", () => {
+    expect(customerLabel({ destCompany: null, channel: null, marketplace: "Ebay" })).toBe("Ebay customer");
+    expect(customerLabel({ destCompany: null, channel: "LOWES-SFL", marketplace: null })).toBe("LOWES-SFL customer");
+    expect(customerLabel({ destCompany: null, channel: null, marketplace: null })).toBe("Customer");
+    expect(customerLabel({ destCompany: "ACE HARDWARE 163", channel: "ACE", marketplace: null })).toBe("ACE HARDWARE 163");
+    expect(SETTING_DEFAULTS.shippingRates.businessChannels).toEqual([]);
   });
 });

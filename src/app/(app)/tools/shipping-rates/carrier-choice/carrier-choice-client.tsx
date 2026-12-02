@@ -16,6 +16,7 @@ import { TableWrap, Th, Td, Tr, EmptyRow } from "@/components/ui/table";
 import { CarrierBadge } from "@/components/shipping/product-rates-table";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { ChoiceFilter, ChoiceGroup } from "@/lib/shipping/carrier-choice";
+import { customerLabel } from "@/lib/shipping/channel-filter";
 import type { CarrierChoiceView } from "@/lib/shipping/carrier-choice-view";
 
 const BASE = "/tools/shipping-rates/carrier-choice";
@@ -321,7 +322,7 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               <Th>Customer PO</Th>
               <Th>SO</Th>
               <Th>Channel</Th>
-              <Th title="Business deliveries only; shown with the destination state">Company</Th>
+              <Th title="The company for channels ticked as business in Settings, else the channel's customer (no personal names); with the destination state">Ship to</Th>
               <Th>Tracking</Th>
               <Th>Shipped</Th>
               <Th>Warehouse</Th>
@@ -344,8 +345,8 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 <Td className="max-w-[10rem] truncate" title={[r.channel, r.marketplace].filter(Boolean).join(" · ")}>
                   {r.channel || r.marketplace || "—"}
                 </Td>
-                <Td className="max-w-[12rem] truncate" title={r.destCompany ?? undefined}>
-                  {r.destCompany ?? "—"}
+                <Td className="max-w-[12rem] truncate" title={customerLabel(r)}>
+                  {customerLabel(r)}
                   {r.destState && <span className="ml-1 text-xs text-gray-500">{r.destState}</span>}
                 </Td>
                 <Td className="whitespace-nowrap font-mono text-xs">{r.tracking}</Td>

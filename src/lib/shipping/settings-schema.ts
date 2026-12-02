@@ -77,6 +77,7 @@ export const shippingSettingsSchema = z
       timezone: z.enum(TIMEZONE_IDS),
       keepRuns: z.coerce.number().int().min(1, "Keep at least 1").max(26, "At most 26"),
     }),
+    businessChannels: z.array(z.string().trim().min(1).max(100)).max(500).optional(),
     blend: z.object({
       carrierMethod: z.enum(["actual-mix", "cheapest"]),
       upsSurcharges: z.boolean(),

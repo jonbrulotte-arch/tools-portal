@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { ZONES } from "@/lib/shipping/weights";
 import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
 import { Switch } from "@/components/ui/switch";
-import { ChannelPicker } from "@/components/shipping/channel-picker";
+import { ChannelChecklist, ChannelPicker } from "@/components/shipping/channel-picker";
 import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
 import { buildTimeline, JOB_NAMES, type JobKey } from "@/lib/shipping/schedule-timeline";
 import { duration } from "@/lib/format-duration";
@@ -46,6 +46,7 @@ type Initial = {
   salsifyPush: SalsifyPushSettings;
   productRates: ProductRatesSettings;
   blend: BlendSettings;
+  businessChannels: string[];
 };
 
 type CredentialHint = { clientId: SavedHint; hasSecret: boolean };
@@ -184,6 +185,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
   const [invPart, setInvPart] = useState("");
   const [salsifyPush, setSalsifyPush] = useState(initial.salsifyPush);
   const [blend, setBlend] = useState(initial.blend);
+  const [businessChannels, setBusinessChannels] = useState(initial.businessChannels);
   const [pushPart, setPushPart] = useState("");
   /** After a test: why "Write this one product" would fail ("" = ready), or null before any test. */
   const [writeBlocker, setWriteBlocker] = useState<string | null>(null);
@@ -218,6 +220,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           mangoInventory,
           salsifyPush,
           blend,
+          businessChannels,
         },
       });
       const kept = new Set(accounts.map((a) => a.account.trim().toUpperCase()).filter(Boolean));
@@ -712,6 +715,18 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
             Leave this on: UPS&apos;s rating API returns totals with fuel, and the heaviest band (almost all UPS) matching what we paid confirms it. Turn it off only if a live quote comes back without fuel; fuel is then added from the cost report too.
           </p>
           <ChannelPicker value={blend.channels ?? { enabled: false, include: [] }} onChange={(channels) => setBlend({ ...blend, channels })} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Destination companies (privacy)</CardTitle>
+          <CardDescription>
+            The Carrier choice report shows who each package went to. To keep people&apos;s names out of the portal, the destination company is kept only for the channels ticked here: tick only channels that deliver to businesses (stores, contractors). Every other package shows as &quot;&lt;channel&gt; customer&quot;, for example &quot;Ebay customer&quot;. Takes effect when the next cost report is imported.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChannelChecklist selected={businessChannels} onChange={setBusinessChannels} summary={() => `${businessChannels.length} ticked: these channels keep the destination company.`} />
         </CardContent>
       </Card>
 

@@ -143,6 +143,12 @@ It needs cost reports imported since Dec 2, 2026 (packages kept one by one, with
 
 Changing these changes every product's blended cost, so the next Salsify push rewrites most products. Reports processed before the surcharge breakdown was added have no ratio: the reality check says so, and the next Mango import (or a fresh upload) fixes it.
 
+## Destination companies (privacy)
+
+The Carrier choice report shows who each package went to. So that no person's name is stored, the cost report's destination company is kept **only for the channels ticked here**: tick channels that deliver to businesses (stores, contractors, distributors). Every other package shows as "*channel* customer" (for example "Ebay customer" or "LOWES-SFL customer"), or "Customer" without a channel. Nothing is ticked by default.
+
+The list is the channels in the newest cost report, with their USPS and UPS packages. A change takes effect when the next cost report is imported (Import from Mango, or upload it again). Don't tick a channel that delivers to homes, even if it's a retailer: its labels can carry the customer's name.
+
 ## Push blended cost to Salsify
 
 Each product's **blended shipping cost** is written to a Salsify property on a schedule (weekly, Monday 6:00 AM Pacific by default), so it's on the product record for ROIs and channel pricing. **Push now** on the Products tab runs it on demand.

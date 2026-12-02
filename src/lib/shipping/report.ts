@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getSetting, type ShippingRatesSettings } from "@/lib/settings";
 import { cityPoint, distanceMiles, estimateZone, fitZoneBands, nearestZip, NON_CONTIGUOUS, zipPoint, type ZoneBands } from "@/lib/shipping/geo";
 import { upsTier, uspsTier } from "@/lib/shipping/weights";
+import { normChannel, packageChannel } from "@/lib/shipping/channel-filter";
 import { bandIndex, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 
 // Turns the "Ship Cost History" export (UPS invoice lines + USPS labels) into per-package
@@ -277,6 +278,12 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
   const cityKey = (origin: string, city: string, state: string) => `${origin}|${city.trim().toUpperCase()}|${state.trim().toUpperCase()}`;
   let upsUsed = 0, upsCost = 0, uspsUsed = 0, uspsCost = 0;
   const packages: PackageRow[] = [];
+  // channels that deliver to businesses: only their packages keep the destination company (no personal names)
+  const businessSet = new Set((settings.businessChannels ?? []).map(normChannel).filter(Boolean));
+  const business = (r: OrderRefs) => {
+    const ch = packageChannel(r);
+    return !!ch && businessSet.has(normChannel(ch));
+  };
   const upsCharges: Record<string, UpsCharges> = {};
   for (const [tracking, p] of ups) {
     upsCost += p.cost;
@@ -315,8 +322,8 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     const c = (upsCharges[origin] ??= { ...noCharges(), bands: WEIGHT_BANDS.map(noCharges) });
     const band = c.bands![bandIndex(upsTier(p.weight))];
     const charges = packageCharges(p.charges, p.weight);
-    // home deliveries: the "company" is the person's name, so it's only kept for business (commercial) addresses
-    packages.push({ ...p.refs, ...charges, destCompany: p.service === "GROUND_COM" ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
+    // the destination company is kept only for channels ticked as business (Settings): elsewhere it's often a person
+    packages.push({ ...p.refs, ...charges, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
     for (const t of [c, band]) {
       t.packages++;
       for (const k of CHARGE_KINDS) t[k] += charges[k];
@@ -379,7 +386,7 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     add("USPS", "GROUND_ADVANTAGE", origin, zone, source, uspsTier(p.weight), p.cost, p.date);
     uspsUsed++;
     // USPS labels don't say home or business, and their company column is usually the person: never kept
-    packages.push({ ...p.refs, ...NO_PACKAGE_CHARGES, destCompany: null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
+    packages.push({ ...p.refs, ...NO_PACKAGE_CHARGES, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
   }
 
   const aggregates = [...agg.values()].map((a) => ({

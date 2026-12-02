@@ -97,7 +97,7 @@ To refresh it, the newest cost report and the newest **finished** live quote run
 ## Carrier choice
 
 **Carrier choice** lists the packages behind the reality check's carrier choice cost: each package we paid for in the newest cost report that went on the carrier with the **higher quote**, with its order:
-- **Customer PO, SO, channel** (UPS package reference 5, such as LOWES-SMP) or **marketplace**, the destination **state** and, for business deliveries, the **company**, the tracking number and ship date;
+- **Customer PO, SO, channel** (UPS package reference 5, such as LOWES-SMP) or **marketplace**, the destination **state**, **Ship to** (the company for channels your managers ticked as business, else "*channel* customer", for example "Ebay customer": no personal names), the tracking number and ship date;
 - the warehouse, zone, actual and billed weight, the carrier and what we **paid**;
 - the **UPS quote** and **USPS quote** for that package (the cheaper one in green), and the **Extra**: how much more the carrier used is quoted than the other one.
 
@@ -124,7 +124,7 @@ A cost report is the ship cost history (UPS invoice lines and USPS labels) that 
 
 - **Import from Mango**: pick a date range and import it directly. Managers can also schedule a weekly import in Settings. Importing, uploading and deleting need the *run reports & pull data* permission.
 - **Upload a file**: upload the Excel (.xlsx) export instead.
-- Only our own prepaid shipments are used; third-party and collect shipments are left out. Names and street addresses are read only to place each package, and aren't stored. Each package's order references (PO, SO, marketplace, channel), destination state and, for UPS business deliveries, the destination company are kept for the [Carrier choice](#carrier-choice) report. The company is never kept for home deliveries or USPS labels, where it's usually the person's name.
+- Only our own prepaid shipments are used; third-party and collect shipments are left out. Names and street addresses are read only to place each package, and aren't stored. Each package's order references (PO, SO, marketplace, channel) and destination state are kept for the [Carrier choice](#carrier-choice) report. The destination company is kept only for channels ticked as business in Settings; everything else shows as "*channel* customer", so no one's name is stored.
 - UPS invoices reach Mango a few weeks after shipping, so the newest weeks contain mostly USPS.
 
 ## Quotes

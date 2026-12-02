@@ -41,6 +41,7 @@ export async function PATCH(req: Request) {
     productRates: body.productRates,
     salsifyPush: body.salsifyPush,
     blend: body.blend,
+    businessChannels: body.businessChannels ?? before.businessChannels ?? [],
     mangoInventory: { ...body.mangoInventory, sites: Object.fromEntries(Object.entries(body.mangoInventory.sites).filter(([, v]) => v !== "")) },
   };
   await setSetting("shippingRates", value);
