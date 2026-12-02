@@ -137,15 +137,15 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
 
   const p = sheet(
     "Packages",
-    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Destination company", "State", "No order link"],
+    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Destination company", "State", "No order link", "Customer paid freight ($)"],
     [22, 11, 12, 8, 12, 6, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10],
   );
   const service = (s: string) => (s === "GROUND_RES" ? "Residential" : s === "GROUND_COM" ? "Commercial" : "Ground Advantage");
   for (const r of rows) {
-    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, r.destCompany, r.destState, r.noOrderLink ? "Yes" : ""]);
+    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, r.destCompany, r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
   }
   p.getColumn(2).numFmt = "yyyy-mm-dd";
-  for (const c of [9, 10, 11, 13]) p.getColumn(c).numFmt = MONEY;
+  for (const c of [9, 10, 11, 13, 23]) p.getColumn(c).numFmt = MONEY;
 
   const g = sheet("By channel", ["Channel or marketplace", "Packages", "On the more expensive carrier", "Paid ($)", "Extra ($)"], [28, 10, 14, 14, 14]);
   for (const c of sum.byChannel) g.addRow([c.label, c.packages, c.moreExpensive, c.paid, c.extra]);
@@ -163,6 +163,7 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
       "Not every package could have gone the other way: retailer routing guides may require UPS, and large boxes are billed by size at USPS above one cubic foot (not modelled here). Use the list to find patterns worth a closer look.",
       "The reality check's figure works from weight-band and zone averages; this report prices each package at its own zone and weight, so the totals differ somewhat.",
       "No order link: neither a customer PO nor a marketplace order is on the package in the cost report (often manual, replacement or return labels).",
+      "Customer paid freight: what the customer paid for expedited shipping (the export's freight column). They chose the service, so these packages are never counted as on the more expensive carrier (Extra 0), and they're left out of the carrier mix the blended cost uses.",
     ].map((t) => [t]),
   );
   n.getRow(1).font = { ...font, bold: true };

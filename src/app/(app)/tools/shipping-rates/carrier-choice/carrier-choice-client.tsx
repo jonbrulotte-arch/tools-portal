@@ -291,7 +291,7 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={Package} label={filter.all ? "Packages" : "On the more expensive carrier"} value={t.packages.toLocaleString()} sub={filter.all ? `${t.moreExpensive.toLocaleString()} on the more expensive carrier` : `of ${view.overall.packages.toLocaleString()} across the report`} tone="bg-blue-50 text-blue-600" />
+        <Stat icon={Package} label={filter.all ? "Packages" : "On the more expensive carrier"} value={t.packages.toLocaleString()} sub={filter.all ? `${t.moreExpensive.toLocaleString()} on the more expensive carrier${t.expedited ? `; ${t.expedited.toLocaleString()} expedited, not flagged` : ""}` : `of ${view.overall.packages.toLocaleString()} across the report`} tone="bg-blue-50 text-blue-600" />
         <Stat icon={DollarSign} label="Extra over the other carrier" value={dollars(t.extra)} sub={`at quoted prices${filtered ? "" : `; the reality check's model says $${(view.modelTotal ?? 0).toLocaleString()}`}`} tone="bg-amber-50 text-amber-600" />
         <Stat icon={Truck} label="Paid for these packages" value={dollars(t.paid)} sub={t.packages ? `${money(t.paid / t.packages)} a package` : undefined} tone="bg-gray-100 text-gray-600" />
         <Stat icon={Scale} label="Without both quotes" value={t.unpriced.toLocaleString()} sub={t.unpriced ? "Over the quoted weights or no quote for that zone" : "Every package was priced"} tone="bg-gray-100 text-gray-600" />
@@ -362,7 +362,19 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 <Td className="text-right tabular-nums">{money(r.cost)}</Td>
                 <Td className={cn("text-right tabular-nums", r.cheaper === "UPS" && "font-medium text-green-700")}>{money(r.upsQuote)}</Td>
                 <Td className={cn("text-right tabular-nums", r.cheaper === "USPS" && "font-medium text-green-700")}>{money(r.uspsQuote)}</Td>
-                <Td className="text-right tabular-nums font-medium">{r.extra ? money(r.extra) : r.extra === 0 ? "$0.00" : "—"}</Td>
+                <Td className="text-right tabular-nums font-medium">
+                  {r.expedited ? (
+                    <Badge variant="secondary" className="whitespace-nowrap" title={`The customer paid ${money(r.customerFreight ?? null)} for expedited shipping, so they chose the service: never counted as the more expensive carrier`}>
+                      Expedited, customer paid
+                    </Badge>
+                  ) : r.extra ? (
+                    money(r.extra)
+                  ) : r.extra === 0 ? (
+                    "$0.00"
+                  ) : (
+                    "—"
+                  )}
+                </Td>
               </Tr>
             ))}
             {!view.rows.length && <EmptyRow colSpan={14}>No packages match.</EmptyRow>}

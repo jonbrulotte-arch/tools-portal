@@ -760,6 +760,8 @@ model ShippingPackage {
   residential    Float?
   weightHandling Float?
   other          Float?
+  /// What the customer paid for expedited shipping (the export's "freight" column), when over $0: they chose the service
+  customerFreight Float?
 
   @@index([reportId, carrier])
 }

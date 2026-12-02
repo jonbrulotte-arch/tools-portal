@@ -1,9 +1,11 @@
 /**
  * Carrier keys in a product's shipment counts. "UPS" and "USPS" are shipments we paid for and chose the carrier of;
  * "UPS collect" was billed to the receiver or a third party, who chose the carrier; "UPS pending" isn't on an
- * imported cost report yet (or was counted before who paid was recorded), so it's presumed ours.
+ * imported cost report yet (or was counted before who paid was recorded), so it's presumed ours; "USPS expedited" and
+ * "UPS expedited" are ours, but the customer paid for expedited shipping (and so chose the service): they count for
+ * the warehouse split, not the carrier split.
  */
-export const CARRIER_LABELS: Record<string, string> = { UPS: "UPS prepaid", "UPS pending": "UPS, who paid not known yet", "UPS collect": "UPS collect/third-party", USPS: "USPS" };
+export const CARRIER_LABELS: Record<string, string> = { UPS: "UPS prepaid", "UPS pending": "UPS, who paid not known yet", "UPS collect": "UPS collect/third-party", USPS: "USPS", "USPS expedited": "USPS expedited (customer paid)", "UPS expedited": "UPS expedited (customer paid)" };
 
 /** "1 USPS, 5 UPS prepaid, 15 UPS collect/third-party": USPS, then UPS prepaid, not invoiced and collect. */
 export function carrierCounts(carriers: Record<string, number> | null | undefined): string {

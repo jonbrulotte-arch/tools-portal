@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { ChannelFilter } from "@/lib/settings";
-import { channelFilteredInventory, counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
+import { adjustInventory, counts as countsChannel, includedChannels, packageChannel, type TrackingInfo } from "@/lib/shipping/channel-filter";
 import { getSetting } from "@/lib/settings";
 import { loadQuotes, loadHistory } from "@/lib/shipping/analysis";
 import { loadInventory, type ItemInventory } from "@/lib/shipping/mango-inventory";
@@ -30,6 +30,8 @@ export type BlendSummary = {
   collectShipments: Record<string, number>;
   /** Shipments we paid for per warehouse (what the warehouse split uses). */
   ourShipments: Record<string, number>;
+  /** Shipments whose customer paid for expedited shipping: in the warehouse split, not the carrier split. */
+  expeditedShipments: number;
   /** The channel filter (Settings), when on: the channels counted, whether it applied, and the product's shipments it left out. */
   channels: { include: string[]; applied: boolean; kept: number; total: number; otherShipments: number; listMissing: boolean } | null;
   otherShipments: number;
@@ -54,16 +56,19 @@ export async function blendContext(parts: string[]): Promise<BlendContext> {
  */
 export async function withChannelFilter(items: ItemInventory[], filter: ChannelFilter | null | undefined): Promise<ItemInventory[]> {
   const set = includedChannels(filter);
-  if (!set) return items;
   const trackings = [...new Set(items.flatMap((i) => (i.shipmentList ?? []).map((x) => x.tracking.toUpperCase())))];
-  const byTracking = new Map<string, string | null>();
+  const byTracking = new Map<string, TrackingInfo>();
   for (let i = 0; i < trackings.length; i += 5000) {
-    const rows = await prisma.shippingPackage.findMany({ where: { tracking: { in: trackings.slice(i, i + 5000) } }, select: { tracking: true, channel: true, marketplace: true } });
-    for (const r of rows) byTracking.set(r.tracking.toUpperCase(), packageChannel(r));
+    const rows = await prisma.shippingPackage.findMany({
+      where: { tracking: { in: trackings.slice(i, i + 5000) } },
+      select: { tracking: true, channel: true, marketplace: true, customerFreight: true },
+      orderBy: { report: { createdAt: "asc" } }, // the newest report's record wins
+    });
+    for (const r of rows) byTracking.set(r.tracking.toUpperCase(), { channel: packageChannel(r), customerFreight: r.customerFreight });
   }
   return items.map((i) => {
-    const f = channelFilteredInventory(i, set, byTracking);
-    return { ...f, otherChannels: f.otherChannels, channelListMissing: f.listMissing };
+    const f = adjustInventory(i, set, byTracking);
+    return { ...f, otherChannels: f.otherChannels, expeditedShipments: f.expedited, channelListMissing: f.listMissing };
   });
 }
 
@@ -93,6 +98,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     shipmentCarriers: item?.shipmentCarriers ?? {},
     collectShipments: item?.collectShipments ?? {},
     ourShipments: item ? ourShipments(item) : {},
+    expeditedShipments: item?.expeditedShipments ?? 0,
     channels: ctx.mix.filter
       ? { include: ctx.mix.filter.include, applied: ctx.mix.filter.applied, kept: ctx.mix.filter.kept, total: ctx.mix.filter.total, otherShipments: item?.otherChannels ?? 0, listMissing: item?.channelListMissing ?? false }
       : null,

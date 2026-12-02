@@ -79,6 +79,11 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                     <Badge variant={COUNTED[s.counted].variant} title={COUNTED[s.counted].title}>
                       {COUNTED[s.counted].label}
                     </Badge>
+                    {s.customerFreight != null && s.counted !== "other-channel" && s.counted !== "collect" && (
+                      <Badge variant="secondary" className="ml-1" title="The customer paid for expedited shipping: it counts for the warehouse split, not the carrier split">
+                        Expedited ({money(s.customerFreight)}): not in carrier split
+                      </Badge>
+                    )}
                   </Td>
                   <Td className="text-right tabular-nums">{s.qty ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.zone ?? "—"}</Td>
@@ -193,6 +198,11 @@ function Warehouse({ w, report, packagesKept, productSplit, counting }: { w: War
                       <Td className="whitespace-nowrap">
                         {p.carrier}
                         {p.carrier === "UPS" && <span className="ml-1 text-xs text-gray-500">{p.service === "GROUND_RES" ? "Res" : "Com"}</span>}
+                        {p.customerFreight != null && (
+                          <Badge variant="secondary" className="ml-1" title="The customer paid for expedited shipping: left out of the carrier mix">
+                            Expedited ({money(p.customerFreight)})
+                          </Badge>
+                        )}
                       </Td>
                       <Td className="text-right tabular-nums">{p.zone}</Td>
                       <Td className="whitespace-nowrap text-right tabular-nums">

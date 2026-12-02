@@ -21,11 +21,14 @@ export const packageChannel = (p: { channel: string | null; marketplace: string 
 /** Whether a channel counts (always, when there's no filter). */
 export const counts = (set: Set<string> | null, channel: string | null | undefined) => !set || (!!channel && set.has(normChannel(channel)));
 
+/** What the cost reports say about a shipment, by tracking number: its channel and what the customer paid for expedited shipping. */
+export type TrackingInfo = { channel: string | null; customerFreight: number | null };
+
 /** A Mango shipment's channel: the cost report's for its tracking number, else Mango's marketplace. */
-export const shipmentChannel = (s: Pick<ShipmentRecord, "tracking" | "marketplace">, byTracking: Map<string, string | null>) => {
-  const known = byTracking.get(s.tracking.toUpperCase());
-  return known ?? s.marketplace ?? null;
-};
+export const shipmentChannel = (s: Pick<ShipmentRecord, "tracking" | "marketplace">, byTracking: Map<string, TrackingInfo>) => byTracking.get(s.tracking.toUpperCase())?.channel ?? s.marketplace ?? null;
+
+/** Whether the customer paid for expedited shipping on this shipment (per the cost report). */
+export const shipmentExpedited = (s: Pick<ShipmentRecord, "tracking">, byTracking: Map<string, TrackingInfo>) => (byTracking.get(s.tracking.toUpperCase())?.customerFreight ?? 0) > 0;
 
 type Inv = {
   shipments: Record<string, number>;
@@ -36,26 +39,33 @@ type Inv = {
 };
 
 /**
- * A product's shipment counts with only the included channels, rebuilt from its shipment list. `otherChannels` is how
- * many placed shipments were left out. Without a filter, or for a product read before shipments were kept one by one
- * (`listMissing`), the counts are returned unchanged.
+ * A product's shipment counts as the model uses them, rebuilt from its shipment list:
+ *  - with the channel filter, only shipments from the included channels (`otherChannels` = how many were left out);
+ *  - a shipment whose customer paid for expedited shipping moves to "USPS expedited"/"UPS expedited": it still counts
+ *    for the warehouse split, not the carrier split (`expedited` = how many).
+ * Unchanged when neither applies, or for a product read before shipments were kept one by one (`listMissing` is then
+ * set if the channel filter couldn't be applied).
  */
-export function channelFilteredInventory<T extends Inv>(item: T, set: Set<string> | null, byTracking: Map<string, string | null>): T & { otherChannels: number; listMissing: boolean } {
+export function adjustInventory<T extends Inv>(item: T, set: Set<string> | null, byTracking: Map<string, TrackingInfo>): T & { otherChannels: number; expedited: number; listMissing: boolean } {
   const hasShipments = Object.values(item.shipments ?? {}).some((n) => n > 0);
-  if (!set) return { ...item, otherChannels: 0, listMissing: false };
-  if (!item.shipmentList?.length) return { ...item, otherChannels: 0, listMissing: hasShipments };
+  const list = item.shipmentList ?? [];
+  if (!list.length) return { ...item, otherChannels: 0, expedited: 0, listMissing: !!set && hasShipments };
+  if (!set && !list.some((s) => s.kind && s.kind !== "UPS collect" && shipmentExpedited(s, byTracking))) return { ...item, otherChannels: 0, expedited: 0, listMissing: false };
   const shipments: Record<string, number> = {}, carriers: Record<string, number> = {}, collect: Record<string, number> = {}, pending: Record<string, number> = {};
-  let other = 0;
-  for (const s of item.shipmentList) {
+  let other = 0, expedited = 0;
+  for (const s of list) {
     if (!s.origin || !s.kind) continue;
     if (!counts(set, shipmentChannel(s, byTracking))) {
       other++;
       continue;
     }
     shipments[s.origin] = (shipments[s.origin] ?? 0) + 1;
-    carriers[s.kind] = (carriers[s.kind] ?? 0) + 1;
-    if (s.kind === "UPS collect") collect[s.origin] = (collect[s.origin] ?? 0) + 1;
-    if (s.kind === "UPS pending") pending[s.origin] = (pending[s.origin] ?? 0) + 1;
+    const exp = s.kind !== "UPS collect" && shipmentExpedited(s, byTracking);
+    const kind = exp ? (s.kind === "USPS" ? "USPS expedited" : "UPS expedited") : s.kind;
+    if (exp) expedited++;
+    carriers[kind] = (carriers[kind] ?? 0) + 1;
+    if (kind === "UPS collect") collect[s.origin] = (collect[s.origin] ?? 0) + 1;
+    if (kind === "UPS pending") pending[s.origin] = (pending[s.origin] ?? 0) + 1;
   }
-  return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, otherChannels: other, listMissing: false };
+  return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, otherChannels: other, expedited, listMissing: false };
 }

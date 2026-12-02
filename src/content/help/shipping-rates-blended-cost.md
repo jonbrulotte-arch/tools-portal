@@ -106,6 +106,7 @@ The **USPS share** comes from the first of these that applies:
     - **Collect and third-party UPS shipments are left out.** The customer chose UPS and paid for it, so they say nothing about our choice. Who paid comes from the UPS invoice lines in the cost report.
     - UPS shipments not yet on an imported invoice (invoices lag a few weeks) can't be checked yet. They count at the product's checked split: if 10 of its 11 checked UPS shipments were collect, only 1 in 11 of the unchecked ones counts as ours. With nothing checked yet, they all count as ours.
 2. **The warehouse's split at this weight:** the share of that warehouse's packages in the product's weight band that went USPS. Bands: under 1 lb, 1–5, 5–10, 10–20, 20–50, 50–150 lb, by the product's **USPS** billable weight (its real weight class). A warehouse needs 20 packages in the band; otherwise the company's split for the band is used.
+    - Packages whose customer paid for expedited shipping (the cost report's *freight* column) are left out of this split and of the product's own: the customer chose the service. They still count for the zone mix and warehouse split.
 3. **No shipments in the band at all:** the cheaper carrier.
 
 If one carrier has no price in a cell (over its limit, or a failed quote), the other carrier takes the whole cell.
@@ -237,6 +238,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 2, 2026 | Expedited packages (customer paid freight) left out of the carrier mix and never flagged in Carrier choice | The customer chose the service |
 | Dec 2, 2026 | Optional channel filter: only the ticked channels' packages and orders shape the cost | Retailers with routing guides that require UPS skewed the carrier mix (Groveport under 1 lb: 39% USPS) |
 | Nov 30, 2026 | The warehouse split also leaves out collect and third-party shipments | The analysis is for our own shipping; Home Depot's orders were only in the same data |
 | Nov 30, 2026 | UPS shipments not yet invoiced count as ours only at the product's checked prepaid share | 06103 stayed at 95% UPS: 17 Home Depot shipments from the last week weren't invoiced yet and all counted as ours |

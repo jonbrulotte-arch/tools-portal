@@ -33,6 +33,8 @@ export type ItemInventory = {
   /** With the channel filter on: placed shipments from channels that don't count, and whether the list was missing. */
   otherChannels?: number;
   channelListMissing?: boolean;
+  /** Shipments whose customer paid for expedited shipping (left out of the carrier split). */
+  expeditedShipments?: number;
   otherShipments: number;
   unitsLastMonth: number | null;
   snapshotAt: string | null;

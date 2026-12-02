@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { channelFilteredInventory, counts, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
-import { aggFromPackages, mixFrom, uspsShareFor, type PackageForMix } from "@/lib/shipping/blended-cost";
+import { adjustInventory, counts, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
+import { aggFromPackages, mixFrom, ownUspsShare, uspsShareFor, type PackageForMix } from "@/lib/shipping/blended-cost";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { SETTING_DEFAULTS } from "@/lib/settings";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 
-const pkg = (o: Partial<PackageForMix>): PackageForMix => ({ origin: "GV", zone: 4, carrier: "USPS", service: "GROUND_ADVANTAGE", billedWeight: 0.5, channel: null, marketplace: "Amazon", freight: null, fuel: null, residential: null, weightHandling: null, other: null, ...o });
+const pkg = (o: Partial<PackageForMix>): PackageForMix => ({ origin: "GV", zone: 4, carrier: "USPS", service: "GROUND_ADVANTAGE", billedWeight: 0.5, channel: null, marketplace: "Amazon", freight: null, fuel: null, residential: null, weightHandling: null, other: null, customerFreight: null, ...o });
 const ups = (o: Partial<PackageForMix>) => pkg({ carrier: "UPS", service: "GROUND_RES", billedWeight: 1, marketplace: null, freight: 10, fuel: 2, residential: 3, weightHandling: 0, other: 1, ...o });
 
 describe("channel filter", () => {
@@ -67,14 +67,49 @@ describe("channel filter", () => {
         s({ tracking: "FREIGHT", origin: null, kind: null, marketplace: "amazon" }),
       ],
     };
-    const byTracking = new Map([["1ZAAA", "LOWES-SFL"]]);
+    const byTracking = new Map([["1ZAAA", { channel: "LOWES-SFL", customerFreight: null }]]);
     expect(shipmentChannel(item.shipmentList[2], byTracking)).toBe("LOWES-SFL");
-    const f = channelFilteredInventory(item, includedChannels({ enabled: true, include: ["Amazon", "Ebay"] }), byTracking);
-    expect(f).toMatchObject({ shipments: { GV: 3 }, shipmentCarriers: { USPS: 2, "UPS pending": 1 }, pendingShipments: { GV: 1 }, otherChannels: 2, listMissing: false });
+    const f = adjustInventory(item, includedChannels({ enabled: true, include: ["Amazon", "Ebay"] }), byTracking);
+    expect(f).toMatchObject({ shipments: { GV: 3 }, shipmentCarriers: { USPS: 2, "UPS pending": 1 }, pendingShipments: { GV: 1 }, otherChannels: 2, expedited: 0, listMissing: false });
     // no filter: unchanged
-    expect(channelFilteredInventory(item, null, byTracking).shipments).toEqual({ GV: 5 });
+    expect(adjustInventory(item, null, byTracking).shipments).toEqual({ GV: 5 });
     // read before shipments were kept one by one: unchanged, and flagged
-    expect(channelFilteredInventory({ ...item, shipmentList: [] }, includedChannels({ enabled: true, include: ["Amazon"] }), byTracking)).toMatchObject({ shipments: { GV: 5 }, listMissing: true });
+    expect(adjustInventory({ ...item, shipmentList: [] }, includedChannels({ enabled: true, include: ["Amazon"] }), byTracking)).toMatchObject({ shipments: { GV: 5 }, listMissing: true });
+  });
+
+  it("moves shipments whose customer paid for expedited out of the carrier split, not the warehouse split", () => {
+    const s = (o: Partial<ShipmentRecord>): ShipmentRecord => ({ tracking: "T", orderDate: null, shipDate: null, marketplace: "amazon", po: null, so: null, qty: 1, otherItems: [], carrier: "GND", origin: "LV", kind: "UPS", ...o });
+    const item = {
+      shipments: { LV: 4 },
+      shipmentCarriers: { UPS: 3, USPS: 1 },
+      collectShipments: {},
+      pendingShipments: {},
+      shipmentList: [s({ tracking: "1ZEXP1" }), s({ tracking: "1ZEXP2" }), s({ tracking: "1ZOURS" }), s({ tracking: "9400X", kind: "USPS" })],
+    };
+    const byTracking = new Map([
+      ["1ZEXP1", { channel: "AMAZON-MERCH", customerFreight: 9.49 }],
+      ["1ZEXP2", { channel: "AMAZON-MERCH", customerFreight: 10 }],
+      ["1ZOURS", { channel: "AMAZON-MERCH", customerFreight: null }],
+    ]);
+    const f = adjustInventory(item, null, byTracking);
+    expect(f).toMatchObject({ shipments: { LV: 4 }, shipmentCarriers: { "UPS expedited": 2, UPS: 1, USPS: 1 }, expedited: 2 });
+    expect(ownUspsShare(f.shipmentCarriers)).toBeNull(); // only 2 left for the carrier split
+    // nothing expedited and no filter: unchanged
+    expect(adjustInventory(item, null, new Map())).toMatchObject({ shipmentCarriers: { UPS: 3, USPS: 1 }, expedited: 0 });
+  });
+
+  it("leaves expedited packages out of the warehouse carrier mix only", () => {
+    const rows = [...Array.from({ length: 20 }, () => pkg({})), ...Array.from({ length: 20 }, () => ups({ marketplace: "Amazon", customerFreight: 9.49 })), ...Array.from({ length: 5 }, () => ups({ marketplace: "Amazon" }))];
+    const meta = { reportId: "r", dateFrom: null, dateTo: null };
+    const { agg, expedited } = aggFromPackages(rows, null);
+    expect(expedited.GV.ups[0]).toBe(20);
+    const without = mixFrom(agg, meta, {});
+    const withEx = mixFrom(agg, meta, { carrierMixExclude: expedited });
+    expect(uspsShareFor(without, "GV", 0.5)).toBeCloseTo(20 / 45);
+    expect(uspsShareFor(withEx, "GV", 0.5)).toBeCloseTo(20 / 25);
+    expect(withEx.zoneMix).toEqual(without.zoneMix);
+    expect(withEx.resShare).toEqual(without.resShare);
+    expect(withEx.originSplit).toEqual(without.originSplit);
   });
 
   it("is accepted by the settings form", () => {

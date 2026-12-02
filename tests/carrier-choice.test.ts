@@ -66,7 +66,15 @@ describe("carrier choice", () => {
     expect(filterChoices(rows, { channel: "LOWES-SMP" }).map((r) => r.tracking)).toEqual(["A"]);
     expect(filterChoices(rows, { q: "po1" }).map((r) => r.tracking)).toEqual(["A"]);
     const s = summarizeChoices(filterChoices(rows, { all: true }));
-    expect(s.totals).toEqual({ packages: 4, paid: 57, extra: 12, moreExpensive: 2, unpriced: 1 });
+    expect(s.totals).toEqual({ packages: 4, paid: 57, extra: 12, moreExpensive: 2, unpriced: 1, expedited: 0 });
     expect(s.byChannel.map((g) => [g.key, g.extra])).toEqual([["(none)", 6], ["LOWES-SMP", 6]]);
+  });
+
+  it("never flags a package whose customer paid for expedited shipping", () => {
+    const rows = priceChoices([pkg({ tracking: "EXP", customerFreight: 9.49 }), pkg({ tracking: "OURS" })], chart, mix);
+    expect(rows[0]).toMatchObject({ expedited: true, extra: 0, cheaper: "USPS", upsQuote: 12, uspsQuote: 6 });
+    expect(rows[1]).toMatchObject({ expedited: false, extra: 6 });
+    expect(filterChoices(rows, {}).map((r) => r.tracking)).toEqual(["OURS"]);
+    expect(summarizeChoices(filterChoices(rows, { all: true })).totals).toMatchObject({ packages: 2, extra: 6, moreExpensive: 1, expedited: 1 });
   });
 });

@@ -71,6 +71,14 @@ export type MixFilter = {
 };
 
 type AggRow = { origin: string; zone: number; carrier: string; service: string; count: number; weight?: number };
+/** Packages per warehouse, carrier and weight band (index into WEIGHT_BANDS). */
+export type BandCounts = Record<string, { ups: number[]; usps: number[] }>;
+
+/** Pure: adds a package to per-warehouse/carrier/band counts. */
+export function addBandCount(c: BandCounts, origin: string, carrier: string, billedWeight: number, n = 1) {
+  const m = (c[origin] ??= { ups: WEIGHT_BANDS.map(() => 0), usps: WEIGHT_BANDS.map(() => 0) });
+  m[carrier === "USPS" ? "usps" : "ups"][bandIndex(billedWeight)] += n;
+}
 
 /** The WEIGHT_BANDS index a billed weight falls in (the first band includes everything up to 1 lb). */
 export function bandIndex(lb: number): number {
@@ -95,7 +103,7 @@ export function upsUpliftFrom(c: UpsChargeTotals | undefined, includesFuel: bool
 export function mixFrom(
   rows: AggRow[],
   meta: { reportId: string; dateFrom: string | null; dateTo: string | null },
-  opts: { blend?: BlendSettings; upsCharges?: Record<string, UpsCharges> | null } = {},
+  opts: { blend?: BlendSettings; upsCharges?: Record<string, UpsCharges> | null; carrierMixExclude?: BandCounts | null } = {},
 ): MixData {
   const blend = opts.blend ?? { carrierMethod: "cheapest", upsSurcharges: false, upsQuotesIncludeFuel: true };
   const upsCharges = opts.upsCharges ?? null;
@@ -117,6 +125,15 @@ export function mixFrom(
       const x = (res[r.origin] ??= { res: 0, com: 0 });
       if (r.service === "GROUND_RES") x.res += r.count;
       else x.com += r.count;
+    }
+  }
+  // packages whose customer paid for expedited shipping chose the service themselves: not part of our carrier habit
+  for (const [origin, ex] of Object.entries(opts.carrierMixExclude ?? {})) {
+    const m = carrierMix[origin];
+    if (!m) continue;
+    for (let i = 0; i < WEIGHT_BANDS.length; i++) {
+      m.ups[i] = Math.max(0, m.ups[i] - (ex.ups[i] ?? 0));
+      m.usps[i] = Math.max(0, m.usps[i] - (ex.usps[i] ?? 0));
     }
   }
   const all = Object.values(res).reduce((a, x) => ({ res: a.res + x.res, com: a.com + x.com }), { res: 0, com: 0 });
@@ -157,6 +174,7 @@ export type PackageForMix = {
   residential: number | null;
   weightHandling: number | null;
   other: number | null;
+  customerFreight: number | null;
 };
 
 /**
@@ -164,7 +182,8 @@ export type PackageForMix = {
  * per-origin/zone/service/weight counts `mixFrom` takes, and each warehouse's UPS charges overall and per weight band
  * (null when the rows carry no charges, i.e. the report was processed before they were kept).
  */
-export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number } {
+export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number; expedited: BandCounts } {
+  const expedited: BandCounts = {};
   const agg = new Map<string, AggRow>();
   const charges: Record<string, UpsCharges> = {};
   let kept = 0, withCharges = 0;
@@ -172,6 +191,7 @@ export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null):
   for (const p of rows) {
     if (!countsChannel(set, packageChannel(p))) continue;
     kept++;
+    if ((p.customerFreight ?? 0) > 0) addBandCount(expedited, p.origin, p.carrier, p.billedWeight);
     const k = [p.origin, p.zone, p.carrier, p.service, p.billedWeight].join("|");
     const a = agg.get(k) ?? { origin: p.origin, zone: p.zone, carrier: p.carrier, service: p.service, weight: p.billedWeight, count: 0 };
     a.count++;
@@ -189,7 +209,7 @@ export function aggFromPackages(rows: PackageForMix[], set: Set<string> | null):
       }
     }
   }
-  return { agg: [...agg.values()], upsCharges: withCharges ? charges : null, kept };
+  return { agg: [...agg.values()], upsCharges: withCharges ? charges : null, kept, expedited };
 }
 
 const MIX_CACHE_MS = 10 * 60_000;
@@ -215,13 +235,13 @@ export async function loadMix(): Promise<MixData | null> {
     if (hit && Date.now() - hit.at < MIX_CACHE_MS) return hit.mix;
     const rows = await prisma.shippingPackage.findMany({
       where: { reportId: report.id },
-      select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true },
+      select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true, customerFreight: true },
     });
     const include = s.blend.channels?.include ?? [];
     let mix: MixData | null;
     if (rows.length) {
-      const { agg, upsCharges, kept } = aggFromPackages(rows, set);
-      mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges });
+      const { agg, upsCharges, kept, expedited } = aggFromPackages(rows, set);
+      mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges, carrierMixExclude: expedited });
       mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
       if (!mix.shipments) mix = null;
     } else {
@@ -236,11 +256,16 @@ export async function loadMix(): Promise<MixData | null> {
 }
 
 async function unfilteredMix(meta: { reportId: string; dateFrom: string | null; dateTo: string | null }, blend: BlendSettings, upsCharges: Record<string, UpsCharges> | null) {
-  const rows = await prisma.shippingHistoryAgg.groupBy({ by: ["origin", "zone", "carrier", "service", "weight"], where: { reportId: meta.reportId }, _sum: { count: true } });
+  const [rows, exp] = await Promise.all([
+    prisma.shippingHistoryAgg.groupBy({ by: ["origin", "zone", "carrier", "service", "weight"], where: { reportId: meta.reportId }, _sum: { count: true } }),
+    prisma.shippingPackage.groupBy({ by: ["origin", "carrier", "billedWeight"], where: { reportId: meta.reportId, customerFreight: { gt: 0 } }, _count: { _all: true } }),
+  ]);
+  const expedited: BandCounts = {};
+  for (const e of exp) addBandCount(expedited, e.origin, e.carrier, e.billedWeight, e._count._all);
   const mix = mixFrom(
     rows.map((r) => ({ origin: r.origin, zone: r.zone, carrier: r.carrier, service: r.service, weight: Number(r.weight), count: r._sum.count ?? 0 })),
     meta,
-    { blend, upsCharges },
+    { blend, upsCharges, carrierMixExclude: expedited },
   );
   return mix.shipments ? mix : null;
 }
@@ -307,7 +332,7 @@ export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<
     const shares = Object.fromEntries(shipped.map((c) => [c, ours[c] / nShip]));
     const top = shipped.sort((a, b) => shares[b] - shares[a])[0];
     // our shipments only, by carrier (collect/third-party ones aren't mentioned: the footnote accounts for them)
-    const usps = inv.shipmentCarriers?.USPS ?? 0;
+    const usps = (inv.shipmentCarriers?.USPS ?? 0) + (inv.shipmentCarriers?.["USPS expedited"] ?? 0);
     const n = Math.max(1, Math.round(nShip)), ups = Math.max(0, n - usps);
     const known = Object.values(inv.shipmentCarriers ?? {}).some((x) => x > 0);
     const kind = !known || (usps && ups) ? "" : usps ? " USPS" : " UPS";

@@ -126,7 +126,7 @@ describe("cost report processing", () => {
   async function workbook(rows: Record<string, string | number>[]) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("UPS and USPS");
-    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationname", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "customer_po", "so_number", "marketplace", "ups_pkgref5", "destinationcompanyname"];
+    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationname", "destinationcity", "destinationstate", "ups_chargeclasscode", "ups_chargedescription", "customer_po", "so_number", "marketplace", "ups_pkgref5", "destinationcompanyname", "freight"];
     ws.addRow(cols);
     for (const r of rows) ws.addRow(cols.map((c) => r[c] ?? null));
     return Buffer.from(await wb.xlsx.writeBuffer());
@@ -199,6 +199,21 @@ describe("cost report processing", () => {
     expect(packages[1]).toMatchObject({ tracking: "1Z9X0F560000000005", service: "GROUND_COM", destCompany: null });
     expect(packages[2]).toMatchObject({ tracking: "9400000000000001", carrier: "USPS", zone: 8, actualWeight: 0.4, billedWeight: 0.5, marketplace: "AMAZON", po: null, destCompany: null });
     for (const name of ["A Person", "ACME", "JANE", "BOB", "Bob"]) expect(JSON.stringify(packages)).not.toContain(name);
+  });
+
+  it("keeps what the customer paid for expedited shipping (the largest on the package's lines)", async () => {
+    const file = await workbook([
+      { shipsource: "UPS", transactiondate: "2026-08-03", trackingnumber: "1Z9X0F560000000007", weight: "1", billedweight: "1", zone: "004", transactionamount: 9.35, ups_chargeclasscode: "FRT", ups_chargedescription: "Ground Residential", destinationcity: "ATLANTA", destinationstate: "GA", freight: 0 },
+      { shipsource: "UPS", trackingnumber: "1Z9X0F560000000007", zone: "004", transactionamount: 2, ups_chargeclasscode: "FSC", ups_chargedescription: "Fuel Surcharge", freight: 9.49 },
+      { shipsource: "USPS", transactiondate: "2026-08-02", trackingnumber: "9400000000000003", weight: "0.4", transactionamount: 6.1, originzip: "89113", destinationcity: "PHOENIX", destinationstate: "AZ", freight: 2.99 },
+      { shipsource: "USPS", transactiondate: "2026-08-02", trackingnumber: "9400000000000004", weight: "0.4", transactionamount: 6.1, originzip: "89113", destinationcity: "PHOENIX", destinationstate: "AZ" },
+    ]);
+    const { packages } = await parseReport(file, SETTING_DEFAULTS.shippingRates);
+    expect(packages.map((p) => [p.tracking, p.customerFreight])).toEqual([
+      ["1Z9X0F560000000007", 9.49],
+      ["9400000000000003", 2.99],
+      ["9400000000000004", null],
+    ]);
   });
 
   it("keeps the company of a business delivery", async () => {

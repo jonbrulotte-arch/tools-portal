@@ -57,9 +57,19 @@ export function packageCharges(lines: Record<LineKind, number>, billedLb: number
 }
 
 /** A package's order references from the cost report (optional columns; no names or street addresses). */
-export type OrderRefs = { po: string | null; so: string | null; marketplace: string | null; channel: string | null; reference: string | null; shipRef: string | null; destCompany: string | null };
-const REF_COLUMNS: Record<keyof OrderRefs, string> = { po: "customer_po", so: "so_number", marketplace: "marketplace", channel: "ups_pkgref5", reference: "reference1", shipRef: "ups_shiprefnum1", destCompany: "destinationcompanyname" };
-const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null });
+export type OrderRefs = {
+  po: string | null;
+  so: string | null;
+  marketplace: string | null;
+  channel: string | null;
+  reference: string | null;
+  shipRef: string | null;
+  destCompany: string | null;
+  /** What the customer paid for expedited shipping (the export's optional "freight" column), when over $0. */
+  customerFreight: number | null;
+};
+const REF_COLUMNS: Record<Exclude<keyof OrderRefs, "customerFreight">, string> = { po: "customer_po", so: "so_number", marketplace: "marketplace", channel: "ups_pkgref5", reference: "reference1", shipRef: "ups_shiprefnum1", destCompany: "destinationcompanyname" };
+const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null, customerFreight: null });
 
 /** A package counted in a report's totals, for the Carrier choice report. */
 /** A package's UPS charges in the surcharge ratio's buckets (null on USPS labels). */
@@ -180,7 +190,12 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       const get = (k: string) => values[col![k]];
       /** Fills the order references still empty from this line (the first line with a value wins). */
       const fillRefs = (refs: OrderRefs) => {
-        for (const [k, c] of Object.entries(REF_COLUMNS) as [keyof OrderRefs, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
+        for (const [k, c] of Object.entries(REF_COLUMNS) as [Exclude<keyof OrderRefs, "customerFreight">, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
+        // a customer-paid expedited charge: the largest on any of the package's lines
+        if ("freight" in col!) {
+          const paid = num(get("freight"));
+          if (paid > 0 && paid > (refs.customerFreight ?? 0)) refs.customerFreight = round2(paid);
+        }
         // the company column holds the recipient's own name on many labels: never keep a person's name
         if (refs.destCompany && "destinationname" in col! && refs.destCompany.toLowerCase() === text(get("destinationname")).toLowerCase()) refs.destCompany = null;
       };

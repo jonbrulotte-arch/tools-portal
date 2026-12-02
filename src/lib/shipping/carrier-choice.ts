@@ -24,6 +24,8 @@ export type ChoicePackage = {
   shipRef: string | null;
   destCompany: string | null;
   destState: string | null;
+  /** What the customer paid for expedited shipping, when over $0: they chose the service, so it's never flagged. */
+  customerFreight?: number | null;
 };
 
 export type ChoiceRow = ChoicePackage & {
@@ -38,6 +40,8 @@ export type ChoiceRow = ChoicePackage & {
   extra: number | null;
   /** No marketplace order or customer PO in the cost report. */
   noOrderLink: boolean;
+  /** The customer paid for expedited shipping: never counted as on the more expensive carrier (extra 0). */
+  expedited: boolean;
 };
 
 type ChartCell = { service: string; origin: string; zone: number; weight: number; amount: number | null };
@@ -67,6 +71,7 @@ export function priceChoices(packages: ChoicePackage[], chart: ChartCell[], mix:
     }
     const uspsQuote = price("GROUND_ADVANTAGE", p.origin, p.zone, p.carrier === "USPS" ? p.billedWeight : uspsTier(lb));
     const both = upsQuote != null && uspsQuote != null;
+    const expedited = (p.customerFreight ?? 0) > 0;
     const used = p.carrier === "UPS" ? upsQuote : uspsQuote, other = p.carrier === "UPS" ? uspsQuote : upsQuote;
     return {
       ...p,
@@ -74,8 +79,9 @@ export function priceChoices(packages: ChoicePackage[], chart: ChartCell[], mix:
       upsQuote: upsQuote == null ? null : round2(upsQuote),
       uspsQuote: uspsQuote == null ? null : round2(uspsQuote),
       cheaper: both ? (uspsQuote! < upsQuote! ? "USPS" : upsQuote! < uspsQuote! ? "UPS" : null) : null,
-      extra: both ? round2(Math.max(0, used! - other!)) : null,
+      extra: both ? (expedited ? 0 : round2(Math.max(0, used! - other!))) : null,
       noOrderLink: !p.po && !p.marketplace,
+      expedited,
     };
   });
 }
@@ -112,20 +118,21 @@ export function filterChoices(rows: ChoiceRow[], f: ChoiceFilter): ChoiceRow[] {
   );
 }
 
-export type ChoiceTotals = { packages: number; paid: number; extra: number; moreExpensive: number; unpriced: number };
+export type ChoiceTotals = { packages: number; paid: number; extra: number; moreExpensive: number; unpriced: number; expedited: number };
 export type ChoiceGroup = ChoiceTotals & { key: string; label: string };
 
 function totals(rows: ChoiceRow[]): ChoiceTotals {
-  let paid = 0, extra = 0, moreExpensive = 0, unpriced = 0;
+  let paid = 0, extra = 0, moreExpensive = 0, unpriced = 0, expedited = 0;
   for (const r of rows) {
     paid += r.cost;
+    if (r.expedited) expedited++;
     if (r.extra == null) unpriced++;
     else if (r.extra > 0) {
       extra += r.extra;
       moreExpensive++;
     }
   }
-  return { packages: rows.length, paid: round2(paid), extra: round2(extra), moreExpensive, unpriced };
+  return { packages: rows.length, paid: round2(paid), extra: round2(extra), moreExpensive, unpriced, expedited };
 }
 
 function groupBy(rows: ChoiceRow[], key: (r: ChoiceRow) => string, label: (k: string) => string = (k) => k): ChoiceGroup[] {
