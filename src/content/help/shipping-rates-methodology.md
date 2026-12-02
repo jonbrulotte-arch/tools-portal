@@ -149,7 +149,7 @@ How a product's orders divide between the warehouses, from the first rule that a
 2. Otherwise, a UPS number contains the shipper account (`1Z` + 6 characters), and the account list in Settings gives the warehouse.
 3. Anything else can't be placed: FedEx, freight, or a label not yet in an imported cost report.
 
-Cancelled orders and orders without tracking are skipped. Mango's page covers about the last month.
+Cancelled orders, orders without tracking, and orders whose items don't include the product (Mango's list can show them) are skipped. Mango's page covers about the last month.
 
 **Stock** is on-hand quantity from Mango: Site 0 is Las Vegas, Site 3 is Groveport, and other sites (Buffalo) are ignored.
 

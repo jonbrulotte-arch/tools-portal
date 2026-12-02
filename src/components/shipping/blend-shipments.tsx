@@ -54,6 +54,9 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                 <Th>Warehouse</Th>
                 <Th>Carrier</Th>
                 <Th>Counted</Th>
+                <Th className="text-right" title="Units of this product in the order">
+                  Qty
+                </Th>
                 <Th className="text-right">Zone</Th>
                 <Th className="text-right">Billed lb</Th>
                 <Th className="text-right">Paid</Th>
@@ -75,6 +78,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                       {COUNTED[s.counted].label}
                     </Badge>
                   </Td>
+                  <Td className="text-right tabular-nums">{s.qty ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.zone ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.billedWeight ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{money(s.paid)}</Td>
@@ -83,7 +87,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                   </Td>
                 </Tr>
               ))}
-              {!list.length && <EmptyRow colSpan={12}>No shipments last month.</EmptyRow>}
+              {!list.length && <EmptyRow colSpan={13}>No shipments last month.</EmptyRow>}
             </tbody>
           </TableWrap>
         </>

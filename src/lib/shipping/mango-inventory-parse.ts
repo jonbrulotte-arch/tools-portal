@@ -29,6 +29,8 @@ export type MangoInventoryPage = {
   snapshotAt: string | null;
   /** Orders with this item in the last month that actually shipped (cancelled and untracked ones skipped). */
   shipments: MangoShipment[];
+  /** Orders in Mango's list whose items don't include this one (not counted). */
+  skippedOtherItems?: number;
   /** "had N unit sales through mango in the last month". */
   unitsLastMonth: number | null;
 };
@@ -58,6 +60,9 @@ const int = (s: string | undefined) => {
   const v = Number((s ?? "").replace(/,/g, ""));
   return Number.isFinite(v) && /\d/.test(s ?? "") ? Math.round(v) : null;
 };
+
+/** The same part number, ignoring case and leading zeros ("06103" = "6103"), so a differently written ID isn't dropped. */
+const samePart = (a: string, b: string) => a.toUpperCase().replace(/^0+(?=.)/, "") === b.toUpperCase().replace(/^0+(?=.)/, "");
 
 /** The 6-character shipper account in a UPS tracking number (1Z + account + …). */
 export const upsAccountOf = (tracking: string) => (/^1Z[0-9A-Z]{16}$/i.test(tracking) ? tracking.slice(2, 8).toUpperCase() : null);
@@ -100,6 +105,7 @@ export function parseInventoryPage(html: string, partNumber: string): MangoInven
 
   // shipments: the "Orders With This Item" table
   const shipments: MangoShipment[] = [];
+  let skippedOtherItems = 0;
   const orders = find(["Status", "Tracking Number", "Carrier", "Items Array"]);
   if (orders) {
     for (const r of orders.rows.slice(orders.at + 1)) {
@@ -110,7 +116,13 @@ export function parseInventoryPage(html: string, partNumber: string): MangoInven
       if (/cancel/i.test(status) || !tracking) continue;
       const items = r[orders.col("Items Array")]?.text ?? "";
       const ids = [...items.matchAll(/ID:\s*(\S+)\s*Qty:\s*(\d+)/gi)];
-      const mine = ids.find(([, id]) => id.toUpperCase() === part.toUpperCase());
+      const mine = ids.find(([, id]) => samePart(id, part));
+      // Mango's "orders with this item" can list an order whose items don't include it (a loose search match, a kit,
+      // a line removed from the order): when the order's items are listed and this one isn't among them, skip it
+      if (ids.length && !mine) {
+        skippedOtherItems++;
+        continue;
+      }
       const text = (name: string) => (orders.col(name) >= 0 ? r[orders.col(name)]?.text || null : null);
       // the marketplace is a logo: its file name ("img/homedepot.png" → "homedepot"), else the cell's text
       const mk = orders.col("Marketplace") >= 0 ? r[orders.col("Marketplace")] : undefined;
@@ -126,7 +138,7 @@ export function parseInventoryPage(html: string, partNumber: string): MangoInven
         so: text("SO Number"),
         orderDate: text("Order Date"),
         shipDate: text("Shipping Date"),
-        otherItems: ids.map(([, id]) => id).filter((id) => id.toUpperCase() !== part.toUpperCase()),
+        otherItems: ids.map(([, id]) => id).filter((id) => !samePart(id, part)),
       });
     }
   }
@@ -139,6 +151,7 @@ export function parseInventoryPage(html: string, partNumber: string): MangoInven
     sites,
     snapshotAt: row ? (row[snap!.col("Update Date")]?.text ?? null) : null,
     shipments,
+    skippedOtherItems,
     unitsLastMonth: int(page.match(/had ([\d,]+) unit sales/i)?.[1]),
   };
 }

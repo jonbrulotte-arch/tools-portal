@@ -24,6 +24,16 @@ describe("Mango inventory page", () => {
     ]); // the untracked HD Supply order and the cancelled one are skipped
   });
 
+  it("skips orders in Mango's list whose items don't include this one", () => {
+    // the Amazon order's only item becomes another part: it isn't this product's shipment
+    const other = page.replace("products/56831' target='_blank'>56831</a>&nbspQty:1", "products/56899' target='_blank'>56899</a>&nbspQty:1");
+    const p = parseInventoryPage(other, "56831");
+    expect(p.shipments.map((x) => x.tracking)).toEqual(["1Z9X0F560300000002", "0800000003"]);
+    expect(p.skippedOtherItems).toBe(1);
+    // an ID written without its leading zero still counts as this part
+    expect(parseInventoryPage(page.replaceAll("products/56831' target='_blank'>56831</a>", "products/056831' target='_blank'>056831</a>"), "56831").shipments).toHaveLength(3);
+  });
+
   it("maps sites and UPS accounts to warehouses (Buffalo ignored)", () => {
     const s = summarizeInventory(parseInventoryPage(page, "56831"), { "0": "LV", "3": "GV" }, UPS_ACCOUNTS);
     expect(s).toMatchObject({ stock: { LV: { onHand: 0, allocated: 0 }, GV: { onHand: 1319, allocated: 16 } }, shipments: { GV: 2 }, collectShipments: {}, pendingShipments: { GV: 2 }, shipmentCarriers: { "UPS pending": 2 }, otherShipments: 1 });
