@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       body.inventory ? refreshItemInventory(s, body.partNumber) : Promise.resolve(null),
       loadMix(),
     ]);
-    const filtered = inventory ? (await withChannelFilter([inventory], s.blend.channels))[0] : null;
+    const filtered = inventory ? (await withChannelFilter([inventory], s.blend))[0] : null;
     const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, filtered);
     const failed = result.rows.filter((r) => r.error).length;
     await logAudit({

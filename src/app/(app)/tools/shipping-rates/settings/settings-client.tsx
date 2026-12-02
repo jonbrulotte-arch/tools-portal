@@ -714,6 +714,22 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Leave this on: UPS&apos;s rating API returns totals with fuel, and the heaviest band (almost all UPS) matching what we paid confirms it. Turn it off only if a live quote comes back without fuel; fuel is then added from the cost report too.
           </p>
+          <div>
+            <Label>Shipments the customer paid to expedite</Label>
+            <div className="mt-1 flex max-w-3xl flex-col gap-2 sm:flex-row">
+              <Choice
+                checked={(blend.expedited ?? "net") === "net"}
+                onClick={() => setBlend({ ...blend, expedited: "net" })}
+                label="Net of customer payment"
+                hint="Count them like any order, less what the customer paid (the export's freight column)"
+              />
+              <Choice checked={blend.expedited === "full"} onClick={() => setBlend({ ...blend, expedited: "full" })} label="Full cost" hint="Count them like any order, at what the carrier charged" />
+              <Choice checked={blend.expedited === "exclude"} onClick={() => setBlend({ ...blend, expedited: "exclude" })} label="Leave them out" hint="Out of the carrier mix and the reality check (still in the warehouse split)" />
+            </div>
+            <p className="mt-1 max-w-3xl text-xs text-gray-500">
+              By default we ship free; a freight amount on an order means the customer paid to expedite. In the Sep–Nov 2026 export they all went by ground on the channel&apos;s usual carrier, at about our usual cost, and customers paid about 77% of it. Net takes what customers paid off each product&apos;s cost: from its own shipments when it has 5 or more in the cost report, else from its warehouses&apos; packages at its weight. The Carrier choice report never flags them either way.
+            </p>
+          </div>
           <ChannelPicker value={blend.channels ?? { enabled: false, include: [] }} onChange={(channels) => setBlend({ ...blend, channels })} />
         </CardContent>
       </Card>

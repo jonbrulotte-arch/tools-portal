@@ -88,6 +88,7 @@ export const shippingSettingsSchema = z
           include: z.array(z.string().trim().min(1).max(100)).max(500),
         })
         .optional(),
+      expedited: z.enum(["net", "full", "exclude"]).optional(),
     }),
     quoteZips: z.record(z.string(), z.record(z.string(), z.union([zip, z.literal("")]))),
     uspsMaxLb: z.coerce.number().int().min(1).max(70),

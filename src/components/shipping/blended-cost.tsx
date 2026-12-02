@@ -55,6 +55,12 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         <div>
           <p className="text-sm text-gray-500">Blended shipping cost per unit</p>
           <p className={cn("text-3xl font-bold tabular-nums", b.incomplete ? "text-amber-700" : "text-gray-900")}>{money(b.cost)}</p>
+          {b.expedited?.method === "net" && b.expedited.credit > 0 && (
+            <p className="text-xs text-gray-500" title="Settings → Blended cost method → Shipments the customer paid to expedite">
+              Carrier cost {money(b.gross)} less {money(b.expedited.credit)} customers paid to expedite
+              {b.expedited.source === "product" ? ` (from this product's ${b.expedited.shipments} shipments in the cost report)` : " (from its warehouses' packages at this weight)"}
+            </p>
+          )}
         </div>
         <div>
           <p className="text-sm text-gray-500">Range</p>
@@ -118,7 +124,10 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         {b.inventoryAsOf ? `Mango inventory read ${formatDateTime(b.inventoryAsOf)}` : "No Mango inventory read yet"}
         {b.otherShipments ? `; ${b.otherShipments} other shipment${b.otherShipments === 1 ? "" : "s"} not placed in a warehouse (FedEx, freight, or not in an imported cost report yet)` : ""}
         {collect > 0 && `. Not counted: ${collect} UPS collect/third-party shipment${collect === 1 ? "" : "s"} (shipped on the customer's account)`}
-        {b.expeditedShipments > 0 && `. Not in the carrier split: ${b.expeditedShipments} shipment${b.expeditedShipments === 1 ? "" : "s"} the customer paid to expedite (they chose the service)`}
+        {b.expeditedShipments > 0 &&
+          (b.expedited?.method === "exclude"
+            ? `. Not in the carrier split: ${b.expeditedShipments} shipment${b.expeditedShipments === 1 ? "" : "s"} the customer paid to expedite`
+            : `. ${b.expeditedShipments} shipment${b.expeditedShipments === 1 ? "" : "s"} the customer paid to expedite count${b.expeditedShipments === 1 ? "s" : ""} like any order${b.expedited?.method === "net" ? ", less what the customer paid" : ""}`)}
         {b.channels &&
           (b.channels.applied
             ? `. Counting only ${b.channels.include.join(", ")}: ${b.channels.kept.toLocaleString()} of ${b.channels.total.toLocaleString()} packages in the cost report${b.channels.otherShipments ? `, and ${b.channels.otherShipments} of this product's shipments from other channels left out` : ""}${b.channels.listMissing ? " (read inventory again to apply it to this product's own shipments)" : ""}`

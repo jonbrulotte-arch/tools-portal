@@ -599,9 +599,13 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
                     .join("; ")}.`
                 : "on, but the cost report shows none beyond what the quotes include."}
         </p>
-        {r.expeditedLeftOut > 0 && (
+        {r.expedited.packages > 0 && (
           <p className="text-xs text-gray-500">
-            {r.expeditedLeftOut.toLocaleString()} packages the customer paid to expedite are left out of both columns: the customer chose the service, and the carrier mix leaves them out too.
+            {r.expedited.method === "net"
+              ? `Both columns are net of the $${Math.round(r.expedited.customerPaid).toLocaleString()} customers paid to expedite ${r.expedited.packages.toLocaleString()} packages.`
+              : r.expedited.method === "full"
+                ? `${r.expedited.packages.toLocaleString()} packages the customer paid to expedite count at full cost in both columns.`
+                : `${r.expedited.packages.toLocaleString()} packages the customer paid to expedite are left out of both columns, as the carrier mix leaves them out.`}
           </p>
         )}
         {r.filter && (

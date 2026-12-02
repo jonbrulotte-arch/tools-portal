@@ -1,4 +1,4 @@
-import type { ChannelFilter } from "@/lib/settings";
+import type { BlendSettings, ChannelFilter, ExpeditedMethod } from "@/lib/settings";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 
 // Settings → Blended cost method → "Only count selected channels". Some customers ship prepaid on our account under
@@ -7,6 +7,9 @@ import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 // channel for its tracking number, else Mango's marketplace. Names match case-insensitively; no channel = left out.
 
 export const normChannel = (s: string) => s.trim().toLowerCase();
+
+/** How packages the customer paid to expedite count (Settings → Blended cost method); net of what they paid by default. */
+export const expeditedMethod = (b: Pick<BlendSettings, "expedited"> | null | undefined): ExpeditedMethod => b?.expedited ?? "net";
 
 /** The channels to count, or null when every package counts (filter off, or nothing ticked). */
 export function includedChannels(f: ChannelFilter | null | undefined): Set<string> | null {
@@ -45,18 +48,25 @@ type Inv = {
 /**
  * A product's shipment counts as the model uses them, rebuilt from its shipment list:
  *  - with the channel filter, only shipments from the included channels (`otherChannels` = how many were left out);
- *  - a shipment whose customer paid for expedited shipping moves to "USPS expedited"/"UPS expedited": it still counts
- *    for the warehouse split, not the carrier split (`expedited` = how many).
- * Unchanged when neither applies, or for a product read before shipments were kept one by one (`listMissing` is then
- * set if the channel filter couldn't be applied).
+ *  - with the expedited method "exclude", a shipment whose customer paid for expedited shipping moves to "USPS
+ *    expedited"/"UPS expedited": it still counts for the warehouse split, not the carrier split.
+ * Also, over the counted shipments we paid for that are in a cost report (`pricedShipments`): how many the customer
+ * paid to expedite (`expedited`) and what they paid in all (`customerPaid`), for the "net" method.
+ * Counts are unchanged when neither applies, or for a product read before shipments were kept one by one
+ * (`listMissing` is then set if the channel filter couldn't be applied).
  */
-export function adjustInventory<T extends Inv>(item: T, set: Set<string> | null, byTracking: Map<string, TrackingInfo>, byMarketplace: Map<string, string> = new Map()): T & { otherChannels: number; expedited: number; listMissing: boolean } {
+export function adjustInventory<T extends Inv>(
+  item: T,
+  set: Set<string> | null,
+  byTracking: Map<string, TrackingInfo>,
+  byMarketplace: Map<string, string> = new Map(),
+  method: ExpeditedMethod = "net",
+): T & { otherChannels: number; expedited: number; customerPaid: number; pricedShipments: number; listMissing: boolean } {
   const hasShipments = Object.values(item.shipments ?? {}).some((n) => n > 0);
   const list = item.shipmentList ?? [];
-  if (!list.length) return { ...item, otherChannels: 0, expedited: 0, listMissing: !!set && hasShipments };
-  if (!set && !list.some((s) => s.kind && s.kind !== "UPS collect" && shipmentExpedited(s, byTracking))) return { ...item, otherChannels: 0, expedited: 0, listMissing: false };
+  if (!list.length) return { ...item, otherChannels: 0, expedited: 0, customerPaid: 0, pricedShipments: 0, listMissing: !!set && hasShipments };
   const shipments: Record<string, number> = {}, carriers: Record<string, number> = {}, collect: Record<string, number> = {}, pending: Record<string, number> = {};
-  let other = 0, expedited = 0;
+  let other = 0, expedited = 0, customerPaid = 0, priced = 0;
   for (const s of list) {
     if (!s.origin || !s.kind) continue;
     if (!counts(set, shipmentChannel(s, byTracking, byMarketplace))) {
@@ -64,14 +74,22 @@ export function adjustInventory<T extends Inv>(item: T, set: Set<string> | null,
       continue;
     }
     shipments[s.origin] = (shipments[s.origin] ?? 0) + 1;
-    const exp = s.kind !== "UPS collect" && shipmentExpedited(s, byTracking);
-    const kind = exp ? (s.kind === "USPS" ? "USPS expedited" : "UPS expedited") : s.kind;
-    if (exp) expedited++;
+    const info = s.kind !== "UPS collect" ? byTracking.get(s.tracking.toUpperCase()) : undefined;
+    const exp = (info?.customerFreight ?? 0) > 0;
+    if (info) priced++;
+    if (exp) {
+      expedited++;
+      customerPaid += info!.customerFreight!;
+    }
+    const kind = exp && method === "exclude" ? (s.kind === "USPS" ? "USPS expedited" : "UPS expedited") : s.kind;
     carriers[kind] = (carriers[kind] ?? 0) + 1;
     if (kind === "UPS collect") collect[s.origin] = (collect[s.origin] ?? 0) + 1;
     if (kind === "UPS pending") pending[s.origin] = (pending[s.origin] ?? 0) + 1;
   }
-  return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, otherChannels: other, expedited, listMissing: false };
+  const stats = { otherChannels: other, expedited, customerPaid: Math.round(customerPaid * 100) / 100, pricedShipments: priced, listMissing: false };
+  // nothing to filter and nothing moved: keep Mango's own counts
+  if (!set && !(method === "exclude" && expedited)) return { ...item, ...stats };
+  return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, ...stats };
 }
 
 /**

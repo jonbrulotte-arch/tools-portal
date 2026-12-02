@@ -19,6 +19,21 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const day = (iso: string | null) => (iso ? formatDateTime(iso).split(",")[0] : "—");
 const n = (v: number) => v.toLocaleString();
 
+/** The expedited badge, worded for how these packages count (Settings → Blended cost method). */
+function ExpeditedBadge({ paid, method }: { paid: number; method: BlendShipments["expedited"] }) {
+  const [text, title] =
+    method === "net"
+      ? [`Expedited: customer paid ${money(paid)} (taken off)`, "The customer paid freight to expedite: it counts like any order, and what they paid comes off the cost"]
+      : method === "full"
+        ? [`Expedited: customer paid ${money(paid)}`, "The customer paid freight to expedite: it counts like any order, at the full cost"]
+        : [`Expedited (${money(paid)}): not in carrier mix`, "The customer paid freight to expedite: it counts for the warehouse split, not the carrier mix"];
+  return (
+    <Badge variant="secondary" className="ml-1" title={title}>
+      {text}
+    </Badge>
+  );
+}
+
 const COUNTED: Record<ProductShipment["counted"], { label: string; variant: "success" | "secondary" | "warning" | "default"; title: string }> = {
   ours: { label: "Counted", variant: "success", title: "Shipped and paid by us" },
   pending: { label: "Not invoiced yet", variant: "warning", title: "Not on an imported UPS invoice yet: counted at this product's own rate" },
@@ -79,11 +94,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                     <Badge variant={COUNTED[s.counted].variant} title={COUNTED[s.counted].title}>
                       {COUNTED[s.counted].label}
                     </Badge>
-                    {s.customerFreight != null && s.counted !== "other-channel" && s.counted !== "collect" && (
-                      <Badge variant="secondary" className="ml-1" title="The customer paid for expedited shipping: it counts for the warehouse split, not the carrier split">
-                        Expedited ({money(s.customerFreight)}): not in carrier split
-                      </Badge>
-                    )}
+                    {s.customerFreight != null && s.counted !== "other-channel" && s.counted !== "collect" && <ExpeditedBadge paid={s.customerFreight} method={data.expedited} />}
                   </Td>
                   <Td className="text-right tabular-nums">{s.qty ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.zone ?? "—"}</Td>
@@ -103,7 +114,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
   );
 }
 
-function Warehouse({ w, report, packagesKept, productSplit, counting }: { w: WarehouseBand; report: BlendShipments["report"]; packagesKept: boolean; productSplit: boolean; counting: string[] | null }) {
+function Warehouse({ w, report, packagesKept, productSplit, counting, expedited }: { w: WarehouseBand; report: BlendShipments["report"]; packagesKept: boolean; productSplit: boolean; counting: string[] | null; expedited: BlendShipments["expedited"] }) {
   const [allChannels, setAllChannels] = useState(false);
   const total = w.usps + w.ups;
   const c = w.charges;
@@ -132,6 +143,11 @@ function Warehouse({ w, report, packagesKept, productSplit, counting }: { w: War
             ? `, from ${n(c.packages)} UPS packages: other charges $${n(Math.round(c.other))} against freight $${n(Math.round(c.freight))}, fuel $${n(Math.round(c.fuel))}, residential $${n(Math.round(c.residential))} and handling by weight $${n(Math.round(c.weightHandling))}.`
             : "."}
         </li>
+        {expedited === "net" && (
+          <li>
+            <span className="font-medium">Paid by customers to expedite:</span> {money(w.customerPaid)} per package at this weight, taken off the cost unless the product has 5 or more shipments of its own in the cost report.
+          </li>
+        )}
       </ul>
       {!packagesKept ? (
         <Alert variant="info">The newest cost report was processed before packages were kept one by one. Import or upload it again to list them.</Alert>
@@ -198,11 +214,7 @@ function Warehouse({ w, report, packagesKept, productSplit, counting }: { w: War
                       <Td className="whitespace-nowrap">
                         {p.carrier}
                         {p.carrier === "UPS" && <span className="ml-1 text-xs text-gray-500">{p.service === "GROUND_RES" ? "Res" : "Com"}</span>}
-                        {p.customerFreight != null && (
-                          <Badge variant="secondary" className="ml-1" title="The customer paid for expedited shipping: left out of the carrier mix">
-                            Expedited ({money(p.customerFreight)})
-                          </Badge>
-                        )}
+                        {p.customerFreight != null && <ExpeditedBadge paid={p.customerFreight} method={expedited} />}
                       </Td>
                       <Td className="text-right tabular-nums">{p.zone}</Td>
                       <Td className="whitespace-nowrap text-right tabular-nums">
@@ -258,7 +270,7 @@ export function BlendShipmentsDrill({ drill, origins, shares, productSplit }: { 
         <div className="space-y-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
           <ProductShipments data={data} name={name} />
           {data.warehouses.map((w) => (
-            <Warehouse key={w.origin} w={w} report={data.report} packagesKept={data.packagesKept} productSplit={productSplit} counting={data.channels} />
+            <Warehouse key={w.origin} w={w} report={data.report} packagesKept={data.packagesKept} productSplit={productSplit} counting={data.channels} expedited={data.expedited} />
           ))}
           {!data.warehouses.length && <p className="text-sm text-gray-500">No cost report or billable weight to show the warehouse packages for.</p>}
         </div>

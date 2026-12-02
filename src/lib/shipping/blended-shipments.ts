@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
-import { bandIndex, loadMix, uspsShareFor, WEIGHT_BANDS, MIN_BAND_MIX_SHIPMENTS, type MixData } from "@/lib/shipping/blended-cost";
+import { bandIndex, customerPaidFor, loadMix, uspsShareFor, WEIGHT_BANDS, MIN_BAND_MIX_SHIPMENTS, type MixData } from "@/lib/shipping/blended-cost";
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
-import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
+import { counts as countsChannel, expeditedMethod, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
+import type { ExpeditedMethod } from "@/lib/settings";
 import { toItem } from "@/lib/shipping/mango-inventory";
 import { marketplaceChannels } from "@/lib/shipping/blended-view";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
@@ -40,7 +41,7 @@ export type ProductShipment = ShipmentRecord & {
   billedWeight: number | null;
   actualWeight: number | null;
   service: string | null;
-  /** What the customer paid for expedited shipping (in the warehouse split, not the carrier split). */
+  /** What the customer paid for expedited shipping (how it counts depends on the expedited method). */
   customerFreight: number | null;
 };
 
@@ -65,6 +66,8 @@ export type WarehouseBand = {
   surchargeBand: string;
   charges: UpsChargeTotals | null;
   ratio: number;
+  /** With the "net" method: what customers paid to expedite per package at this weight, taken off the cost. */
+  customerPaid: number;
 };
 
 export type BlendShipments = {
@@ -75,6 +78,8 @@ export type BlendShipments = {
   warehouses: WarehouseBand[];
   /** The channel filter, when applied: the channels counted. */
   channels: string[] | null;
+  /** How packages the customer paid to expedite count (Settings). */
+  expedited: ExpeditedMethod;
 };
 
 const channelOf = (p: { channel: string | null }) => p.channel || "(none)";
@@ -164,6 +169,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
         surchargeBand: WEIGHT_BANDS[j].label,
         charges: bands?.[j] ?? null,
         ratio: mix.upsUpliftByBand[origin]?.[j] ?? mix.upsUplift[origin] ?? 0,
+        customerPaid: Math.round(customerPaidFor(mix, origin, carrierLb) * 100) / 100,
       });
     }
   }
@@ -174,5 +180,6 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     product: { readAt: item?.fetchedAt ?? null, listKept: list.length > 0 || !item?.fetchedAt || Object.keys(item.shipments).length === 0, shipments, pendingRate: pendingAsOurs(item?.shipmentCarriers).rate },
     warehouses,
     channels: set ? (s.blend.channels?.include ?? []) : null,
+    expedited: expeditedMethod(mix?.blend ?? s.blend),
   };
 }

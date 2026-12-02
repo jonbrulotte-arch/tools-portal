@@ -8,7 +8,7 @@ For every product, the tool gets a live UPS and USPS quote from each warehouse (
 - how many go to homes versus businesses;
 - how often we use USPS versus UPS at this weight.
 
-UPS quotes are raised for surcharges a quote can't see (delivery area, size-based handling). The weighted average is the blended cost.
+UPS quotes are raised for surcharges a quote can't see (delivery area, size-based handling). The weighted average is the carrier cost. By default, what customers paid to expedite their orders is then taken off (Step 8): the blended cost is what shipping costs us.
 
 The method is checked every week against what we actually paid: the reality check compares the method's prediction with the real cost of every package in the latest cost report, by weight band. Within 10% on average is the bar for ROI use.
 
@@ -106,7 +106,7 @@ The **USPS share** comes from the first of these that applies:
     - **Collect and third-party UPS shipments are left out.** The customer chose UPS and paid for it, so they say nothing about our choice. Who paid comes from the UPS invoice lines in the cost report.
     - UPS shipments not yet on an imported invoice (invoices lag a few weeks) can't be checked yet. They count at the product's checked split: if 10 of its 11 checked UPS shipments were collect, only 1 in 11 of the unchecked ones counts as ours. With nothing checked yet, they all count as ours.
 2. **The warehouse's split at this weight:** the share of that warehouse's packages in the product's weight band that went USPS. Bands: under 1 lb, 1–5, 5–10, 10–20, 20–50, 50–150 lb, by the product's **USPS** billable weight (its real weight class). A warehouse needs 20 packages in the band; otherwise the company's split for the band is used.
-    - Packages whose customer paid for expedited shipping (the cost report's *freight* column) are left out of this split and of the product's own: the customer chose the service. They still count for the zone mix and warehouse split.
+    - Packages whose customer paid to expedite (the cost report's *freight* column) count like any order here, unless Settings says to leave them out.
 3. **No shipments in the band at all:** the cheaper carrier.
 
 If one carrier has no price in a cell (over its limit, or a failed quote), the other carrier takes the whole cell.
@@ -179,6 +179,18 @@ With two warehouses, each warehouse's seven cells are weighted by its own zone m
 
 **Gaps.** A cell with no price at all is left out and the remaining weights are scaled back to 100%. If less than 80% of the weighting had a price, the cost is flagged **Incomplete**.
 
+## Step 8: what customers paid to expedite
+
+**Rule (default, *Net of customer payment*):** we ship free by default; when a customer pays freight to expedite, that payment comes off the cost. Per shipment, it's:
+- what customers paid on **the product's own shipments** in the cost report ÷ how many, when it has at least 5 there;
+- otherwise, what customers paid on **its warehouses' packages at its weight** ÷ all of those packages, weighted by the warehouse split.
+
+**Example:** carrier cost $8.82 (Step 7); the product shipped 20 orders last month, 4 of them expedited, and their customers paid $28 → $1.40 per shipment → **blended cost $7.42**.
+
+**Why:** in the Sep–Nov 2026 cost report, the 378 expedited packages went by ground on the usual carrier at about our usual cost, and customers paid about 77% of it. The payment is real money against that cost.
+
+**Other settings:** *Full cost* leaves the payment out (carrier cost only); *Leave them out* drops these packages from the carrier mix and the reality check instead. The product dialog shows the carrier cost and what came off.
+
 ## How we know it's right: the reality check
 
 The reality check tests the **method** against what we actually paid, using every package in the latest cost report. It's on the Products tab and refreshes with each cost report and quote run.
@@ -238,6 +250,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 2, 2026 | Expedited packages (customer paid freight): by default counted like any order, less what customers paid; or at full cost, or left out (Settings). Never flagged in Carrier choice | They ship on the usual carrier at the usual cost, and customers pay most of it |
 | Dec 2, 2026 | Expedited packages (customer paid freight) left out of the carrier mix and never flagged in Carrier choice | The customer chose the service |
 | Dec 2, 2026 | Optional channel filter: only the ticked channels' packages and orders shape the cost | Retailers with routing guides that require UPS skewed the carrier mix (Groveport under 1 lb: 39% USPS) |
 | Nov 30, 2026 | The warehouse split also leaves out collect and third-party shipments | The analysis is for our own shipping; Home Depot's orders were only in the same data |

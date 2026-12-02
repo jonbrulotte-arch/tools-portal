@@ -88,7 +88,12 @@ export type ShippingRatesSettings = {
  * `channels`: when enabled, only packages and shipments from these channels (UPS reference 5, else the marketplace;
  * case-insensitive) feed the model; those with no channel are left out. Off: every prepaid package counts.
  */
-export type BlendSettings = { carrierMethod: "actual-mix" | "cheapest"; upsSurcharges: boolean; upsQuotesIncludeFuel: boolean; channels?: ChannelFilter };
+/**
+ * Packages whose customer paid freight to expedite: "net" counts them like any order, less what customers paid;
+ * "full" counts them like any order; "exclude" leaves them out of the carrier mix and the reality check.
+ */
+export type ExpeditedMethod = "net" | "full" | "exclude";
+export type BlendSettings = { carrierMethod: "actual-mix" | "cheapest"; upsSurcharges: boolean; upsQuotesIncludeFuel: boolean; channels?: ChannelFilter; expedited?: ExpeditedMethod };
 export type ChannelFilter = { enabled: boolean; include: string[] };
 export type UpsCredentials = { encClientId: string | null; encClientSecret: string | null };
 /** Automatic Ship Cost History import from Mango's export (rolling date range, on a schedule). */
@@ -236,7 +241,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // Monday 6 AM: after the Sunday Products run, the Monday Mango import and quote run, and the nightly inventory read
     salsifyPush: { enabled: false, property: "", frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
     mangoInventory: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/current_inventory", sites: { LV: "0", GV: "3" }, frequency: "daily", weekday: 0, hour: 2, timezone: "America/Los_Angeles" },
-    blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] } },
+    blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] }, expedited: "net" },
     businessChannels: [],
     quoteZips: {},
     uspsMaxLb: 20,

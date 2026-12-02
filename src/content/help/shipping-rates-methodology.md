@@ -119,7 +119,7 @@ surcharge ratio = other ÷ (freight + residential + handling by weight + fuel)
   The **USPS share** is, in this order:
   1. **The product's own split**, when it had at least **5 prepaid UPS and USPS shipments** last month (from Mango; the same shipments the warehouse share uses). For example 3 USPS and 7 UPS → 30% USPS, from every warehouse. **Collect and third-party UPS shipments are left out:** the customer chose UPS and paid for it, so they say nothing about our carrier choice. Who paid comes from the cost report's UPS invoice lines (*Third Party* or *Collect* in the description). UPS shipments not on an imported cost report yet (UPS invoices lag a few weeks), and counts read before Nov 25, 2026, can't be checked. They're counted at the product's own checked split: if 1 of its 11 checked UPS shipments was ours, 1 in 11 of the unchecked ones is counted as ours (17 unchecked → about 1.5). A product with no checked UPS shipment yet counts them all as ours. The product dialog says which shipments the split used (*From 6 of our shipments last month (1 USPS, 5 UPS)*); its footnote lists the collect shipments not counted and how the not-invoiced ones were counted. The next inventory read after a cost report import sorts them out.
   2. Otherwise, how many of that warehouse's packages in the product's **weight band** went USPS in the cost report. The bands are the reality check's: under 1 lb, 1–5, 5–10, 10–20, 20–50 and 50–150 lb, by the product's **USPS billable weight** (its UPS billable weight if it has no USPS one). That's the package's real weight class, which is what the warehouse picks a carrier by. UPS rounds each side of the box up to a whole inch and bills whole pounds, so a 0.28 lb part in a 9.5 × 6.5 × 1.6 in. box bills 2 lb at UPS; banding by that would put it with the 1–5 lb packages, which go UPS far more often than parts under a pound. The UPS surcharge ratio, though, uses the band of the **UPS** billable weight, the weight UPS charges at. A warehouse needs **20 shipments** in the band for its own split; otherwise the company's split for the band is used. With no shipments in the band at all, the cheaper carrier is used.
-     Packages whose customer paid for expedited shipping are left out of these counts (and out of a product's own split): the customer chose the service. They still count for the zone mix, residential share and warehouse split.
+     Packages whose customer paid to expedite count here like any order, unless **Leave them out** is chosen for them in Settings (see *Expedited shipments* below).
 - **Cheapest carrier:**
 
   cell = residential share × min(USPS, UPS residential) + (1 − residential share) × min(USPS, UPS commercial)
@@ -191,6 +191,24 @@ So bands from 50 lb up get no surcharge, whatever the cost report shows. If the 
 - **The carrier mix** is a warehouse's habit at a weight, not this product's. A product sold mostly through a retailer that requires UPS will cost more than shown.
 - **USPS cubic pricing** for small, dense parcels isn't modelled.
 
+### Expedited shipments (customer-paid freight)
+
+By default we ship free; a *freight* amount over $0 on an order in the cost report means the customer paid to expedite it. Settings → Blended cost method → **Shipments the customer paid to expedite** sets how these packages count:
+
+| Method | Carrier mix and product's own split | Blended cost | Reality check |
+| --- | --- | --- | --- |
+| **Net of customer payment** (default) | Counted like any order | Less what customers paid per shipment (below) | Both columns net of what customers paid |
+| **Full cost** | Counted like any order | At what the carrier charged | Both columns at full cost |
+| **Leave them out** | Left out (they still count for the zone mix, residential share and warehouse split) | At what the carrier charged | Left out of both columns |
+
+**Net**: what customers paid per shipment is taken off the product's cost (never below $0):
+- **From the product's own shipments** when at least **5** of them we paid for are in a cost report: what customers paid on them ÷ how many. For example 3 of 6 expedited at $8 → $4.00 off.
+- **Otherwise, from its warehouses' packages at its weight:** what customers paid on all of that warehouse's packages in the product's weight band (the carrier mix's band) ÷ all of the band's packages, weighted by the warehouse split. A warehouse with fewer than 20 packages in the band uses the company's band.
+
+The product dialog shows the carrier cost, what came off and where it came from. The cells table shows carrier costs before it comes off.
+
+**What the data showed** (cost report Sep 14 – Nov 28, 2026): 378 prepaid packages were expedited, 2.5% of packages and 1.5% of spend. All went by ground (USPS Ground Advantage or UPS Ground), on the same carrier as the channel's other orders, at about our usual cost for the warehouse, zone and weight ($10.49 against $10.17). Customers paid $8.05 of that on average: $6.89 of $7.20 on USPS, $10.47 of $17.54 on UPS. Most come from DICKIES-DS-ECOM (43% of its orders), STEELMAN-WEB (23%) and AMAZON-MERCH (5%).
+
 ### Channel filter (optional)
 
 With **Only count selected channels** on (Settings → Blended cost method), everything above is worked out from the newest cost report's packages in the ticked channels only (a package's channel is its UPS reference 5, else its Customer_Number from Mango, which match whenever both are there; the marketplace column isn't used; no channel = left out): zone mix, residential share, company warehouse split, carrier mix per weight band, and the UPS surcharge ratio (from those packages' own charges). A product's own shipments count only from ticked channels (its cost report channel; for one not in a cost report yet, the channel the report pairs with its marketplace). If none of the ticked channels is in the report, the filter isn't applied. The reality check and the Carrier choice report use the same packages. Off, or with nothing ticked, every prepaid package counts.
@@ -203,7 +221,7 @@ This checks the **method**, not each product. It uses the newest processed cost 
 - **If cheapest carrier:** the same, but every package on the cheaper carrier.
 - **Carrier choice cost:** (at our carrier mix − if cheapest carrier) × the band's shipments: what shipping the way we did cost over always taking the cheaper carrier, at quoted prices. The card adds the bands up and scales it to a month (× 30 ÷ the report's days). Some of it can't be avoided: retailer routing guides that require UPS, and packages too large for USPS.
 
-**Expedited packages** (the customer paid freight) are left out of both columns: the model's carrier mix leaves them out, so *Paid* does too. With the channel filter applied, both columns use the counted channels' packages only.
+**Expedited packages** (the customer paid freight) count in both columns the same way, per Settings: with **Net**, *Paid* is each package's cost less what its customer paid, and the model takes off what customers paid per package at that weight; with **Full cost**, both are at full cost; with **Leave them out**, they're in neither. The card says which, and how many. With the channel filter applied, both columns use the counted channels' packages only.
 
 **Difference %** = (method − paid) ÷ paid. The overall figure, shown in the badge, is the shipment-weighted average of the absolute differences **for the method chosen in Settings** (marked *used*). The footer row gives it for both methods. **Within 10%** means the method is reliable enough for ROI decisions. Bands with fewer than 20 shipments aren't judged.
 
@@ -238,6 +256,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 | Nov 23, 2026 | UPS quotes raised by each warehouse's **surcharge ratio** per weight band, from the cost report. | About a third of UPS spend is charges other than freight; quotes priced by weight to a typical ZIP leave out size- and address-based ones. |
 | Nov 23, 2026 | On packages over 50 lb, all additional handling counts as already quoted. | UPS charges one additional handling per package, and the quote over 50 lb has it. |
 | Nov 23, 2026 | The carrier split's weight band comes from the USPS billable weight, not UPS's. | A 0.28 lb part that UPS bills at 2 lb was being treated as a 1–5 lb package (Las Vegas: 43% USPS) instead of an under-1 lb one (88% USPS). |
+| Dec 2, 2026 | A setting for **expedited** packages: net of what the customer paid (default), full cost, or left out of the carrier mix and the reality check. | In the Sep–Nov export they all went by ground on the usual carrier at about our usual cost, and customers paid about 77% of it, so leaving them out only shrank the sample. |
 | Dec 2, 2026 | The reality check leaves expedited packages out of *Paid* too, and the channel filter isn't applied to a report imported before USPS labels got their channel. | *Paid* still counted expedited UPS packages the model no longer priced, and an old report with the new channel names counted only those channels' UPS packages (00040R briefly read $16.02). |
 | Dec 2, 2026 | A channel is UPS reference 5, else Mango's Customer_Number (no longer the marketplace). | One name per customer: Amazon's USPS labels and UPS packages are both AMAZON-MERCH. |
 | Dec 2, 2026 | Destination company kept only for channels ticked as business (Settings); every other package shows as "*channel* customer". Companies stored before were cleared. | Some commercial labels carried a person's name; no personally identifiable information is kept. |

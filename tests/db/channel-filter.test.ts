@@ -27,7 +27,7 @@ async function report() {
 describe.skipIf(!enabled)("channel filter (database)", async () => {
   const { prisma } = await import("@/lib/prisma");
   const { processReport } = await import("@/lib/shipping/report");
-  const { loadMix, uspsShareFor } = await import("@/lib/shipping/blended-cost");
+  const { customerPaidFor, loadMix, uspsShareFor } = await import("@/lib/shipping/blended-cost");
   const { realityHistory } = await import("@/lib/shipping/blended-view");
   const { getSetting, setSetting } = await import("@/lib/settings");
 
@@ -38,7 +38,7 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
   });
   afterAll(async () => {
     const s = await getSetting("shippingRates");
-    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: false, include: [] } } });
+    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: false, include: [] }, expedited: "net" } });
     await prisma.shippingReport.deleteMany();
   });
 
@@ -49,10 +49,12 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
   });
 
   it("off: every package counts; on: only the ticked channels shape the mix", async () => {
-    const s = await getSetting("shippingRates");
+    const s = { ...(await getSetting("shippingRates")) };
+    s.blend = { ...s.blend, expedited: "exclude" };
+    await setSetting("shippingRates", { blend: s.blend });
     const off = (await loadMix())!;
     expect(off.filter).toBeUndefined();
-    // the 5 expedited UPS packages count for the zone mix and warehouse split, not the carrier mix
+    // "exclude": the 5 expedited UPS packages count for the zone mix and warehouse split, not the carrier mix
     expect(off.shipments).toBe(60);
     expect(uspsShareFor(off, "LV", 0.4)).toBeCloseTo(30 / 55);
     expect(off.upsUplift.LV).toBeGreaterThan(0);
@@ -72,13 +74,30 @@ describe.skipIf(!enabled)("channel filter (database)", async () => {
     expect(none.shipments).toBe(60);
   });
 
-  it("leaves expedited packages out of the reality check's paid side", async () => {
+  it("counts expedited packages per the method in the mix and the reality check's paid side", async () => {
     const s = await getSetting("shippingRates");
-    await setSetting("shippingRates", { blend: { ...s.blend, channels: { enabled: false, include: [] } } });
-    const mix = (await loadMix())!;
-    const { history, expedited } = await realityHistory(mix.reportId, mix);
-    expect(expedited).toBe(5);
-    expect(history.reduce((a, h) => a + h.count, 0)).toBe(55);
+    const paidTotal = async (m: "net" | "full" | "exclude", channels = { enabled: false, include: [] as string[] }) => {
+      await setSetting("shippingRates", { blend: { ...s.blend, channels, expedited: m } });
+      const mix = (await loadMix())!;
+      const h = await realityHistory(mix.reportId, mix);
+      return { mix, ...h, count: h.history.reduce((a, x) => a + x.count, 0), total: h.history.reduce((a, x) => a + x.total, 0) };
+    };
+    const ex = await paidTotal("exclude");
+    expect(ex).toMatchObject({ expedited: 5, count: 55 });
+    const full = await paidTotal("full");
+    expect(full).toMatchObject({ expedited: 5, count: 60 });
+    expect(uspsShareFor(full.mix, "LV", 0.4)).toBeCloseTo(30 / 60);
+    expect(customerPaidFor(full.mix, "LV", 0.4)).toBe(0);
+    // "net": same packages as full, less the 5 × $9.49 customers paid, spread over the band's 60 packages in the model
+    const net = await paidTotal("net");
+    expect(net).toMatchObject({ expedited: 5, count: 60, customerPaid: 47.45 });
+    expect(net.total).toBeCloseTo(full.total - 47.45);
+    expect(uspsShareFor(net.mix, "LV", 0.4)).toBeCloseTo(30 / 60);
+    expect(customerPaidFor(net.mix, "LV", 0.4)).toBeCloseTo(47.45 / 60);
+    // with the channel filter: only AMAZON-MERCH's 35 packages
+    const amazon = await paidTotal("net", { enabled: true, include: ["amazon-merch"] });
+    expect(amazon.count).toBe(35);
+    expect(customerPaidFor(amazon.mix, "LV", 0.4)).toBeCloseTo(47.45 / 35);
   });
 
   it("doesn't filter a report imported before USPS labels had a channel", async () => {

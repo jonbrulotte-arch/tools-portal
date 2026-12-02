@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adjustInventory, counts, customerLabel, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
-import { aggFromPackages, mixFrom, ownUspsShare, uspsShareFor, type PackageForMix } from "@/lib/shipping/blended-cost";
+import { adjustInventory, counts, customerLabel, expeditedMethod, includedChannels, packageChannel, shipmentChannel } from "@/lib/shipping/channel-filter";
+import { aggFromPackages, blendedCost, customerPaidFor, expeditedCredit, mixFrom, ownUspsShare, realityCheck, uspsShareFor, type PackageForMix, type WarehouseShare } from "@/lib/shipping/blended-cost";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { historyFromPackages } from "@/lib/shipping/blended-view";
 import { SETTING_DEFAULTS } from "@/lib/settings";
@@ -87,7 +87,7 @@ describe("channel filter", () => {
     expect(adjustInventory({ ...item, shipmentList: [] }, includedChannels({ enabled: true, include: ["Amazon"] }), byTracking)).toMatchObject({ shipments: { GV: 5 }, listMissing: true });
   });
 
-  it("moves shipments whose customer paid for expedited out of the carrier split, not the warehouse split", () => {
+  it("with \"exclude\", moves shipments whose customer paid to expedite out of the carrier split, not the warehouse split", () => {
     const s = (o: Partial<ShipmentRecord>): ShipmentRecord => ({ tracking: "T", orderDate: null, shipDate: null, marketplace: "amazon", po: null, so: null, qty: 1, otherItems: [], carrier: "GND", origin: "LV", kind: "UPS", ...o });
     const item = {
       shipments: { LV: 4 },
@@ -101,20 +101,31 @@ describe("channel filter", () => {
       ["1ZEXP2", { channel: "AMAZON-MERCH", customerFreight: 10 }],
       ["1ZOURS", { channel: "AMAZON-MERCH", customerFreight: null }],
     ]);
-    const f = adjustInventory(item, null, byTracking);
-    expect(f).toMatchObject({ shipments: { LV: 4 }, shipmentCarriers: { "UPS expedited": 2, UPS: 1, USPS: 1 }, expedited: 2 });
+    const f = adjustInventory(item, null, byTracking, new Map(), "exclude");
+    expect(f).toMatchObject({ shipments: { LV: 4 }, shipmentCarriers: { "UPS expedited": 2, UPS: 1, USPS: 1 }, expedited: 2, customerPaid: 19.49, pricedShipments: 3 });
     expect(ownUspsShare(f.shipmentCarriers)).toBeNull(); // only 2 left for the carrier split
+    // "net" and "full": they stay in the carrier split; what the customers paid is totalled either way
+    for (const m of ["net", "full"] as const) expect(adjustInventory(item, null, byTracking, new Map(), m)).toMatchObject({ shipmentCarriers: { UPS: 3, USPS: 1 }, expedited: 2, customerPaid: 19.49, pricedShipments: 3 });
     // nothing expedited and no filter: unchanged
-    expect(adjustInventory(item, null, new Map())).toMatchObject({ shipmentCarriers: { UPS: 3, USPS: 1 }, expedited: 0 });
+    expect(adjustInventory(item, null, new Map(), new Map(), "exclude")).toMatchObject({ shipmentCarriers: { UPS: 3, USPS: 1 }, expedited: 0, pricedShipments: 0 });
   });
 
-  it("leaves expedited packages out of the warehouse carrier mix only", () => {
+  it("with \"exclude\", leaves expedited packages out of the warehouse carrier mix only", () => {
     const rows = [...Array.from({ length: 20 }, () => pkg({})), ...Array.from({ length: 20 }, () => ups({ marketplace: "Amazon", customerFreight: 9.49 })), ...Array.from({ length: 5 }, () => ups({ marketplace: "Amazon" }))];
     const meta = { reportId: "r", dateFrom: null, dateTo: null };
-    const { agg, expedited } = aggFromPackages(rows, null);
+    const { agg, expedited, paid } = aggFromPackages(rows, null);
     expect(expedited.GV.ups[0]).toBe(20);
-    const without = mixFrom(agg, meta, {});
-    const withEx = mixFrom(agg, meta, { carrierMixExclude: expedited });
+    expect(paid.GV[0]).toBeCloseTo(189.8);
+    const blend = (m: "net" | "full" | "exclude") => ({ carrierMethod: "actual-mix" as const, upsSurcharges: false, upsQuotesIncludeFuel: true, expedited: m });
+    const without = mixFrom(agg, meta, { blend: blend("full"), expedited: { counts: expedited, paid } });
+    const withEx = mixFrom(agg, meta, { blend: blend("exclude"), expedited: { counts: expedited, paid } });
+    expect(without.customerPaid).toBeUndefined();
+    expect(withEx.customerPaid).toBeUndefined();
+    // "net": the carrier mix keeps them, and what customers paid is spread over the band's 45 packages
+    const net = mixFrom(agg, meta, { blend: blend("net"), expedited: { counts: expedited, paid } });
+    expect(uspsShareFor(net, "GV", 0.5)).toBeCloseTo(20 / 45);
+    expect(customerPaidFor(net, "GV", 0.5)).toBeCloseTo(189.8 / 45);
+    expect(customerPaidFor(without, "GV", 0.5)).toBe(0);
     expect(uspsShareFor(without, "GV", 0.5)).toBeCloseTo(20 / 45);
     expect(uspsShareFor(withEx, "GV", 0.5)).toBeCloseTo(20 / 25);
     expect(withEx.zoneMix).toEqual(without.zoneMix);
@@ -136,13 +147,55 @@ describe("channel filter", () => {
     expect(SETTING_DEFAULTS.shippingRates.businessChannels).toEqual([]);
   });
 
-  it("builds the reality check's paid side from the counted packages, without expedited ones", () => {
+  it("builds the reality check's paid side from the counted packages, expedited ones per the method", () => {
     const row = (o: Partial<{ carrier: string; channel: string | null; customerFreight: number | null; cost: number }>) => ({ carrier: "UPS", service: "GROUND_RES", origin: "LV", zone: 5, billedWeight: 1, cost: 10, channel: "AMAZON-MERCH", customerFreight: null, ...o });
     const rows = [row({}), row({ cost: 12 }), row({ customerFreight: 9.49, cost: 30 }), row({ channel: "PEPBOYS", cost: 20 }), row({ channel: null })];
-    const all = historyFromPackages(rows, null);
+    const all = historyFromPackages(rows, null, "exclude");
     expect(all.expedited).toBe(1);
     expect(all.history).toEqual([{ carrier: "UPS", service: "GROUND_RES", origin: "LV", zone: 5, weight: 1, count: 4, total: 52 }]);
-    const ours = historyFromPackages(rows, includedChannels({ enabled: true, include: ["amazon-merch"] }));
-    expect(ours).toMatchObject({ expedited: 1, history: [{ count: 2, total: 22 }] });
+    const ours = historyFromPackages(rows, includedChannels({ enabled: true, include: ["amazon-merch"] }), "exclude");
+    expect(ours).toMatchObject({ expedited: 1, customerPaid: 9.49, history: [{ count: 2, total: 22 }] });
+    expect(historyFromPackages(rows, null, "full").history).toMatchObject([{ count: 5, total: 82 }]);
+    const net = historyFromPackages(rows, null, "net"); // the default
+    expect(net.history[0].count).toBe(5);
+    expect(net.history[0].total).toBeCloseTo(82 - 9.49);
+    expect(historyFromPackages(rows, null).history[0].total).toBeCloseTo(82 - 9.49);
+  });
+
+  it("takes what customers paid to expedite off the blended cost with \"net\" (the default)", () => {
+    expect(expeditedMethod(undefined)).toBe("net");
+    expect(expeditedMethod({ expedited: "full" })).toBe("full");
+    expect(SETTING_DEFAULTS.shippingRates.blend.expedited).toBe("net");
+    const meta = { reportId: "r", dateFrom: null, dateTo: null };
+    // 40 USPS packages under 1 lb from GV, 10 of them expedited at $6 each: $1.50 per package
+    const rows = [...Array.from({ length: 30 }, () => pkg({ zone: 4 })), ...Array.from({ length: 10 }, () => pkg({ zone: 4, customerFreight: 6 }))];
+    const { agg, expedited, paid } = aggFromPackages(rows, null);
+    const mix = (m: "net" | "full" | "exclude") => mixFrom(agg, meta, { blend: { carrierMethod: "actual-mix", upsSurcharges: false, upsQuotesIncludeFuel: true, expedited: m }, expedited: { counts: expedited, paid } });
+    const share: WarehouseShare = { shares: { GV: 1 }, basis: "company", label: "", understates: false };
+    const rates = [{ origin: "GV", zone: 4, service: "GROUND_ADVANTAGE", amount: 7 }];
+    const w = { ups: 1, usps: 0.5 };
+    const net = blendedCost(rates, mix("net"), share, w);
+    expect(net).toMatchObject({ gross: 7, cost: 5.5, expedited: { method: "net", credit: 1.5, source: "warehouse" } });
+    expect(net.best).toBe(5.5);
+    expect(blendedCost(rates, mix("full"), share, w)).toMatchObject({ gross: 7, cost: 7, expedited: { method: "full", credit: 0, source: null } });
+    // the product's own shipments in the cost report, when it has 5 or more: 3 of 6 expedited at $8
+    expect(blendedCost(rates, mix("net"), share, w, null, { customerPaid: 24, shipments: 6 })).toMatchObject({ cost: 3, expedited: { credit: 4, source: "product", shipments: 6 } });
+    expect(expeditedCredit(mix("net"), share, w, { customerPaid: 24, shipments: 4 })).toMatchObject({ credit: 1.5, source: "warehouse" });
+    // never below 0
+    expect(blendedCost(rates, mix("net"), share, w, null, { customerPaid: 50, shipments: 5 }).cost).toBe(0);
+    // the reality check takes the same off the model side
+    const history = [{ carrier: "USPS", service: "GROUND_ADVANTAGE", origin: "GV", zone: 4, weight: 0.5, count: 40, total: 40 * 7 - 60 }];
+    const chart = [{ service: "GROUND_ADVANTAGE", origin: "GV", zone: 4, weight: 0.5, amount: 7 }];
+    const check = realityCheck(history, chart, mix("net"));
+    expect(check.bands[0]).toMatchObject({ shipments: 40, actual: 5.5, model: 5.5, diffPct: 0 });
+    expect(realityCheck([{ ...history[0], total: 280 }], chart, mix("full")).bands[0]).toMatchObject({ actual: 7, model: 7 });
+  });
+
+  it("accepts the expedited method in the settings form", () => {
+    const blend = shippingSettingsSchema.shape.blend;
+    const base = { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true };
+    for (const m of ["net", "full", "exclude"]) expect(blend.parse({ ...base, expedited: m }).expedited).toBe(m);
+    expect(blend.safeParse({ ...base, expedited: "half" }).success).toBe(false);
+    expect(blend.parse(base).expedited).toBeUndefined();
   });
 });
