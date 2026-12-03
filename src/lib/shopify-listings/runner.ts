@@ -1,0 +1,220 @@
+import { Prisma, type ListingStore } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getSetting } from "@/lib/settings";
+import { logAudit } from "@/lib/audit";
+import { errorMessage } from "@/lib/api";
+import { isDue } from "@/lib/timezone";
+import { classify, isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
+import { connectionFor } from "@/lib/shopify-listings/stores";
+import { deleteProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
+import { resolveListingsKey, salsifyStatuses } from "@/lib/shopify-listings/salsify";
+
+// One run per store: read every active and draft product, classify them, then publish (Group 1) and delete
+// (Group 2, capped) — or, in preview, only record what would happen. Every change is a ListingChange row and an
+// audit entry.
+
+export type Actor = { id: string | null; email: string };
+export const LISTINGS_SCHEDULE_ACTOR: Actor = { id: null, email: "listing schedule" };
+/** A run still marked running after this long is treated as interrupted. */
+const STALE_MS = 6 * 60 * 60 * 1000;
+
+function audit(actor: Actor, action: string, success: boolean, targetId: string, metadata: Record<string, unknown>) {
+  return logAudit({ action, category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success, targetType: "ListingStore", targetId, metadata, ip: null, userAgent: null });
+}
+
+/** Marks runs left running by a restart as failed (startup). */
+export async function markInterruptedListingRuns() {
+  await prisma.listingRun.updateMany({ where: { status: "RUNNING" }, data: { status: "FAILED", error: "Interrupted (the server restarted)", finishedAt: new Date() } });
+}
+
+export type RunOptions = {
+  actor: Actor;
+  trigger: "schedule" | "manual";
+  /** Preview forces a dry run even on a live store; live needs the store to be in Live mode. */
+  mode?: "PREVIEW" | "LIVE";
+};
+
+/** Starts a run and returns its id; the work continues in the background. */
+export async function startListingRun(storeId: string, opts: RunOptions): Promise<string> {
+  const store = await prisma.listingStore.findUnique({ where: { id: storeId } });
+  if (!store) throw new Error("Store not found");
+  if (!store.enabled) throw new Error(`${store.name} is turned off (Settings → Stores).`);
+  const mode = opts.mode ?? store.mode;
+  if (mode === "LIVE" && store.mode !== "LIVE") throw new Error(`${store.name} is in preview. Switch it to Live in Settings → Stores first.`);
+  const busy = await prisma.listingRun.findFirst({ where: { storeId, status: "RUNNING", createdAt: { gt: new Date(Date.now() - STALE_MS) } } });
+  if (busy) throw new Error(`A run for ${store.name} is already in progress.`);
+  const run = await prisma.listingRun.create({ data: { storeId, mode, trigger: opts.trigger, startedById: opts.actor.id, startedBy: opts.actor.email } });
+  await audit(opts.actor, "shopify_listings.run_started", true, store.id, { runId: run.id, store: store.name, mode, trigger: opts.trigger });
+  void executeRun(run.id, store, mode, opts.actor).catch((err) => console.error("[shopify-listings] run", run.id, errorMessage(err)));
+  return run.id;
+}
+
+/** Starts a run and waits for it (scheduled runs go one store after another). */
+export async function runListingStore(storeId: string, opts: RunOptions): Promise<string> {
+  const store = await prisma.listingStore.findUnique({ where: { id: storeId } });
+  if (!store) throw new Error("Store not found");
+  const mode = opts.mode ?? store.mode;
+  const run = await prisma.listingRun.create({ data: { storeId, mode, trigger: opts.trigger, startedById: opts.actor.id, startedBy: opts.actor.email } });
+  await executeRun(run.id, store, mode, opts.actor);
+  return run.id;
+}
+
+type Counts = { scanned: number; published: number; deleted: number; held: number; excluded: number; failed: number };
+
+async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | "LIVE", actor: Actor) {
+  const conn = connectionFor(store);
+  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0 };
+  const notes: string[] = [];
+  const save = () => prisma.listingRun.update({ where: { id: runId }, data: counts });
+  try {
+    const s = await getSetting("shopifyListings");
+    const exclusions = new Set((await prisma.listingExclusion.findMany({ select: { sku: true } })).map((e) => normSku(e.sku)));
+
+    // 1. read every active and draft product
+    const products: ScannedProduct[] = [];
+    for await (const page of scanProducts(conn)) {
+      products.push(...page);
+      counts.scanned = products.length;
+      await save();
+    }
+
+    // 2. Inventory Status for the drafts' SKUs (an error leaves every draft alone)
+    let statuses: SalsifyStatuses = new Map();
+    const draftSkus = [...new Set(products.filter(isDraft).flatMap((p) => p.skus).filter((x) => x.trim()))];
+    if (draftSkus.length) {
+      try {
+        const { key } = await resolveListingsKey(s, actor);
+        statuses = await salsifyStatuses(s, key, draftSkus);
+      } catch (err) {
+        notes.push(`Salsify: ${errorMessage(err)}. No draft products were deleted.`);
+        statuses = new Map();
+      }
+    }
+
+    // 3. classify
+    const publish: ScannedProduct[] = [];
+    const remove: ScannedProduct[] = [];
+    const excludedRows: { p: ScannedProduct; action: "PUBLISH" | "DELETE" }[] = [];
+    for (const p of products) {
+      const c = classify(p, exclusions, statuses, s.salsify.discontinuedValue);
+      if (!c.group) continue;
+      if (c.excluded) excludedRows.push({ p, action: c.group === "publish" ? "PUBLISH" : "DELETE" });
+      else (c.group === "publish" ? publish : remove).push(p);
+    }
+    counts.excluded = excludedRows.length;
+    const base = (p: ScannedProduct) => ({ runId, storeId: store.id, productId: p.id, title: p.title, skus: p.skus.filter((x) => x.trim()), actorEmail: actor.email });
+    if (excludedRows.length) {
+      await prisma.listingChange.createMany({ data: excludedRows.map(({ p, action }) => ({ ...base(p), action, status: "SKIPPED_EXCLUDED" as const, detail: "A SKU is on the exclusion list" })) });
+    }
+
+    // 4. Group 1: add to the store's channels
+    if (publish.length && !store.channelIds.length) notes.push("No sales channels are chosen for this store (Settings → Stores), so no products were added to channels.");
+    const channelText = store.channelNames.join(", ");
+    for (const p of store.channelIds.length ? publish : []) {
+      if (mode === "PREVIEW") {
+        await prisma.listingChange.create({ data: { ...base(p), action: "PUBLISH", status: "PREVIEW", detail: `Would add to ${channelText}` } });
+        continue;
+      }
+      try {
+        await publishProduct(conn, p.id, store.channelIds);
+        counts.published++;
+        await prisma.listingChange.create({ data: { ...base(p), action: "PUBLISH", status: "DONE", detail: `Added to ${channelText}` } });
+        await audit(actor, "shopify_listings.published", true, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, channels: store.channelNames });
+      } catch (err) {
+        counts.failed++;
+        await prisma.listingChange.create({ data: { ...base(p), action: "PUBLISH", status: "FAILED", detail: `Add to ${channelText}`, error: errorMessage(err).slice(0, 1000) } });
+        await audit(actor, "shopify_listings.published", false, store.id, { runId, productId: p.id, title: p.title, error: errorMessage(err) });
+      }
+      await save();
+    }
+
+    // 5. Group 2: delete, up to the cap; the rest wait for a person to release them
+    for (const [i, p] of remove.entries()) {
+      if (i >= store.maxDeletesPerRun) {
+        counts.held++;
+        await prisma.listingChange.create({ data: { ...base(p), action: "DELETE", status: "HELD_CAP", detail: `Over this store's limit of ${store.maxDeletesPerRun} deletions per run` } });
+        continue;
+      }
+      if (mode === "PREVIEW") {
+        await prisma.listingChange.create({ data: { ...base(p), action: "DELETE", status: "PREVIEW", detail: "Would delete: draft, every SKU discontinued in Salsify" } });
+        continue;
+      }
+      await deleteOne(conn, store, runId, p, actor, counts, base(p));
+      await save();
+    }
+
+    await prisma.listingRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", error: notes.join(" ") || null, finishedAt: new Date() } });
+    await audit(actor, "shopify_listings.run_finished", true, store.id, { runId, store: store.name, mode, ...counts, publishCandidates: publish.length, deleteCandidates: remove.length, notes });
+  } catch (err) {
+    const msg = errorMessage(err);
+    await prisma.listingRun.update({ where: { id: runId }, data: { ...counts, status: "FAILED", error: [msg, ...notes].join(" ").slice(0, 2000), finishedAt: new Date() } });
+    await audit(actor, "shopify_listings.run_failed", false, store.id, { runId, store: store.name, mode, error: msg });
+  }
+}
+
+type Conn = ReturnType<typeof connectionFor>;
+type Base = { runId: string | null; storeId: string; productId: string; title: string; skus: string[]; actorEmail: string };
+
+/** Snapshot, then delete; a failed snapshot means no delete. Returns the change row's id. */
+async function deleteOne(conn: Conn, store: ListingStore, runId: string | null, p: ScannedProduct, actor: Actor, counts: Counts, base: Base, existingChangeId?: string) {
+  const write = (data: { status: "DONE" | "FAILED"; detail: string; error?: string; snapshot?: Prisma.InputJsonValue }) =>
+    existingChangeId ? prisma.listingChange.update({ where: { id: existingChangeId }, data: { ...data, actorEmail: actor.email } }) : prisma.listingChange.create({ data: { ...base, action: "DELETE", ...data } });
+  let snapshot: Awaited<ReturnType<typeof productSnapshot>> = null;
+  try {
+    snapshot = await productSnapshot(conn, p.id);
+    if (!snapshot) throw new Error("The product no longer exists");
+    await deleteProduct(conn, p.id);
+    counts.deleted++;
+    await write({ status: "DONE", detail: "Deleted: draft, every SKU discontinued in Salsify", snapshot: snapshot as unknown as Prisma.InputJsonValue });
+    await audit(actor, "shopify_listings.deleted", true, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, handle: snapshot.handle });
+  } catch (err) {
+    counts.failed++;
+    await write({ status: "FAILED", detail: "Delete", error: errorMessage(err).slice(0, 1000), ...(snapshot ? { snapshot: snapshot as unknown as Prisma.InputJsonValue } : {}) });
+    await audit(actor, "shopify_listings.deleted", false, store.id, { runId, productId: p.id, title: p.title, error: errorMessage(err) });
+  }
+}
+
+/**
+ * Deletes the products a run held back because of the cap. Each is checked again first (still a draft, still
+ * every SKU discontinued, not excluded); the store must be live.
+ */
+export async function releaseHeld(runId: string, actor: Actor) {
+  const run = await prisma.listingRun.findUnique({ where: { id: runId }, include: { store: true } });
+  if (!run) throw new Error("Run not found");
+  if (run.store.mode !== "LIVE") throw new Error(`${run.store.name} is in preview. Switch it to Live in Settings → Stores first.`);
+  const held = await prisma.listingChange.findMany({ where: { runId, status: "HELD_CAP" }, orderBy: { createdAt: "asc" } });
+  if (!held.length) return { deleted: 0, failed: 0, skipped: 0 };
+  const conn = connectionFor(run.store);
+  const s = await getSetting("shopifyListings");
+  const exclusions = new Set((await prisma.listingExclusion.findMany({ select: { sku: true } })).map((e) => normSku(e.sku)));
+  const { key } = await resolveListingsKey(s, actor);
+  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0 };
+  let skipped = 0;
+  for (const h of held) {
+    const p = await fetchProduct(conn, h.productId).catch(() => null);
+    const statuses = p ? await salsifyStatuses(s, key, p.skus) : new Map();
+    const c = p ? classify(p, exclusions, statuses, s.salsify.discontinuedValue) : null;
+    if (!p || c?.group !== "delete" || c.excluded) {
+      skipped++;
+      const why = !p ? "The product no longer exists" : c?.excluded ? "A SKU is now on the exclusion list" : "It no longer qualifies (not a draft, or not every SKU discontinued)";
+      await prisma.listingChange.update({ where: { id: h.id }, data: { status: "FAILED", error: `Not deleted when released: ${why}`, actorEmail: actor.email } });
+      continue;
+    }
+    await deleteOne(conn, run.store, runId, p, actor, counts, { runId, storeId: run.storeId, productId: p.id, title: p.title, skus: p.skus, actorEmail: actor.email }, h.id);
+  }
+  await prisma.listingRun.update({ where: { id: runId }, data: { deleted: { increment: counts.deleted }, failed: { increment: counts.failed + skipped }, held: 0 } });
+  await audit(actor, "shopify_listings.held_released", true, run.storeId, { runId, deleted: counts.deleted, failed: counts.failed, skipped });
+  return { deleted: counts.deleted, failed: counts.failed, skipped };
+}
+
+/** Hourly: when the schedule is due, runs every enabled store in turn (each in its own mode). */
+export async function runScheduledShopifyListings(now = new Date()) {
+  const s = await getSetting("shopifyListings");
+  if (!isDue(s.schedule, now)) return;
+  const stores = await prisma.listingStore.findMany({ where: { enabled: true }, orderBy: { name: "asc" } });
+  for (const store of stores) {
+    const busy = await prisma.listingRun.findFirst({ where: { storeId: store.id, status: "RUNNING", createdAt: { gt: new Date(Date.now() - STALE_MS) } } });
+    if (busy) continue;
+    await runListingStore(store.id, { actor: LISTINGS_SCHEDULE_ACTOR, trigger: "schedule" }).catch((err) => console.error("[shopify-listings] scheduled run", store.name, errorMessage(err)));
+  }
+}

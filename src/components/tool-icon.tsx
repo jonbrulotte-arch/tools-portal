@@ -5,6 +5,7 @@ import {
   ClipboardList,
   FileSpreadsheet,
   Globe,
+  ListChecks,
   Mail,
   Package,
   ShoppingCart,
@@ -28,6 +29,7 @@ export const TOOL_ICONS: Record<string, LucideIcon> = {
   ClipboardList,
   FileSpreadsheet,
   Globe,
+  ListChecks,
   Mail,
   Wrench,
 };

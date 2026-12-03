@@ -25,6 +25,18 @@ export function toolSettingsPermission(slug: string): ToolPermission {
 // "<tool>: manage tool settings"; extra ones are listed per tool below.
 const EXTRA_TOOL_PERMISSIONS: ToolPermissionInfo[] = [
   {
+    key: "tool.shopify-listings.run",
+    tool: "shopify-listings",
+    label: "Shopify Listing Manager: run now",
+    description: "Start a preview or live run for a store, and delete the products a run held back because of the deletion cap.",
+  },
+  {
+    key: "tool.shopify-listings.exclusions",
+    tool: "shopify-listings",
+    label: "Shopify Listing Manager: manage exclusions",
+    description: "Add, import and remove SKUs on the exclusion list (the tool never touches a product with one of them).",
+  },
+  {
     key: "tool.shopify-discounts.view-all",
     tool: "shopify-discounts",
     label: "Shopify: view all discounts",

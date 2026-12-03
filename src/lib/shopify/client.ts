@@ -1,8 +1,26 @@
-import type { ShopifyStore } from "@prisma/client";
+import type { ShopifyAuthType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decrypt, encrypt } from "@/lib/crypto";
 
 export const DEFAULT_API_VERSION = "2026-10";
+
+/**
+ * What a call needs to reach a store: its domain, API version and credentials (encrypted). Each tool keeps its own
+ * stores; `saveToken` stores a refreshed client-credentials token in that tool's table (the Discount tool's stores
+ * when it's left out).
+ */
+export type ShopifyConnection = {
+  id: string;
+  shopDomain: string;
+  apiVersion: string;
+  authType: ShopifyAuthType;
+  encAccessToken: string | null;
+  clientId: string | null;
+  encClientSecret: string | null;
+  encCachedToken: string | null;
+  cachedTokenExpiresAt: Date | null;
+  saveToken?: (encCachedToken: string, expiresAt: Date) => Promise<unknown>;
+};
 
 export class ShopifyError extends Error {
   constructor(message: string, public details?: unknown) {
@@ -19,7 +37,7 @@ export function normalizeShopDomain(input: string): string {
 }
 
 /** Access token for a store: a static Admin API token, or a client-credentials token (cached encrypted, refreshed before expiry). */
-export async function getAccessToken(store: ShopifyStore, opts: { forceRefresh?: boolean } = {}): Promise<string> {
+export async function getAccessToken(store: ShopifyConnection, opts: { forceRefresh?: boolean } = {}): Promise<string> {
   if (store.authType === "ACCESS_TOKEN") {
     if (!store.encAccessToken) throw new ShopifyError("No Admin API access token saved for this store");
     return decrypt(store.encAccessToken);
@@ -39,7 +57,8 @@ export async function getAccessToken(store: ShopifyStore, opts: { forceRefresh?:
   }
   const expiresAt = new Date(Date.now() + (body.expires_in ?? 86399) * 1000);
   const encCachedToken = encrypt(body.access_token);
-  await prisma.shopifyStore.update({ where: { id: store.id }, data: { encCachedToken, cachedTokenExpiresAt: expiresAt } });
+  if (store.saveToken) await store.saveToken(encCachedToken, expiresAt);
+  else await prisma.shopifyStore.update({ where: { id: store.id }, data: { encCachedToken, cachedTokenExpiresAt: expiresAt } });
   // Keep the in-memory record current so later calls in this request reuse the token.
   store.encCachedToken = encCachedToken;
   store.cachedTokenExpiresAt = expiresAt;
@@ -49,7 +68,7 @@ export async function getAccessToken(store: ShopifyStore, opts: { forceRefresh?:
 type GraphqlResponse<T> = { data?: T; errors?: { message: string; extensions?: { code?: string } }[]; extensions?: unknown };
 
 /** Call the Admin GraphQL API with retry on throttling and one token refresh on 401. */
-export async function adminGraphql<T = Record<string, unknown>>(store: ShopifyStore, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+export async function adminGraphql<T = Record<string, unknown>>(store: ShopifyConnection, query: string, variables: Record<string, unknown> = {}): Promise<T> {
   let token = await getAccessToken(store);
   let refreshed = false;
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -82,7 +101,7 @@ export async function adminGraphql<T = Record<string, unknown>>(store: ShopifySt
 }
 
 /** Connection test: shop name/currency and whether the token carries discount scopes. */
-export async function testConnection(store: ShopifyStore) {
+export async function testConnection(store: ShopifyConnection) {
   const data = await adminGraphql<{
     shop: { name: string; currencyCode: string; myshopifyDomain: string };
     currentAppInstallation: { accessScopes: { handle: string }[] };

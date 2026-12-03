@@ -765,3 +765,108 @@ model ShippingPackage {
 
   @@index([reportId, carrier])
 }
+
+// ─── Shopify Listing Manager ────────────────────────────────────────────────
+
+enum ListingMode {
+  PREVIEW
+  LIVE
+}
+
+enum ListingRunStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ListingAction {
+  PUBLISH
+  DELETE
+}
+
+enum ListingChangeStatus {
+  DONE
+  PREVIEW
+  FAILED
+  HELD_CAP
+  SKIPPED_EXCLUDED
+}
+
+/// A Shopify store the Listing Manager works on (its own credentials, separate from other tools).
+model ListingStore {
+  id                   String          @id @default(cuid())
+  name                 String
+  shopDomain           String          @unique
+  authType             ShopifyAuthType
+  encAccessToken       String?
+  clientId             String?
+  encClientSecret      String?
+  encCachedToken       String?
+  cachedTokenExpiresAt DateTime?
+  apiVersion           String          @default("2026-10")
+  enabled              Boolean         @default(true)
+  mode                 ListingMode     @default(PREVIEW)
+  /// Publication (sales channel) GIDs to add Group 1 products to.
+  channelIds           String[]        @default([])
+  /// Their names when chosen, for display.
+  channelNames         String[]        @default([])
+  maxDeletesPerRun     Int             @default(25)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  runs                 ListingRun[]
+  changes              ListingChange[]
+}
+
+model ListingRun {
+  id          String           @id @default(cuid())
+  storeId     String
+  store       ListingStore     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  status      ListingRunStatus @default(RUNNING)
+  mode        ListingMode
+  trigger     String
+  startedById String?
+  startedBy   String?
+  scanned     Int              @default(0)
+  published   Int              @default(0)
+  deleted     Int              @default(0)
+  held        Int              @default(0)
+  excluded    Int              @default(0)
+  failed      Int              @default(0)
+  error       String?
+  createdAt   DateTime         @default(now())
+  finishedAt  DateTime?
+  changes     ListingChange[]
+
+  @@index([storeId, createdAt])
+}
+
+model ListingChange {
+  id         String              @id @default(cuid())
+  runId      String?
+  run        ListingRun?         @relation(fields: [runId], references: [id], onDelete: SetNull)
+  storeId    String
+  store      ListingStore        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  productId  String
+  title      String
+  skus       String[]            @default([])
+  action     ListingAction
+  status     ListingChangeStatus
+  detail     String?
+  error      String?
+  /// The product as it was before a delete (title, handle, vendor, tags, variants, images).
+  snapshot   Json?
+  actorEmail String?
+  createdAt  DateTime            @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([runId])
+  @@index([status])
+}
+
+model ListingExclusion {
+  id        String   @id @default(cuid())
+  sku       String   @unique
+  note      String?
+  addedBy   String?
+  createdAt DateTime @default(now())
+}

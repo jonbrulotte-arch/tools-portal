@@ -1,0 +1,131 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const enabled = !!process.env.TEST_DATABASE_URL;
+
+// A stand-in store: products, and the calls made to it.
+type Node = { id: string; title: string; status: string; skus: string[]; channels: number };
+const shop = { products: [] as Node[], published: [] as { id: string; input: { publicationId: string }[] }[], deleted: [] as string[] };
+const node = (n: Node) => ({
+  id: n.id,
+  title: n.title,
+  status: n.status,
+  variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: n.skus.map((sku) => ({ sku })) },
+  resourcePublicationsV2: { nodes: Array.from({ length: n.channels }, () => ({ publication: { id: "gid://shopify/Publication/9" } })) },
+});
+vi.mock("@/lib/shopify/client", async (orig) => ({
+  ...(await orig<typeof import("@/lib/shopify/client")>()),
+  adminGraphql: vi.fn(async (_conn: unknown, query: string, vars: Record<string, unknown>) => {
+    if (query.includes("publishablePublish")) {
+      shop.published.push({ id: vars.id as string, input: vars.input as { publicationId: string }[] });
+      return { publishablePublish: { userErrors: [] } };
+    }
+    if (query.includes("productDelete")) {
+      shop.deleted.push(vars.id as string);
+      shop.products = shop.products.filter((p) => p.id !== vars.id);
+      return { productDelete: { deletedProductId: vars.id, userErrors: [] } };
+    }
+    if (query.includes("products(first")) return { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: shop.products.map(node) } };
+    if (query.includes("product(id")) {
+      const p = shop.products.find((x) => x.id === vars.id);
+      if (!p) return { product: null };
+      if (query.includes("handle"))
+        return {
+          product: {
+            id: p.id, title: p.title, handle: p.title.toLowerCase(), status: p.status, vendor: "V", productType: "", tags: ["t"], createdAt: "2026-01-01", updatedAt: "2026-02-01",
+            variants: { nodes: p.skus.map((sku, i) => ({ id: `${p.id}/v${i}`, title: "Default", sku, barcode: null, price: "9.99", compareAtPrice: null, selectedOptions: [] })) },
+            media: { nodes: [{ image: { url: "https://cdn/x.jpg", altText: null } }] },
+          },
+        };
+      return { product: node(p) };
+    }
+    throw new Error(`unexpected query ${query.slice(0, 40)}`);
+  }),
+}));
+const salsify: Record<string, string> = {};
+vi.mock("@/lib/salsify", async (orig) => ({
+  ...(await orig<typeof import("@/lib/salsify")>()),
+  readSalsifyValues: vi.fn(async (_k: string, _o: string, sku: string) => (sku in salsify ? [salsify[sku]] : null)),
+}));
+vi.mock("@/lib/user-credentials", async (orig) => ({ ...(await orig<typeof import("@/lib/user-credentials")>()), getUserSecret: vi.fn(async () => "salsify-key") }));
+
+describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { setSetting } = await import("@/lib/settings");
+  const { runListingStore, releaseHeld } = await import("@/lib/shopify-listings/runner");
+  const actor = { id: null, email: "tester" };
+  let storeId = "";
+
+  beforeEach(async () => {
+    await prisma.listingChange.deleteMany();
+    await prisma.listingRun.deleteMany();
+    await prisma.listingStore.deleteMany();
+    await prisma.listingExclusion.deleteMany();
+    await prisma.listingExclusion.create({ data: { sku: "EX1" } });
+    const user = await prisma.user.findFirst();
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued" } });
+    storeId = (
+      await prisma.listingStore.create({
+        data: { name: "Test", shopDomain: "test.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", channelIds: ["gid://shopify/Publication/1", "gid://shopify/Publication/2"], channelNames: ["Online Store", "Shop"], maxDeletesPerRun: 1 },
+      })
+    ).id;
+    shop.published = [];
+    shop.deleted = [];
+    shop.products = [
+      { id: "gid://shopify/Product/1", title: "Hidden", status: "ACTIVE", skus: ["A1"], channels: 0 },
+      { id: "gid://shopify/Product/2", title: "Listed", status: "ACTIVE", skus: ["A2"], channels: 2 },
+      { id: "gid://shopify/Product/3", title: "Gone", status: "DRAFT", skus: ["D1", "D2"], channels: 0 },
+      { id: "gid://shopify/Product/4", title: "Half", status: "DRAFT", skus: ["D3", "D4"], channels: 0 },
+      { id: "gid://shopify/Product/5", title: "Kept", status: "DRAFT", skus: ["ex1"], channels: 0 },
+      { id: "gid://shopify/Product/6", title: "Gone too", status: "DRAFT", skus: ["D5"], channels: 0 },
+      { id: "gid://shopify/Product/7", title: "Unknown", status: "DRAFT", skus: ["D7"], channels: 0 },
+    ];
+    Object.assign(salsify, { D1: "Discontinued", D2: "Discontinued", D3: "Discontinued", D4: "Active", EX1: "Discontinued", ex1: "Discontinued", D5: "Discontinued" });
+  });
+  afterAll(async () => {
+    await prisma.listingChange.deleteMany();
+    await prisma.listingRun.deleteMany();
+    await prisma.listingStore.deleteMany();
+    await prisma.listingExclusion.deleteMany();
+  });
+
+  it("preview records what would change and changes nothing", async () => {
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run).toMatchObject({ status: "DONE", mode: "PREVIEW", scanned: 7, published: 0, deleted: 0, held: 1, excluded: 1 });
+    expect(shop.published).toEqual([]);
+    expect(shop.deleted).toEqual([]);
+    const changes = await prisma.listingChange.findMany({ where: { runId }, orderBy: { productId: "asc" } });
+    expect(changes.map((c) => [c.title, c.action, c.status])).toEqual([
+      ["Hidden", "PUBLISH", "PREVIEW"],
+      ["Gone", "DELETE", "PREVIEW"],
+      ["Kept", "DELETE", "SKIPPED_EXCLUDED"],
+      ["Gone too", "DELETE", "HELD_CAP"],
+    ]);
+  });
+
+  it("live publishes, deletes up to the cap with a snapshot, and releases the rest", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    expect(await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: "DONE", published: 1, deleted: 1, held: 1, failed: 0 });
+    expect(shop.published).toEqual([{ id: "gid://shopify/Product/1", input: [{ publicationId: "gid://shopify/Publication/1" }, { publicationId: "gid://shopify/Publication/2" }] }]);
+    expect(shop.deleted).toEqual(["gid://shopify/Product/3"]);
+    const del = await prisma.listingChange.findFirstOrThrow({ where: { runId, status: "DONE", action: "DELETE" } });
+    expect(del.snapshot).toMatchObject({ title: "Gone", handle: "gone", variants: [{ sku: "D1" }, { sku: "D2" }], images: [{ url: "https://cdn/x.jpg" }] });
+    expect(await prisma.auditLog.count({ where: { action: "shopify_listings.deleted", targetId: storeId } })).toBeGreaterThanOrEqual(1);
+
+    // releasing re-checks each held product: still a draft, every SKU discontinued, not excluded
+    expect(await releaseHeld(runId, actor)).toEqual({ deleted: 1, failed: 0, skipped: 0 });
+    expect(shop.deleted).toEqual(["gid://shopify/Product/3", "gid://shopify/Product/6"]);
+    expect(await prisma.listingChange.count({ where: { runId, status: "HELD_CAP" } })).toBe(0);
+  });
+
+  it("a Salsify failure leaves every draft alone", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued" } });
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run).toMatchObject({ status: "DONE", published: 1, deleted: 0 });
+    expect(run.error).toMatch(/Salsify.*No draft products were deleted/);
+    expect(shop.deleted).toEqual([]);
+  });
+});

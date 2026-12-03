@@ -1,0 +1,78 @@
+The Shopify Listing Manager keeps our stores' product listings tidy, on a schedule:
+
+- **Group 1: active products on no sales channel.** A product whose status is *Active* but which is on no sales channel can't be seen or bought anywhere. The tool adds it to the store's chosen channels, normally **Online Store**, **Facebook & Instagram**, **Shop** and **Google & YouTube**. This is the same as Shopify's *Include in sales channels*.
+- **Group 2: draft products discontinued in Salsify.** A product whose status is *Draft*, and whose **every** SKU is *Discontinued* in Salsify (the *Inventory Status* property), is **deleted** from the store.
+
+It never touches a product with a SKU on the [exclusion list](#exclusions), and it never touches archived products.
+
+## Preview and Live
+
+Each store is in one of two modes; managers switch between them in Settings:
+
+- **Preview** (every new store starts here): the tool checks the store and records in the **Log** what it *would* change, marked **Preview**. Nothing changes in Shopify.
+- **Live**: the tool makes the changes.
+
+Before a store goes live, run a preview and read its planned changes in the Log.
+
+## Overview
+
+**Overview** shows each store:
+- its mode;
+- the sales channels it adds products to;
+- its deletion cap;
+- its last run: products checked, added to channels, deleted, held, excluded and failed.
+
+With the *run now* permission you can start a run yourself:
+- **Preview now** works on any store and changes nothing.
+- **Run live now** is offered only for a store in Live.
+
+**Recent runs** lists the 25 newest runs. **Changes** opens a run's entries in the Log.
+
+### The deletion cap and held products
+
+A store deletes at most its cap (25 by default) per run. Any more are **held**: they appear in the Log as *Held (cap)* and are not deleted.
+
+To delete them, press **Delete N held** on the run in Recent runs. You can review them first. Each held product is checked again just before it's deleted: it must still be a draft, every SKU must still be discontinued, and it must not be excluded. A product that no longer qualifies is left alone.
+
+A sudden large number of held products usually means something changed in Salsify. Check before releasing them.
+
+## When is a product deleted?
+
+All of these must be true:
+1. Its Shopify status is **Draft**.
+2. It has at least one variant, and **every** variant has a SKU.
+3. **Every** SKU is in Salsify with the *Discontinued* value. If one size of a product is still active, the product stays.
+4. None of its SKUs is excluded.
+
+A SKU that isn't in Salsify, or has no Inventory Status, keeps its product. If Salsify can't be read at all, the run adds products to channels as usual but deletes nothing, and says why on the Overview.
+
+Before deleting, the tool saves a copy of the product in the Log: title, handle, vendor, type, tags, every variant (SKU, price, barcode) and image links. Deleting can't be undone in Shopify, but the copy is enough to recreate the product.
+
+## Log
+
+**Log** lists every change the tool made, planned or skipped, newest first:
+
+| Status | Meaning |
+|---|---|
+| Done | Changed in Shopify. |
+| Preview | Would be changed; the store was in preview, or someone ran a preview. |
+| Held (cap) | Over the store's deletion cap; waiting for someone to delete it from the Overview. |
+| Excluded | Would have been changed, but a SKU is on the exclusion list. |
+| Failed | Shopify refused the change, or a held product no longer qualified. The reason is shown. |
+
+Filter by store, action, status and dates, or search by SKU or product name. Click a deleted product to see the copy saved before it was deleted.
+
+**Export to Excel** saves the filtered log, with a *Deleted products* sheet that lists each saved copy one variant per row.
+
+Every change is also recorded in the platform's access log.
+
+## Exclusions
+
+**Exclusions** lists SKUs the tool must never touch, on any store. If **any** of a product's SKUs is on the list, the whole product is left alone.
+
+With the *manage exclusions* permission you can:
+- paste SKUs, one per line or separated by commas, with an optional note;
+- **Import CSV**, which reads the first column;
+- tick SKUs and **Remove** them.
+
+Matching ignores upper and lower case. **Export CSV** saves the list.

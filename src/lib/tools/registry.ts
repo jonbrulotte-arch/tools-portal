@@ -54,6 +54,16 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
     sortOrder: 40,
     settingsDescription: "Open the tool's Settings tab: fit rules (DIM divisor, pack efficiency, clearance, LTL threshold), the Salsify list and fields, the sync and push schedules, and running a sync, report or push.",
   },
+  {
+    slug: "shopify-listings",
+    name: "Shopify Listing Manager",
+    description: "Keeps our Shopify stores' product listings tidy: puts active products that are on no sales channel onto our channels, and removes draft products discontinued in Salsify.",
+    usage:
+      "On a schedule, the tool reads every product on each connected store. Active products on no sales channel are added to the store's chosen channels; draft products whose every SKU is Discontinued in Salsify are deleted (a copy is kept in the log first). SKUs on the exclusion list are never touched. A store starts in preview, where the log shows what would change without changing anything.",
+    icon: "ListChecks",
+    sortOrder: 15,
+    settingsDescription: "Open the tool's Settings tab: connected stores and their credentials, preview or live, sales channels, the deletion cap, the schedule and the Salsify property.",
+  },
 ];
 
 export function toolHref(slug: string) {

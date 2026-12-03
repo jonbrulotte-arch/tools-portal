@@ -187,6 +187,22 @@ export type PackagingSettings = {
   };
 };
 
+/** Shopify Listing Manager: its schedule and how it reads Inventory Status from Salsify (its stores are in their own table). */
+export type ShopifyListingsSettings = {
+  /** When every enabled store is checked. */
+  schedule: JobSchedule;
+  salsify: {
+    orgId: string;
+    /** Optional: a Salsify list to read in one go (faster than one product at a time). */
+    listId: string;
+    /** Whose saved Salsify key scheduled runs use. */
+    keyUserId: string | null;
+    /** The property (case-sensitive) and the value meaning the product is discontinued (case-insensitive). */
+    property: string;
+    discontinuedValue: string;
+  };
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -196,6 +212,7 @@ type SettingsMap = {
   shippingRates: ShippingRatesSettings;
   autoEmails: AutoEmailSettings;
   packagingConfigurator: PackagingSettings;
+  shopifyListings: ShopifyListingsSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -312,7 +329,18 @@ export const SETTING_DEFAULTS: SettingsMap = {
       afterSync: false,
     },
   },
+  shopifyListings: {
+    // off until a store is set up; daily at 5 AM once on
+    schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
+    salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued" },
+  },
 };
+
+/** Fills nested Listing Manager settings added after a value was first saved. */
+function withListingDefaults(s: ShopifyListingsSettings): ShopifyListingsSettings {
+  const d = SETTING_DEFAULTS.shopifyListings;
+  return { schedule: { ...d.schedule, ...s.schedule }, salsify: { ...d.salsify, ...s.salsify } };
+}
 
 export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<SettingsMap[K]> {
   const row = await prisma.setting.findUnique({ where: { key } });
@@ -320,6 +348,7 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
   const merged = { ...SETTING_DEFAULTS[key], ...stored };
   if (key === "autoEmails") return normalizeAutoEmails(merged as AutoEmailSettings) as SettingsMap[K];
   if (key === "packagingConfigurator") return withPackagingDefaults(merged as PackagingSettings) as SettingsMap[K];
+  if (key === "shopifyListings") return withListingDefaults(merged as ShopifyListingsSettings) as SettingsMap[K];
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }
 
