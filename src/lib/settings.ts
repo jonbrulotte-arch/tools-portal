@@ -207,6 +207,12 @@ export type ShopifyListingsSettings = {
     hideOnDelete: boolean;
     hideProperty: string;
     hideValue: string;
+    /**
+     * Variants' parent: each SKU's `parentIdProperty` plus `parentSuffix` is the parent record (IMPC3AM-70 → IMPC3AM-70P),
+     * which is set too when every variant in the family is discontinued. Blank property: parents aren't updated.
+     */
+    parentIdProperty: string;
+    parentSuffix: string;
   };
 };
 
@@ -339,7 +345,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
   shopifyListings: {
     // off until a store is set up; daily at 5 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
-    salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" },
+    salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" },
   },
 };
 

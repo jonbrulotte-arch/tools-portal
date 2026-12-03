@@ -15,11 +15,13 @@ import { formatDateTime } from "@/lib/utils";
 
 const API = "/api/tools/shopify-listings";
 type Filters = { store: string; run: string; action: string; status: string; from: string; to: string; q: string };
-type Snapshot = { handle?: string; vendor?: string; productType?: string; tags?: string[]; variants?: { title: string; sku: string | null; price: string; barcode: string | null }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null> } };
+type Snapshot = { handle?: string; vendor?: string; productType?: string; tags?: string[]; variants?: { title: string; sku: string | null; price: string; barcode: string | null }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null>; parents?: { id: string; status: string; previous?: string[]; note?: string }[] } };
+/** Salsify values as people read them: a yes/no property's true/false as Yes/No. */
+const shown = (v: string[] | undefined) => v?.filter(Boolean).map((x) => (x === "true" ? "Yes" : x === "false" ? "No" : x)).join(", ") || "(blank)";
 /** A SKU's value in Salsify before the tool changed it. */
 const salsifyBefore = (prev: Record<string, string[] | null>, sku: string | null) => {
   const v = sku ? prev[sku.trim()] : undefined;
-  return v === undefined ? "—" : v === null ? "not in Salsify" : v.filter(Boolean).join(", ") || "(blank)";
+  return v === undefined ? "—" : v === null ? "not in Salsify" : shown(v);
 };
 type Row = { id: string; createdAt: string; store: string; productId: string; title: string; skus: string[]; action: "PUBLISH" | "DELETE"; status: string; detail: string | null; error: string | null; actorEmail: string | null; snapshot: Snapshot | null; runId: string | null };
 type Result = { key: string; total: number; pageSize: number; rows: Row[] } | { key: string; error: string };
@@ -219,6 +221,15 @@ export function LogClient({ stores, initial }: { stores: { id: string; name: str
                             ))}
                           </tbody>
                         </table>
+                      )}
+                      {!!r.snapshot.salsify?.parents?.length && (
+                        <div className="mt-3 text-xs text-gray-700">
+                          {r.snapshot.salsify.parents.map((x) => (
+                            <div key={x.id}>
+                              Parent record {x.id}: {x.status === "hidden" ? `${r.snapshot?.salsify?.property} before: ${shown(x.previous)}` : x.note}
+                            </div>
+                          ))}
+                        </div>
                       )}
                       {!!r.snapshot.images?.length && (
                         <div className="mt-3 flex flex-wrap gap-2">

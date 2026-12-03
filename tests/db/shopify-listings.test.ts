@@ -52,6 +52,17 @@ vi.mock("@/lib/salsify", async (orig) => ({
     await onSalsifyRead.fn?.(sku);
     return sku in salsify ? [salsify[sku]] : null;
   }),
+  // D1 and D2 are variants of family D12; its parent record is D12P
+  readSalsifyRecord: vi.fn(async (_k: string, _o: string, id: string) => {
+    if (id === "D12P") return { "salsify:id": id, "Inventory Status": ["Parent"], "Display on Website": true };
+    if (!(id in salsify)) return null;
+    return { "salsify:id": id, "Inventory Status": salsify[id], "Display on Website": true, ...(id === "D1" || id === "D2" ? { "Parent ID": "D12" } : {}) };
+  }),
+  searchSalsifyRecords: vi.fn(async () => [
+    { "salsify:id": "D1", "Inventory Status": "Discontinued", "Parent ID": "D12" },
+    { "salsify:id": "D2", "Inventory Status": "Discontinued", "Parent ID": "D12" },
+    { "salsify:id": "D12P", "Inventory Status": ["Parent"], "Parent ID": "D12" },
+  ]),
   getSalsifyProperty: vi.fn(async (_k: string, _o: string, id: string) => (salsifyWrite.dataType ? { id, name: id, dataType: salsifyWrite.dataType, multiValued: false } : null)),
   updateSalsifyProperties: vi.fn(async (_k: string, _o: string, sku: string, props: Record<string, unknown>) => {
     if (salsifyWrite.fail === sku) throw new Error("The Salsify key can't edit product " + sku);
@@ -74,7 +85,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await prisma.listingExclusion.deleteMany();
     await prisma.listingExclusion.create({ data: { sku: "EX1" } });
     const user = await prisma.user.findFirst();
-    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" } });
     storeId = (
       await prisma.listingStore.create({
         data: { name: "Test", shopDomain: "test.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", channelIds: ["gid://shopify/Publication/1", "gid://shopify/Publication/2"], channelNames: ["Online Store", "Shop"], maxDeletesPerRun: 1 },
@@ -129,11 +140,12 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     expect(events).toEqual([
       'salsify D1 {"Display on Website":"No"}',
       'salsify D2 {"Display on Website":"No"}',
+      'salsify D12P {"Display on Website":"No"}', // the variants' parent record
       "delete gid://shopify/Product/3",
     ]);
     const del = await prisma.listingChange.findFirstOrThrow({ where: { runId, status: "DONE", action: "DELETE" } });
-    expect(del.snapshot).toMatchObject({ title: "Gone", handle: "gone", variants: [{ sku: "D1" }, { sku: "D2" }], images: [{ url: "https://cdn/x.jpg" }], salsify: { property: "Display on Website", previous: { D1: ["Discontinued"], D2: ["Discontinued"] } } });
-    expect(del.detail).toMatch(/Display on Website set to No in Salsify/);
+    expect(del.snapshot).toMatchObject({ title: "Gone", handle: "gone", variants: [{ sku: "D1" }, { sku: "D2" }], images: [{ url: "https://cdn/x.jpg" }], salsify: { property: "Display on Website", previous: { D1: ["true"], D2: ["true"] }, parents: [{ id: "D12P", status: "hidden", previous: ["true"] }] } });
+    expect(del.detail).toMatch(/Display on Website set to No in Salsify \(2 SKUs and parent D12P\)/);
     expect(await prisma.auditLog.count({ where: { action: "shopify_listings.deleted", targetId: storeId } })).toBeGreaterThanOrEqual(1);
 
     // releasing re-checks each held product: still a draft, every SKU discontinued, not excluded
@@ -144,7 +156,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
 
   it("a Salsify failure leaves every draft alone", async () => {
     await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
-    await setSetting("shopifyListings", { salsify: { orgId: "", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" } });
     const runId = await runListingStore(storeId, { actor, trigger: "manual" });
     const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
     expect(run).toMatchObject({ status: "DONE", published: 1, deleted: 0 });
@@ -182,14 +194,14 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
 
   it("a product whose SKUs can't all be updated in Salsify isn't deleted", async () => {
     await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE", maxDeletesPerRun: 5 } });
-    salsifyWrite.fail = "D2";
+    salsifyWrite.fail = "D12P"; // the parent record can't be updated
     salsifyWrite.dataType = "boolean";
     const runId = await runListingStore(storeId, { actor, trigger: "manual" });
     expect(shop.deleted).toEqual(["gid://shopify/Product/6"]);
     expect(events).toContain('salsify D5 {"Display on Website":false}'); // a yes/no property is set to false
     const failed = await prisma.listingChange.findFirstOrThrow({ where: { runId, productId: "gid://shopify/Product/3" } });
     expect(failed.status).toBe("FAILED");
-    expect(failed.error).toMatch(/Not deleted: Salsify couldn't be updated \(D2:/);
+    expect(failed.error).toMatch(/Not deleted: Salsify couldn't be updated \(parent D12P:/);
   });
 
   it("preview and the switch turned off don't write to Salsify", async () => {
@@ -197,7 +209,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     expect(events).toEqual([]);
     expect((await prisma.listingChange.findFirstOrThrow({ where: { productId: "gid://shopify/Product/3" } })).detail).toMatch(/set Display on Website to No in Salsify/);
     await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
-    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: false, hideProperty: "Display on Website", hideValue: "No" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: false, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" } });
     await runListingStore(storeId, { actor, trigger: "manual" });
     expect(events).toEqual(["delete gid://shopify/Product/3"]);
   });

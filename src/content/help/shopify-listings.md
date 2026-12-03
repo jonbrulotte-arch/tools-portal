@@ -46,7 +46,11 @@ All of these must be true:
 3. **Every** SKU is in Salsify with the *Discontinued* value. If one size of a product is still active, the product stays.
 4. None of its SKUs is excluded.
 
-Then, before the product is deleted, **Display on Website** is set to **No** in Salsify for every one of its SKUs. If any SKU can't be updated (for example the Salsify key can't edit products), the product is **not** deleted: it's logged as *Failed* with the reason, and the next run tries again.
+Then, before the product is deleted, **Display on Website** is set to **No** in Salsify for every one of its SKUs.
+
+For a product with variants, Salsify also has a **parent record** for the family: the SKUs' *Parent ID* with a **P** added (variants with Parent ID IMPC3AM-70 → IMPC3AM-70P). It's set to **No** too, but only if **every** variant in the family is discontinued in Salsify, including variants that aren't on this listing. Otherwise it's left on, and the Log says which variant is still active. A family with no parent record is noted in the Log, and the product is deleted as usual.
+
+If any SKU or parent record can't be updated (for example the Salsify key can't edit products), the product is **not** deleted: it's logged as *Failed* with the reason, and the next run tries again.
 
 A SKU that isn't in Salsify, or has no Inventory Status, keeps its product. If Salsify can't be read at all, the run adds products to channels as usual but deletes nothing, and says why on the Overview.
 

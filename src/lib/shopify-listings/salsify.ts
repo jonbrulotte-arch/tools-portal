@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSalsifyProperty, iterateSalsifyRecords, plainValue, readSalsifyValues, updateSalsifyProperties } from "@/lib/salsify";
+import { getSalsifyProperty, iterateSalsifyRecords, plainValue, propertyFilter, readSalsifyRecord, readSalsifyValues, searchSalsifyRecords, updateSalsifyProperties } from "@/lib/salsify";
 import { getUserSecret } from "@/lib/user-credentials";
 import type { ShopifyListingsSettings } from "@/lib/settings";
 import { isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
@@ -161,22 +161,77 @@ export async function hideTarget(s: ShopifyListingsSettings, key: string): Promi
   return { property, value: yesNo ? false : text, label: `${property} set to ${yesNo ? "No" : text}` };
 }
 
+export type ParentResult = {
+  /** The parent record (Parent ID + suffix), e.g. IMPC3AM-70P. */
+  id: string;
+  status: "hidden" | "skipped_active" | "missing";
+  previous?: string[];
+  note?: string;
+};
+export type HideResult = { previous: Record<string, string[] | null>; parents: ParentResult[] };
+
+/** Retries a Salsify read when Salsify is busy (429 / 5xx). */
+async function retrying<T>(fn: () => Promise<T>, wait: Wait): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (attempt >= 3 || !/\b(429|5\d\d)\b/.test(msg)) throw err;
+      await wait([2000, 10_000, 30_000][attempt]);
+    }
+  }
+}
+
+const isDiscontinued = (v: unknown, discontinued: string) => values(v).some((x) => x.trim().toLowerCase() === discontinued.trim().toLowerCase());
+
 /**
- * Sets the hide property on every SKU of a product before it's deleted, keeping each SKU's previous values.
- * Throws, naming the SKU, at the first that can't be updated (the product must then not be deleted).
+ * Before a product is deleted: sets the hide property on every one of its SKUs, then on each variant family's parent
+ * record (Parent ID + suffix) when every variant in that family is discontinued. Keeps the previous values.
+ * Throws, naming the record, at the first SKU or parent that can't be updated (the product must then not be
+ * deleted). A parent record that doesn't exist, or a family with a variant that isn't discontinued, is noted and
+ * skipped.
  */
-export async function hideInSalsify(s: ShopifyListingsSettings, key: string, target: HideTarget, skus: string[], wait: Wait = sleep): Promise<Record<string, string[] | null>> {
+export async function hideInSalsify(s: ShopifyListingsSettings, key: string, target: HideTarget, skus: string[], wait: Wait = sleep): Promise<HideResult> {
+  const { orgId } = s.salsify;
+  const parentProp = s.salsify.parentIdProperty.trim();
   const previous: Record<string, string[] | null> = {};
+  const parentIds = new Set<string>();
   for (const raw of skus) {
     const sku = raw.trim();
     if (!sku) continue;
     try {
-      previous[sku] = await readWithRetry(key, s.salsify.orgId, sku, target.property, wait);
-      if (previous[sku] === null) throw new Error("not in Salsify");
-      await updateSalsifyProperties(key, s.salsify.orgId, sku, { [target.property]: target.value }, wait);
+      const rec = await retrying(() => readSalsifyRecord(key, orgId, sku), wait);
+      if (!rec) throw new Error("not in Salsify");
+      previous[sku] = values(rec[target.property]);
+      const pid = parentProp ? plainValue(rec[parentProp])?.trim() : null;
+      if (pid) parentIds.add(pid);
+      await updateSalsifyProperties(key, orgId, sku, { [target.property]: target.value }, wait);
     } catch (err) {
       throw new Error(`${sku}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  return previous;
+  const parents: ParentResult[] = [];
+  for (const pid of parentIds) {
+    const id = `${pid}${s.salsify.parentSuffix.trim()}`;
+    try {
+      const family = await retrying(() => searchSalsifyRecords(key, orgId, propertyFilter(parentProp, pid), { wait }), wait);
+      const active = family.filter((r) => plainValue(r["salsify:id"]) !== id && !isDiscontinued(r[s.salsify.property], s.salsify.discontinuedValue));
+      if (active.length) {
+        const names = active.slice(0, 3).map((r) => `${plainValue(r["salsify:id"])} is ${values(r[s.salsify.property]).filter(Boolean).join(", ") || "not discontinued"}`);
+        parents.push({ id, status: "skipped_active", note: `${id} left on: ${names.join("; ")}${active.length > 3 ? ` (and ${active.length - 3} more)` : ""}` });
+        continue;
+      }
+      const rec = await retrying(() => readSalsifyRecord(key, orgId, id), wait);
+      if (!rec) {
+        parents.push({ id, status: "missing", note: `no parent record ${id} in Salsify` });
+        continue;
+      }
+      await updateSalsifyProperties(key, orgId, id, { [target.property]: target.value }, wait);
+      parents.push({ id, status: "hidden", previous: values(rec[target.property]) });
+    } catch (err) {
+      throw new Error(`parent ${id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { previous, parents };
 }

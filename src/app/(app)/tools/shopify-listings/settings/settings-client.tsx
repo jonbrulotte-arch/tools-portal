@@ -379,10 +379,19 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }:
                   <Label>Value</Label>
                   <Input value={s.salsify.hideValue} onChange={(e) => setS({ ...s, salsify: { ...s.salsify, hideValue: e.target.value } })} />
                 </div>
+                <div>
+                  <Label>Variants&apos; parent ID property</Label>
+                  <Input value={s.salsify.parentIdProperty} onChange={(e) => setS({ ...s, salsify: { ...s.salsify, parentIdProperty: e.target.value } })} placeholder="Blank: don't update parent records" />
+                </div>
+                <div>
+                  <Label>Parent record suffix</Label>
+                  <Input value={s.salsify.parentSuffix} onChange={(e) => setS({ ...s, salsify: { ...s.salsify, parentSuffix: e.target.value } })} />
+                  <p className="mt-1 text-xs text-gray-500">The parent record is the parent ID plus this, e.g. IMPC3AM-70{s.salsify.parentSuffix}.</p>
+                </div>
               </div>
             )}
             <p className="text-xs text-gray-500">
-              Set on every SKU of the product (a yes/no property is set to no). If Salsify can&apos;t be updated, the product isn&apos;t deleted and the next run tries again. The Salsify key used needs edit rights.
+              Set on every SKU of the product (a yes/no property is set to no), and on each variant family&apos;s parent record when every variant in the family is discontinued. If Salsify can&apos;t be updated, the product isn&apos;t deleted and the next run tries again. The Salsify key used needs edit rights.
             </p>
           </div>
         </CardContent>

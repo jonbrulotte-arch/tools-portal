@@ -45,6 +45,7 @@ Turn on **Check every enabled store on a schedule** and choose daily or weekly, 
 Without a list, the tool looks up only the draft products, four at a time, and stops checking a product at its first SKU that isn't discontinued, so most drafts take a single look-up.
 - **Status property** and **Value meaning discontinued**: by default *Inventory Status* and *Discontinued*. The value is matched ignoring case.
 - **Before deleting a product, update Salsify** (on by default): the **property to set** (*Display on Website*) and its **value** (*No*), written on every SKU of the product before it's deleted from Shopify. A yes/no property is set to no. If Salsify can't be updated, the product isn't deleted. The key used must be allowed to **edit** products in Salsify.
+  - **Variants' parent ID property** (*Parent ID*) and **Parent record suffix** (*P*): the family's parent record is the parent ID plus the suffix (IMPC3AM-70 → IMPC3AM-70P). It's updated only when every variant in the family is discontinued. Leave the property blank to never update parent records.
 - **Whose Salsify key scheduled runs use**: anyone with a saved Salsify key (My Profile). A run someone starts from the Overview uses their own key if they have one.
 
 ## Permissions

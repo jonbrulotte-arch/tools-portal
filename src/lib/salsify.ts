@@ -146,14 +146,18 @@ type ListPage = { records: Record<string, unknown>[]; cursor: string | null; tot
 type Wait = (ms: number) => Promise<unknown>;
 const sleep: Wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** One page of a Salsify list's products (Salsify's list filter, cursor paging). */
-async function listPageOnce(apiKey: string, orgId: string, listId: string, cursor: string | null, perPage: number): Promise<ListPage> {
-  const q = new URLSearchParams({ filter: listFilter(listId), per_page: String(perPage) });
+/** One page of the products matching a filter (a list's filter, or any other), cursor paging. */
+async function listPageOnce(apiKey: string, orgId: string, listId: string, cursor: string | null, perPage: number, filter = listFilter(listId)): Promise<ListPage> {
+  const q = new URLSearchParams({ filter, per_page: String(perPage) });
   if (cursor) q.set("cursor", cursor);
   const res = await salsifyFetch(apiKey, `/orgs/${encodeURIComponent(orgId)}/products?${q}`, LIST_TIMEOUT_MS);
   if (res.status === 429 || res.status >= 500) {
     const ra = Number(res.headers.get("retry-after"));
     throw new SalsifyRetryable(`Salsify list read failed (${res.status})`, Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 120_000) : null);
+  }
+  if ((res.status === 404 || res.status === 422) && !listId) {
+    const body = (await res.json().catch(() => ({}))) as { errors?: string[] };
+    throw new Error(`Salsify couldn't search for ${filter}${body.errors?.length ? ` (${body.errors.join("; ")})` : ""}`);
   }
   if (res.status === 404 || res.status === 422) {
     const body = (await res.json().catch(() => ({}))) as { errors?: string[] };
@@ -165,16 +169,33 @@ async function listPageOnce(apiKey: string, orgId: string, listId: string, curso
 }
 
 /** A list page, retried on timeouts, connection errors and 429/5xx (waits 5 s, 15 s, 30 s, 60 s). */
-async function listPage(apiKey: string, orgId: string, listId: string, cursor: string | null, perPage: number, wait: Wait = sleep): Promise<ListPage> {
+async function listPage(apiKey: string, orgId: string, listId: string, cursor: string | null, perPage: number, wait: Wait = sleep, filter?: string): Promise<ListPage> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await listPageOnce(apiKey, orgId, listId, cursor, perPage);
+      return await listPageOnce(apiKey, orgId, listId, cursor, perPage, filter);
     } catch (err) {
       if (!(err instanceof SalsifyRetryable)) throw err;
       if (attempt >= LIST_RETRY_MS.length) throw new Error(`${err.message} (gave up after ${attempt + 1} tries)`);
       await wait(err.retryAfterMs ?? LIST_RETRY_MS[attempt]);
     }
   }
+}
+
+/** Salsify filter for products whose property equals a value, e.g. ='Parent ID':'IMPC3AM-70'. */
+export const propertyFilter = (property: string, value: string) => `='${property.replace(/'/g, "\\'")}':'${value.replace(/'/g, "\\'")}'`;
+
+/** Every product matching a Salsify filter (raw records; meant for small result sets, at most `max`). */
+export async function searchSalsifyRecords(apiKey: string, orgId: string, filter: string, opts: { wait?: Wait; max?: number } = {}): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 50; page++) {
+    const r = await listPage(apiKey, orgId, "", cursor, 100, opts.wait, filter);
+    out.push(...r.records);
+    if (out.length > (opts.max ?? 2000)) throw new Error(`Salsify returned more than ${opts.max ?? 2000} products for ${filter}`);
+    if (!r.cursor || !r.records.length) break;
+    cursor = r.cursor;
+  }
+  return out;
 }
 
 /**

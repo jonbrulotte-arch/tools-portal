@@ -8,7 +8,7 @@ export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsh
 export const STATUS_LABEL: Record<string, string> = { DONE: "Done", PREVIEW: "Preview (not changed)", FAILED: "Failed", HELD_CAP: "Held (over the deletion cap)", SKIPPED_EXCLUDED: "Skipped (excluded)" };
 export const ACTION_LABEL: Record<string, string> = { PUBLISH: "Add to sales channels", DELETE: "Delete" };
 
-type Snapshot = { handle?: string; vendor?: string; tags?: string[]; variants?: { sku: string | null; price: string; barcode: string | null; title: string }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null> } };
+type Snapshot = { handle?: string; vendor?: string; tags?: string[]; variants?: { sku: string | null; price: string; barcode: string | null; title: string }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null>; parents?: { id: string; status: string; previous?: string[]; note?: string }[] } };
 
 export async function changesWorkbook(rows: (ListingChange & { store: Pick<ListingStore, "name" | "shopDomain"> })[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -51,12 +51,13 @@ export async function changesWorkbook(rows: (ListingChange & { store: Pick<Listi
       { header: "Price", key: "price", width: 10 },
       { header: "Barcode", key: "barcode", width: 16 },
       { header: "Salsify before", key: "salsify", width: 28 },
+      { header: "Parent record", key: "parent", width: 40 },
       { header: "Images", key: "images", width: 60 },
     ];
     for (const r of del) {
       const s = r.snapshot as Snapshot;
       for (const v of s.variants?.length ? s.variants : [null]) {
-        sn.addRow({ date: r.createdAt.toISOString().slice(0, 16).replace("T", " "), store: r.store.name, title: r.title, handle: s.handle ?? "", vendor: s.vendor ?? "", tags: (s.tags ?? []).join(", "), variant: v?.title ?? "", sku: v?.sku ?? "", price: v?.price ?? "", barcode: v?.barcode ?? "", salsify: salsifyBefore(s, v?.sku ?? null), images: (s.images ?? []).map((i) => i.url).join(" ") });
+        sn.addRow({ date: r.createdAt.toISOString().slice(0, 16).replace("T", " "), store: r.store.name, title: r.title, handle: s.handle ?? "", vendor: s.vendor ?? "", tags: (s.tags ?? []).join(", "), variant: v?.title ?? "", sku: v?.sku ?? "", price: v?.price ?? "", barcode: v?.barcode ?? "", salsify: salsifyBefore(s, v?.sku ?? null), parent: parentText(s), images: (s.images ?? []).map((i) => i.url).join(" ") });
       }
     }
     head(sn);
@@ -64,10 +65,18 @@ export async function changesWorkbook(rows: (ListingChange & { store: Pick<Listi
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+/** Salsify values as people read them: a yes/no property's true/false as Yes/No. */
+const shown = (v: string[] | undefined) => v?.filter(Boolean).map((x) => (x === "true" ? "Yes" : x === "false" ? "No" : x)).join(", ") || "(blank)";
+
 /** A SKU's value in Salsify before the delete changed it ("" when Salsify wasn't updated). */
 function salsifyBefore(s: Snapshot, sku: string | null) {
   const v = s.salsify && sku ? s.salsify.previous[sku.trim()] : undefined;
-  return v === undefined ? "" : v === null ? "not in Salsify" : `${s.salsify!.property}: ${v.filter(Boolean).join(", ") || "(blank)"}`;
+  return v === undefined ? "" : v === null ? "not in Salsify" : `${s.salsify!.property}: ${shown(v)}`;
+}
+
+/** The variant family's parent record: its value before the change, or why it was left alone. */
+function parentText(s: Snapshot) {
+  return (s.salsify?.parents ?? []).map((x) => (x.status === "hidden" ? `${x.id}: ${shown(x.previous)} before` : (x.note ?? x.id))).join("; ");
 }
 
 export function xlsxResponse(buf: Buffer, fileName: string) {

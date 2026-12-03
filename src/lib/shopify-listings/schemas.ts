@@ -21,6 +21,8 @@ export const listingsSettingsSchema = z.object({
     hideOnDelete: z.boolean(),
     hideProperty: z.string().max(200),
     hideValue: z.string().max(200),
+    parentIdProperty: z.string().max(200),
+    parentSuffix: z.string().max(20),
   }).refine((v) => !v.hideOnDelete || (v.hideProperty.trim() && v.hideValue.trim()), { message: "Enter the Salsify property and value to set when a product is deleted", path: ["hideProperty"] }),
 });
 

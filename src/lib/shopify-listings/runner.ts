@@ -7,7 +7,7 @@ import { isDue } from "@/lib/timezone";
 import { classify, isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 import { connectionFor } from "@/lib/shopify-listings/stores";
 import { deleteProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
-import { draftStatuses, hideInSalsify, hideTarget, resolveListingsKey, salsifyStatuses, type HideTarget } from "@/lib/shopify-listings/salsify";
+import { draftStatuses, hideInSalsify, hideTarget, resolveListingsKey, salsifyStatuses, type HideResult, type HideTarget } from "@/lib/shopify-listings/salsify";
 import type { ShopifyListingsSettings } from "@/lib/settings";
 
 // One run per store: read every active and draft product, classify them, then publish (Group 1) and delete
@@ -113,7 +113,8 @@ function makeHider(s: ShopifyListingsSettings, key: string): Hider {
     },
   };
 }
-const hideText = (s: ShopifyListingsSettings) => (s.salsify.hideOnDelete ? `, and set ${s.salsify.hideProperty} to ${s.salsify.hideValue} in Salsify` : "");
+const hideText = (s: ShopifyListingsSettings) =>
+  s.salsify.hideOnDelete ? `, and set ${s.salsify.hideProperty} to ${s.salsify.hideValue} in Salsify${s.salsify.parentIdProperty.trim() ? " (and the parent record, if every variant is discontinued)" : ""}` : "";
 
 type Counts = { scanned: number; published: number; deleted: number; held: number; excluded: number; failed: number };
 
@@ -238,7 +239,7 @@ type Base = { runId: string | null; storeId: string; productId: string; title: s
 async function deleteOne(conn: Conn, store: ListingStore, runId: string | null, p: ScannedProduct, actor: Actor, counts: Counts, base: Base, hider: Hider, existingChangeId?: string) {
   const write = (data: { status: "DONE" | "FAILED"; detail: string; error?: string; snapshot?: Prisma.InputJsonValue }) =>
     existingChangeId ? prisma.listingChange.update({ where: { id: existingChangeId }, data: { ...data, actorEmail: actor.email } }) : prisma.listingChange.create({ data: { ...base, action: "DELETE", ...data } });
-  let snapshot: (NonNullable<Awaited<ReturnType<typeof productSnapshot>>> & { salsify?: { property: string; previous: Record<string, string[] | null> } }) | null = null;
+  let snapshot: (NonNullable<Awaited<ReturnType<typeof productSnapshot>>> & { salsify?: { property: string } & HideResult }) | null = null;
   let hidden = "";
   try {
     snapshot = await productSnapshot(conn, p.id);
@@ -248,10 +249,14 @@ async function deleteOne(conn: Conn, store: ListingStore, runId: string | null, 
       let target: HideTarget;
       try {
         target = await hider.target();
-        const previous = await hideInSalsify(hider.s, hider.key, target, p.skus);
-        snapshot.salsify = { property: target.property, previous };
-        hidden = `; ${target.label} in Salsify`;
-        await audit(actor, "shopify_listings.salsify_hidden", true, store.id, { runId, productId: p.id, title: p.title, property: target.property, value: target.value, previous });
+        const r = await hideInSalsify(hider.s, hider.key, target, p.skus);
+        snapshot.salsify = { property: target.property, ...r };
+        const n = Object.keys(r.previous).length;
+        const hiddenParents = r.parents.filter((x) => x.status === "hidden").map((x) => x.id);
+        hidden = `; ${target.label} in Salsify (${n} SKU${n === 1 ? "" : "s"}${hiddenParents.length ? ` and parent ${hiddenParents.join(", ")}` : ""})`;
+        const notes = r.parents.flatMap((x) => (x.note ? [x.note] : []));
+        if (notes.length) hidden += `. ${notes.join("; ")}`;
+        await audit(actor, "shopify_listings.salsify_hidden", true, store.id, { runId, productId: p.id, title: p.title, property: target.property, value: target.value, previous: r.previous, parents: r.parents });
       } catch (err) {
         await audit(actor, "shopify_listings.salsify_hidden", false, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, error: errorMessage(err) });
         throw new Error(`Not deleted: Salsify couldn't be updated (${errorMessage(err)})`);
