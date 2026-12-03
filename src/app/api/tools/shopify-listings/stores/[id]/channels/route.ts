@@ -15,6 +15,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!store) return jsonError("Store not found", 404);
   try {
     const channels = await fetchChannels(connectionFor(store));
+    // keep the saved channels' display names current (older versions saved catalog titles)
+    const names = store.channelIds.map((cid, i) => channels.find((c) => c.id === cid)?.name ?? store.channelNames[i] ?? cid);
+    if (names.join("\n") !== store.channelNames.join("\n")) await prisma.listingStore.update({ where: { id }, data: { channelNames: names } });
     return NextResponse.json({ channels, defaults: defaultChannels(channels).map((c) => c.id) });
   } catch (err) {
     return jsonError(`Couldn't read the store's sales channels: ${errorMessage(err)}`, 502);

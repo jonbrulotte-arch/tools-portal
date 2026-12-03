@@ -536,7 +536,9 @@ model SalsifyPush {
   partNumber  String    @id
   cost        String?
   note        String?
-  /** The cheapest carrier last written (null before it was added: every product is written again once) */
+  /**
+   * The cheapest carrier last written (null before it was added: every product is written again once)
+   */
   carrier     String?
   pushedAt    DateTime?
   lastError   String?
@@ -732,34 +734,34 @@ model PackPushRun {
 /// One prepaid package from a cost report (the ones counted in its totals), with its order references, for
 /// the Carrier choice report. Names and street addresses are never stored.
 model ShippingPackage {
-  id           String         @id @default(cuid())
-  reportId     String
-  report       ShippingReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  tracking     String
-  carrier      String // UPS | USPS
-  service      String // GROUND_COM | GROUND_RES | GROUND_ADVANTAGE
-  origin       String
-  zone         Int
+  id              String         @id @default(cuid())
+  reportId        String
+  report          ShippingReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  tracking        String
+  carrier         String // UPS | USPS
+  service         String // GROUND_COM | GROUND_RES | GROUND_ADVANTAGE
+  origin          String
+  zone            Int
   /// Actual weight (lb) and the weight tier it was counted at (UPS billed weight / USPS tier)
-  actualWeight Float?
-  billedWeight Float
-  cost         Float
-  shippedAt    DateTime?
-  po           String?
-  so           String?
-  marketplace  String?
+  actualWeight    Float?
+  billedWeight    Float
+  cost            Float
+  shippedAt       DateTime?
+  po              String?
+  so              String?
+  marketplace     String?
   /// UPS package reference 5 (the channel, e.g. LOWES-SMP)
-  channel      String?
-  reference    String?
-  shipRef      String?
-  destCompany  String?
-  destState    String?
+  channel         String?
+  reference       String?
+  shipRef         String?
+  destCompany     String?
+  destState       String?
   /// UPS charges in the surcharge ratio's buckets (null on USPS labels and on reports processed before they were kept)
-  freight        Float?
-  fuel           Float?
-  residential    Float?
-  weightHandling Float?
-  other          Float?
+  freight         Float?
+  fuel            Float?
+  residential     Float?
+  weightHandling  Float?
+  other           Float?
   /// What the customer paid for expedited shipping (the export's "freight" column), when over $0: they chose the service
   customerFreight Float?
 
@@ -818,24 +820,31 @@ model ListingStore {
 }
 
 model ListingRun {
-  id          String           @id @default(cuid())
-  storeId     String
-  store       ListingStore     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  status      ListingRunStatus @default(RUNNING)
-  mode        ListingMode
-  trigger     String
-  startedById String?
-  startedBy   String?
-  scanned     Int              @default(0)
-  published   Int              @default(0)
-  deleted     Int              @default(0)
-  held        Int              @default(0)
-  excluded    Int              @default(0)
-  failed      Int              @default(0)
-  error       String?
-  createdAt   DateTime         @default(now())
-  finishedAt  DateTime?
-  changes     ListingChange[]
+  id              String           @id @default(cuid())
+  storeId         String
+  store           ListingStore     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  status          ListingRunStatus @default(RUNNING)
+  mode            ListingMode
+  trigger         String
+  startedById     String?
+  startedBy       String?
+  scanned         Int              @default(0)
+  published       Int              @default(0)
+  deleted         Int              @default(0)
+  held            Int              @default(0)
+  excluded        Int              @default(0)
+  failed          Int              @default(0)
+  error           String?
+  /// What the run is doing now, e.g. "Checking Salsify", and how far it is.
+  phase           String?
+  progress        String?
+  /// Set when someone presses Stop; the run ends at its next check.
+  stopRequestedBy String?
+  createdAt       DateTime         @default(now())
+  /// Touched whenever the run makes progress; a running run untouched for 30 minutes has stopped responding.
+  updatedAt       DateTime         @default(now()) @updatedAt
+  finishedAt      DateTime?
+  changes         ListingChange[]
 
   @@index([storeId, createdAt])
 }

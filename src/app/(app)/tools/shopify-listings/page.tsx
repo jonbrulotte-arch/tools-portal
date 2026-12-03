@@ -3,6 +3,7 @@ import { requireTool } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { nextRun } from "@/lib/timezone";
+import { failStalledListingRuns } from "@/lib/shopify-listings/runner";
 import { LISTINGS_RUN_PERMISSION, LISTINGS_SETTINGS_PERMISSION, LISTINGS_TOOL } from "@/lib/shopify-listings/access";
 import { OverviewClient, type RunRow } from "./overview-client";
 
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ShopifyListingsPage() {
   const user = await requireTool(LISTINGS_TOOL);
+  await failStalledListingRuns();
   const [s, stores, runs] = await Promise.all([
     getSetting("shopifyListings"),
     prisma.listingStore.findMany({ orderBy: { name: "asc" } }),
@@ -32,6 +34,9 @@ export default async function ShopifyListingsPage() {
     excluded: r.excluded,
     failed: r.failed,
     error: r.error,
+    phase: r.phase,
+    progress: r.progress,
+    stopRequested: !!r.stopRequestedBy,
     createdAt: r.createdAt.toISOString(),
     finishedAt: r.finishedAt?.toISOString() ?? null,
   });

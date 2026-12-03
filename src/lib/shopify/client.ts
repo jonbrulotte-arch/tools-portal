@@ -36,6 +36,10 @@ export function normalizeShopDomain(input: string): string {
   return d;
 }
 
+/** A Shopify call that hasn't answered after this long is abandoned (and retried), so a dropped connection can't hang a run. */
+const REQUEST_TIMEOUT_MS = 60_000;
+const timedOut = (err: unknown) => err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
 /** Access token for a store: a static Admin API token, or a client-credentials token (cached encrypted, refreshed before expiry). */
 export async function getAccessToken(store: ShopifyConnection, opts: { forceRefresh?: boolean } = {}): Promise<string> {
   if (store.authType === "ACCESS_TOKEN") {
@@ -50,6 +54,9 @@ export async function getAccessToken(store: ShopifyConnection, opts: { forceRefr
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: store.clientId, client_secret: decrypt(store.encClientSecret) }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }).catch((err: unknown) => {
+    throw new ShopifyError(`Shopify token request failed: ${timedOut(err) ? `no answer within ${REQUEST_TIMEOUT_MS / 1000}s` : (err as Error).message}`);
   });
   const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
   if (!res.ok || !body.access_token) {
@@ -71,12 +78,22 @@ type GraphqlResponse<T> = { data?: T; errors?: { message: string; extensions?: {
 export async function adminGraphql<T = Record<string, unknown>>(store: ShopifyConnection, query: string, variables: Record<string, unknown> = {}): Promise<T> {
   let token = await getAccessToken(store);
   let refreshed = false;
+  let lastProblem = "";
   for (let attempt = 0; attempt < 5; attempt++) {
-    const res = await fetch(`https://${store.shopDomain}/admin/api/${store.apiVersion}/graphql.json`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token },
-      body: JSON.stringify({ query, variables }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`https://${store.shopDomain}/admin/api/${store.apiVersion}/graphql.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      // no answer, or the connection dropped: try again like a 5xx
+      lastProblem = timedOut(err) ? `no answer within ${REQUEST_TIMEOUT_MS / 1000}s` : (err as Error).message;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      continue;
+    }
     if (res.status === 401 && store.authType === "CLIENT_CREDENTIALS" && !refreshed) {
       token = await getAccessToken(store, { forceRefresh: true });
       refreshed = true;
@@ -97,7 +114,7 @@ export async function adminGraphql<T = Record<string, unknown>>(store: ShopifyCo
     if (body.errors?.length) throw new ShopifyError(`Shopify GraphQL error: ${body.errors.map((e) => e.message).join("; ")}`, body);
     return body.data as T;
   }
-  throw new ShopifyError("Shopify API is throttling or unavailable; please try again shortly");
+  throw new ShopifyError(`Shopify API is throttling or unavailable${lastProblem ? ` (${lastProblem})` : ""}; please try again shortly`);
 }
 
 /** Connection test: shop name/currency and whether the token carries discount scopes. */

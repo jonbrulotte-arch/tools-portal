@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Loader2, Play, Trash2 } from "lucide-react";
+import { Eye, Loader2, Play, Square, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,10 @@ export type RunRow = {
   excluded: number;
   failed: number;
   error: string | null;
+  /** While running: what it's doing and how far it is. */
+  phase: string | null;
+  progress: string | null;
+  stopRequested: boolean;
   createdAt: string;
   finishedAt: string | null;
 };
@@ -47,9 +51,28 @@ function StatusBadge({ r }: { r: RunRow }) {
   return r.error ? <Badge variant="warning">Done, with a note</Badge> : <Badge variant="success">Done</Badge>;
 }
 
+/** What a running run is doing now. */
+function RunPhase({ r }: { r: RunRow }) {
+  if (r.status !== "RUNNING") return null;
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-blue-700">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      {r.stopRequested ? "Stopping…" : `${r.phase ?? "Starting"}${r.progress ? `: ${r.progress}` : "…"}`}
+    </div>
+  );
+}
+
 /** What a run did (or, in preview, would do). */
 function RunSummary({ r }: { r: RunRow }) {
   const preview = r.mode === "PREVIEW";
+  if (r.status === "RUNNING") {
+    return (
+      <span className="space-y-1">
+        <span className="block text-gray-700">{n(r.scanned)} products read from Shopify</span>
+        <RunPhase r={r} />
+      </span>
+    );
+  }
   return (
     <span className="text-gray-700">
       {n(r.scanned)} products checked · {preview ? "planned changes are in the log" : `${n(r.published)} added to channels · ${n(r.deleted)} deleted`}
@@ -88,6 +111,20 @@ export function OverviewClient({ stores, runs, schedule, canRun, canSettings }: 
     }
   }
 
+  async function stop(r: RunRow) {
+    setBusy(`stop-${r.id}`);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ stopped: boolean }>(`${API}/runs/${r.id}/stop`, { method: "POST" });
+      setNotice({ type: "info", text: res.stopped ? "The run had stopped responding; it's now marked as failed." : "Stopping: the run ends within a few seconds. Changes made so far stay in the log." });
+      router.refresh();
+    } catch (err) {
+      setNotice({ type: "error", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function releaseHeld(r: RunRow) {
     setBusy(`release-${r.id}`);
     try {
@@ -101,6 +138,12 @@ export function OverviewClient({ stores, runs, schedule, canRun, canSettings }: 
       setBusy(null);
     }
   }
+
+  const stopButton = (r: RunRow) => (
+    <Button size="sm" variant="outline" onClick={() => stop(r)} disabled={!!busy}>
+      {busy === `stop-${r.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />} Stop
+    </Button>
+  );
 
   return (
     <div className="space-y-6">
@@ -174,6 +217,7 @@ export function OverviewClient({ stores, runs, schedule, canRun, canSettings }: 
                           {busy === `${s.id}-LIVE` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Run live now
                         </Button>
                       )}
+                      {s.lastRun?.status === "RUNNING" && !s.lastRun.stopRequested && stopButton(s.lastRun)}
                     </div>
                   )}
                 </div>
@@ -222,6 +266,11 @@ export function OverviewClient({ stores, runs, schedule, canRun, canSettings }: 
                     <Link href={`/tools/shopify-listings/log?run=${r.id}`} className="text-sm text-blue-600 hover:underline">
                       Changes
                     </Link>
+                    {canRun && r.status === "RUNNING" && !r.stopRequested && (
+                      <span className="ml-2">
+                        {stopButton(r)}
+                      </span>
+                    )}
                     {canRun && r.held > 0 && r.mode === "LIVE" && r.storeLive && r.status !== "RUNNING" && (
                       <Button size="sm" variant="destructive" className="ml-2" onClick={() => setRelease(r)} disabled={!!busy}>
                         <Trash2 className="h-4 w-4" /> Delete {n(r.held)} held

@@ -193,6 +193,7 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }:
     try {
       const r = await apiFetch<{ channels: Channel[]; defaults: string[] }>(`${API}/stores/${st.id}/channels`);
       setChannelEdit({ store: st, all: r.channels, picked: new Set(st.channelIds.length ? st.channelIds : r.defaults), defaults: r.defaults });
+      router.refresh(); // the saved channels' names may have been refreshed
     } catch (err) {
       setNotice({ type: "error", text: (err as Error).message });
     } finally {

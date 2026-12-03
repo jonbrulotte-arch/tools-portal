@@ -26,6 +26,8 @@ With the *run now* permission you can start a run yourself:
 - **Preview now** works on any store and changes nothing.
 - **Run live now** is offered only for a store in Live.
 
+While a run is going, the store card and Recent runs show what it's doing and how far it has got, for example *Checking Salsify: 120 of 640 draft products*. A large store takes a few minutes; the Salsify step is the slowest. Press **Stop** to end a run early: it stops within a few seconds, and changes made before then stay in the Log. A run that makes no progress for 30 minutes is marked failed, so it doesn't block the next one.
+
 **Recent runs** lists the 25 newest runs. **Changes** opens a run's entries in the Log.
 
 ### The deletion cap and held products

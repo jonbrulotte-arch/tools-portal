@@ -42,16 +42,20 @@ vi.mock("@/lib/shopify/client", async (orig) => ({
   }),
 }));
 const salsify: Record<string, string> = {};
+const onSalsifyRead = { fn: null as null | ((sku: string) => Promise<void>) };
 vi.mock("@/lib/salsify", async (orig) => ({
   ...(await orig<typeof import("@/lib/salsify")>()),
-  readSalsifyValues: vi.fn(async (_k: string, _o: string, sku: string) => (sku in salsify ? [salsify[sku]] : null)),
+  readSalsifyValues: vi.fn(async (_k: string, _o: string, sku: string) => {
+    await onSalsifyRead.fn?.(sku);
+    return sku in salsify ? [salsify[sku]] : null;
+  }),
 }));
 vi.mock("@/lib/user-credentials", async (orig) => ({ ...(await orig<typeof import("@/lib/user-credentials")>()), getUserSecret: vi.fn(async () => "salsify-key") }));
 
 describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
   const { prisma } = await import("@/lib/prisma");
   const { setSetting } = await import("@/lib/settings");
-  const { runListingStore, releaseHeld } = await import("@/lib/shopify-listings/runner");
+  const { runListingStore, releaseHeld, stopListingRun, failStalledListingRuns, STALL_MS } = await import("@/lib/shopify-listings/runner");
   const actor = { id: null, email: "tester" };
   let storeId = "";
 
@@ -70,6 +74,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     ).id;
     shop.published = [];
     shop.deleted = [];
+    onSalsifyRead.fn = null;
     shop.products = [
       { id: "gid://shopify/Product/1", title: "Hidden", status: "ACTIVE", skus: ["A1"], channels: 0 },
       { id: "gid://shopify/Product/2", title: "Listed", status: "ACTIVE", skus: ["A2"], channels: 2 },
@@ -91,7 +96,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
   it("preview records what would change and changes nothing", async () => {
     const runId = await runListingStore(storeId, { actor, trigger: "manual" });
     const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
-    expect(run).toMatchObject({ status: "DONE", mode: "PREVIEW", scanned: 7, published: 0, deleted: 0, held: 1, excluded: 1 });
+    expect(run).toMatchObject({ status: "DONE", mode: "PREVIEW", scanned: 7, published: 0, deleted: 0, held: 1, excluded: 1, phase: null, progress: null });
     expect(shop.published).toEqual([]);
     expect(shop.deleted).toEqual([]);
     const changes = await prisma.listingChange.findMany({ where: { runId }, orderBy: { productId: "asc" } });
@@ -127,5 +132,33 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     expect(run).toMatchObject({ status: "DONE", published: 1, deleted: 0 });
     expect(run.error).toMatch(/Salsify.*No draft products were deleted/);
     expect(shop.deleted).toEqual([]);
+  });
+
+  it("Stop ends a run at its next check; changes before then stay", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    onSalsifyRead.fn = async () => {
+      const running = await prisma.listingRun.findFirstOrThrow({ where: { status: "RUNNING" } });
+      expect(running.phase).toBe("Checking Salsify");
+      if (!running.stopRequestedBy) await stopListingRun(running.id, { id: null, email: "stopper" });
+    };
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("FAILED");
+    expect(run.error).toMatch(/^Stopped by stopper/);
+    expect(shop.published).toEqual([]);
+    expect(shop.deleted).toEqual([]);
+    expect(await prisma.auditLog.count({ where: { action: "shopify_listings.run_stopped", targetId: storeId } })).toBeGreaterThanOrEqual(1);
+  });
+
+  it("a run that stopped responding no longer blocks the store", async () => {
+    const old = new Date(Date.now() - STALL_MS - 60_000);
+    const stale = await prisma.listingRun.create({ data: { storeId, mode: "PREVIEW", trigger: "manual", createdAt: old, updatedAt: old } });
+    const fresh = await prisma.listingRun.create({ data: { storeId, mode: "PREVIEW", trigger: "manual" } });
+    expect(await failStalledListingRuns()).toBe(1);
+    expect(await prisma.listingRun.findUniqueOrThrow({ where: { id: stale.id } })).toMatchObject({ status: "FAILED", error: expect.stringMatching(/Stopped responding/) });
+    expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: fresh.id } })).status).toBe("RUNNING");
+    // Stop on a run that's still responding only asks it to stop
+    expect(await stopListingRun(fresh.id, actor)).toEqual({ stopped: false });
+    expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: fresh.id } })).stopRequestedBy).toBe("tester");
   });
 });

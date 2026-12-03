@@ -22,7 +22,7 @@ A store with entries in the log can't be removed, so its history is kept. Turn i
 
 When a store is added, the tool picks its **Online Store**, **Facebook & Instagram**, **Shop** and **Google & YouTube** channels, if the store has them. Click **Choose** to change them.
 
-The list shows every sales channel the app can see; the four usual ones are marked *(usual)*. Active products on **no** channel are added to the ticked channels. A product already on any channel, including one not ticked here (for example Point of Sale), is left alone.
+The list shows every sales channel the app can see, by the name Shopify admin uses (for example *Online Store*); the four usual ones are marked *(usual)*. Opening **Choose** also refreshes the names shown for the store's saved channels. Active products on **no** channel are added to the ticked channels. A product already on any channel, including one not ticked here (for example Point of Sale), is left alone.
 
 ## Preview, then Live
 
@@ -40,7 +40,9 @@ Turn on **Check every enabled store on a schedule** and choose daily or weekly, 
 ## Salsify
 
 - **Organization ID**: your Salsify organization (`s-…`).
-- **Product list** (optional): a list holding the products to check. The tool reads it in one pass, which is faster than one SKU at a time. SKUs not on the list are still looked up one by one.
+- **Product list** (optional, recommended for large stores): a list holding the products to check. The tool reads it in one pass, which is much faster than one SKU at a time. SKUs not on the list are still looked up one by one.
+
+Without a list, the tool looks up only the draft products, four at a time, and stops checking a product at its first SKU that isn't discontinued, so most drafts take a single look-up.
 - **Status property** and **Value meaning discontinued**: by default *Inventory Status* and *Discontinued*. The value is matched ignoring case.
 - **Whose Salsify key scheduled runs use**: anyone with a saved Salsify key (My Profile). A run someone starts from the Overview uses their own key if they have one.
 

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { iterateSalsifyRecords, plainValue, readSalsifyValues } from "@/lib/salsify";
 import { getUserSecret } from "@/lib/user-credentials";
 import type { ShopifyListingsSettings } from "@/lib/settings";
-import { normSku, type SalsifyStatuses } from "@/lib/shopify-listings/classify";
+import { isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 
 // Inventory Status from Salsify for the SKUs of draft products: from the tool's list in one pass when one is
 // set (faster), else one product at a time. Errors stop the look-up: no SKU is then treated as Discontinued.
@@ -62,5 +62,87 @@ export async function salsifyStatuses(s: ShopifyListingsSettings, key: string, s
     if (out.has(id)) continue;
     out.set(id, await readWithRetry(key, orgId, original.get(id) ?? id, property, wait));
   }
+  return out;
+}
+
+/** Runs `fn` over `items`, at most `limit` at a time; stops at the first error. */
+export async function pool<T>(items: T[], limit: number, fn: (item: T, index: number) => Promise<void>) {
+  let next = 0;
+  let failed: unknown = null;
+  const worker = async () => {
+    while (failed == null && next < items.length) {
+      const i = next++;
+      try {
+        await fn(items[i], i);
+      } catch (err) {
+        failed ??= err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (failed != null) throw failed;
+}
+
+/**
+ * Drafts that could be deleted: at least one variant, and every variant has a SKU. (Excluded drafts are still
+ * checked, so the log can show the ones the exclusion list saved.)
+ */
+export const deletableDrafts = (products: ScannedProduct[]) => products.filter((p) => isDraft(p) && p.skus.length > 0 && p.skus.every((x) => x.trim()));
+
+export type DraftStatusOptions = {
+  wait?: Wait;
+  concurrency?: number;
+  /** Called after each product (and before any look-ups); may throw to stop. */
+  onProgress?: (done: number, total: number) => Promise<void> | void;
+};
+
+/**
+ * Statuses for the drafts that could be deleted, with as few Salsify calls as possible: drafts with a variant
+ * missing its SKU are skipped, each product's SKUs are checked in turn and the check stops at the
+ * first that isn't Discontinued, each SKU is read at most once, and a few products are checked at a time.
+ * Throws when Salsify can't be read.
+ */
+export async function draftStatuses(s: ShopifyListingsSettings, key: string, products: ScannedProduct[], opts: DraftStatusOptions = {}): Promise<SalsifyStatuses> {
+  const { orgId, listId, property } = s.salsify;
+  if (!orgId) throw new Error("The Salsify organization ID isn't set (Settings → Salsify).");
+  if (!property) throw new Error("The Salsify status property isn't set (Settings → Salsify).");
+  const wait = opts.wait ?? sleep;
+  const drafts = deletableDrafts(products);
+  const out: SalsifyStatuses = new Map();
+  if (!drafts.length) return out;
+  await opts.onProgress?.(0, drafts.length);
+  if (listId) {
+    const want = new Set(drafts.flatMap((p) => p.skus.map(normSku)));
+    for await (const page of iterateSalsifyRecords(key, orgId, listId, { wait })) {
+      for (const r of page.records) {
+        const id = normSku(r.id);
+        if (want.has(id)) out.set(id, values(r.record[property]));
+      }
+    }
+  }
+  const want = s.salsify.discontinuedValue.trim().toLowerCase();
+  const pending = new Map<string, Promise<string[] | null>>();
+  const read = (sku: string) => {
+    const id = normSku(sku);
+    if (out.has(id)) return Promise.resolve(out.get(id) ?? null);
+    let p = pending.get(id);
+    if (!p) {
+      p = readWithRetry(key, orgId, sku.trim(), property, wait).then((v) => {
+        out.set(id, v);
+        return v;
+      });
+      pending.set(id, p);
+    }
+    return p;
+  };
+  let done = 0;
+  await pool(drafts, opts.concurrency ?? 4, async (p) => {
+    for (const sku of p.skus) {
+      const v = await read(sku);
+      if (!v || !v.some((x) => x.trim().toLowerCase() === want)) break; // this product stays: no need to check its other SKUs
+    }
+    done++;
+    await opts.onProgress?.(done, drafts.length);
+  });
   return out;
 }

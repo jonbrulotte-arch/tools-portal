@@ -1,4 +1,4 @@
-import { adminGraphql, testConnection, type ShopifyConnection } from "@/lib/shopify/client";
+import { adminGraphql, ShopifyError, testConnection, type ShopifyConnection } from "@/lib/shopify/client";
 import type { ScannedProduct } from "@/lib/shopify-listings/classify";
 
 // The Admin API calls the Listing Manager makes. Sales channels are "publications" in the API; only app
@@ -12,21 +12,51 @@ const VARIANTS = 30;
 
 export type Channel = { id: string; name: string };
 
+export type PublicationNode = {
+  id: string;
+  catalog: { title: string; apps?: { nodes: { title: string }[] } } | null;
+  channels?: { nodes: { name: string; app: { title: string } | null }[] };
+};
+
+const CHANNELS_QUERY = `query($after: String) { publications(first: 50, after: $after, catalogType: APP) { pageInfo { hasNextPage endCursor } nodes {
+  id
+  catalog { title ... on AppCatalog { apps(first: 1) { nodes { title } } } }
+  channels(first: 1) { nodes { name app { title } } }
+} } }`;
+// Older stores or apps without channel access: the app's name only.
+const CHANNELS_QUERY_APPS = `query($after: String) { publications(first: 50, after: $after, catalogType: APP) { pageInfo { hasNextPage endCursor } nodes {
+  id
+  catalog { title ... on AppCatalog { apps(first: 1) { nodes { title } } } }
+} } }`;
+
+/**
+ * A channel's name as Shopify admin shows it ("Online Store", "Facebook & Instagram"): the channel's own name, else
+ * its app's name, else the catalog title (which for app catalogs is only "Channel Catalog <id>").
+ */
+export function channelName(n: PublicationNode): string {
+  const ch = n.channels?.nodes[0];
+  return ch?.name?.trim() || ch?.app?.title?.trim() || n.catalog?.apps?.nodes[0]?.title?.trim() || n.catalog?.title?.trim() || n.id;
+}
+
 /** The store's sales channels. */
 export async function fetchChannels(conn: ShopifyConnection): Promise<Channel[]> {
-  const out: Channel[] = [];
-  let after: string | null = null;
-  for (let i = 0; i < 10; i++) {
-    const data: { publications: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { id: string; catalog: { title: string } | null }[] } } = await adminGraphql(
-      conn,
-      `query($after: String) { publications(first: 50, after: $after, catalogType: APP) { pageInfo { hasNextPage endCursor } nodes { id catalog { title } } } }`,
-      { after },
-    );
-    out.push(...data.publications.nodes.map((n) => ({ id: n.id, name: n.catalog?.title ?? n.id })));
-    if (!data.publications.pageInfo.hasNextPage) break;
-    after = data.publications.pageInfo.endCursor;
+  const read = async (query: string) => {
+    const out: Channel[] = [];
+    let after: string | null = null;
+    for (let i = 0; i < 10; i++) {
+      const data: { publications: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: PublicationNode[] } } = await adminGraphql(conn, query, { after });
+      out.push(...data.publications.nodes.map((n) => ({ id: n.id, name: channelName(n) })));
+      if (!data.publications.pageInfo.hasNextPage) break;
+      after = data.publications.pageInfo.endCursor;
+    }
+    return out;
+  };
+  try {
+    return await read(CHANNELS_QUERY);
+  } catch (err) {
+    if (!(err instanceof ShopifyError)) throw err;
+    return read(CHANNELS_QUERY_APPS); // e.g. the channels field isn't available to this app
   }
-  return out;
 }
 
 /** The four channels in Shopify's "Include in sales channels" dialog, found by name. */
