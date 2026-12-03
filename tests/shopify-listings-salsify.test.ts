@@ -11,12 +11,22 @@ vi.mock("@/lib/salsify", async (orig) => ({
     await new Promise((r) => setTimeout(r, 1));
     return sku in salsify ? [salsify[sku]] : null;
   }),
+  getSalsifyProperty: vi.fn(async (_k: string, _o: string, id: string) => props[id] ?? null),
+  updateSalsifyProperties: vi.fn(async (_k: string, _o: string, sku: string, values: Record<string, unknown>) => {
+    if (sku === "LOCKED") throw new Error("The Salsify key can't edit product LOCKED");
+    writes.push([sku, values]);
+  }),
 }));
+const props: Record<string, { id: string; name: string; dataType: string; multiValued: boolean }> = {
+  "Display on Website": { id: "Display on Website", name: "Display on Website", dataType: "enumerated", multiValued: false },
+  "Web Flag": { id: "Web Flag", name: "Web Flag", dataType: "boolean", multiValued: false },
+};
+const writes: [string, Record<string, unknown>][] = [];
 
-const { draftStatuses, pool } = await import("@/lib/shopify-listings/salsify");
+const { draftStatuses, pool, hideTarget, hideInSalsify } = await import("@/lib/shopify-listings/salsify");
 const { channelName } = await import("@/lib/shopify-listings/shopify");
 
-const settings = { schedule: {}, salsify: { orgId: "org", listId: "", keyUserId: "", property: "Inventory Status", discontinuedValue: "Discontinued" } } as unknown as ShopifyListingsSettings;
+const settings = { schedule: {}, salsify: { orgId: "org", listId: "", keyUserId: "", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" } } as unknown as ShopifyListingsSettings;
 const draft = (id: string, skus: string[]): ScannedProduct => ({ id, title: id, status: "DRAFT", skus, onAnyChannel: false });
 
 describe("Salsify look-ups for drafts", () => {
@@ -75,5 +85,25 @@ describe("sales channel names", () => {
     expect(channelName({ id: "p1", catalog: { ...cat, apps: { nodes: [{ title: "Google & YouTube" }] } }, channels: { nodes: [] } })).toBe("Google & YouTube");
     expect(channelName({ id: "p1", catalog: cat })).toBe(cat.title);
     expect(channelName({ id: "p1", catalog: null })).toBe("p1");
+  });
+});
+
+describe("hiding a deleted product in Salsify", () => {
+  const with_ = (hideProperty: string) => ({ ...settings, salsify: { ...settings.salsify, hideProperty } });
+  it("writes the value to a text property, false to a yes/no one, and keeps the previous values", async () => {
+    Object.assign(salsify, { H1: "Discontinued", H2: "Discontinued" });
+    writes.length = 0;
+    const t = await hideTarget(settings, "key");
+    expect(t).toEqual({ property: "Display on Website", value: "No", label: "Display on Website set to No" });
+    expect(await hideInSalsify(settings, "key", t, ["H1", " H2 "])).toEqual({ H1: ["Discontinued"], H2: ["Discontinued"] });
+    expect(writes).toEqual([["H1", { "Display on Website": "No" }], ["H2", { "Display on Website": "No" }]]);
+    expect((await hideTarget(with_("Web Flag"), "key")).value).toBe(false);
+  });
+  it("a missing property, or a SKU that can't be updated, is an error naming it", async () => {
+    await expect(hideTarget(with_("Nope"), "key")).rejects.toThrow('Salsify has no property "Nope"');
+    const t = await hideTarget(settings, "key");
+    salsify.LOCKED = "Discontinued";
+    await expect(hideInSalsify(settings, "key", t, ["H1", "LOCKED"])).rejects.toThrow(/^LOCKED: .*can't edit/);
+    await expect(hideInSalsify(settings, "key", t, ["MISSING"])).rejects.toThrow("MISSING: not in Salsify");
   });
 });

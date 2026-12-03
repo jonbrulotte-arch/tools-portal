@@ -1,7 +1,7 @@
 The Shopify Listing Manager keeps our stores' product listings tidy, on a schedule:
 
 - **Group 1: active products on no sales channel.** A product whose status is *Active* but which is on no sales channel can't be seen or bought anywhere. The tool adds it to the store's chosen channels, normally **Online Store**, **Facebook & Instagram**, **Shop** and **Google & YouTube**. This is the same as Shopify's *Include in sales channels*.
-- **Group 2: draft products discontinued in Salsify.** A product whose status is *Draft*, and whose **every** SKU is *Discontinued* in Salsify (the *Inventory Status* property), is **deleted** from the store.
+- **Group 2: draft products discontinued in Salsify.** A product whose status is *Draft*, and whose **every** SKU is *Discontinued* in Salsify (the *Inventory Status* property), is **deleted** from the store. Just before, the tool sets **Display on Website** to **No** in Salsify for each of its SKUs, so Salsify doesn't publish it again.
 
 It never touches a product with a SKU on the [exclusion list](#exclusions), and it never touches archived products.
 
@@ -46,9 +46,11 @@ All of these must be true:
 3. **Every** SKU is in Salsify with the *Discontinued* value. If one size of a product is still active, the product stays.
 4. None of its SKUs is excluded.
 
+Then, before the product is deleted, **Display on Website** is set to **No** in Salsify for every one of its SKUs. If any SKU can't be updated (for example the Salsify key can't edit products), the product is **not** deleted: it's logged as *Failed* with the reason, and the next run tries again.
+
 A SKU that isn't in Salsify, or has no Inventory Status, keeps its product. If Salsify can't be read at all, the run adds products to channels as usual but deletes nothing, and says why on the Overview.
 
-Before deleting, the tool saves a copy of the product in the Log: title, handle, vendor, type, tags, every variant (SKU, price, barcode) and image links. Deleting can't be undone in Shopify, but the copy is enough to recreate the product.
+Before deleting, the tool saves a copy of the product in the Log: title, handle, vendor, type, tags, every variant (SKU, price, barcode) and image links, plus each SKU's *Display on Website* value before the tool changed it. Deleting can't be undone in Shopify, but the copy is enough to recreate the product and put Salsify back.
 
 ## Log
 

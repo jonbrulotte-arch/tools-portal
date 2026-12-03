@@ -15,7 +15,12 @@ import { formatDateTime } from "@/lib/utils";
 
 const API = "/api/tools/shopify-listings";
 type Filters = { store: string; run: string; action: string; status: string; from: string; to: string; q: string };
-type Snapshot = { handle?: string; vendor?: string; productType?: string; tags?: string[]; variants?: { title: string; sku: string | null; price: string; barcode: string | null }[]; images?: { url: string }[] };
+type Snapshot = { handle?: string; vendor?: string; productType?: string; tags?: string[]; variants?: { title: string; sku: string | null; price: string; barcode: string | null }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null> } };
+/** A SKU's value in Salsify before the tool changed it. */
+const salsifyBefore = (prev: Record<string, string[] | null>, sku: string | null) => {
+  const v = sku ? prev[sku.trim()] : undefined;
+  return v === undefined ? "—" : v === null ? "not in Salsify" : v.filter(Boolean).join(", ") || "(blank)";
+};
 type Row = { id: string; createdAt: string; store: string; productId: string; title: string; skus: string[]; action: "PUBLISH" | "DELETE"; status: string; detail: string | null; error: string | null; actorEmail: string | null; snapshot: Snapshot | null; runId: string | null };
 type Result = { key: string; total: number; pageSize: number; rows: Row[] } | { key: string; error: string };
 
@@ -198,7 +203,8 @@ export function LogClient({ stores, initial }: { stores: { id: string; name: str
                               <th className="pr-6">Variant</th>
                               <th className="pr-6">SKU</th>
                               <th className="pr-6">Price</th>
-                              <th>Barcode</th>
+                              <th className="pr-6">Barcode</th>
+                              {r.snapshot.salsify && <th>{r.snapshot.salsify.property} before</th>}
                             </tr>
                           </thead>
                           <tbody>
@@ -207,7 +213,8 @@ export function LogClient({ stores, initial }: { stores: { id: string; name: str
                                 <td className="pr-6">{v.title}</td>
                                 <td className="pr-6">{v.sku || "—"}</td>
                                 <td className="pr-6">{v.price}</td>
-                                <td>{v.barcode || "—"}</td>
+                                <td className="pr-6">{v.barcode || "—"}</td>
+                                {r.snapshot?.salsify && <td>{salsifyBefore(r.snapshot.salsify.previous, v.sku)}</td>}
                               </tr>
                             ))}
                           </tbody>

@@ -365,6 +365,26 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }:
             </Select>
             <p className="mt-1 text-xs text-gray-500">Only people who saved a Salsify key in My Profile are listed. A run someone starts uses their own key when they have one.</p>
           </div>
+          <div className="space-y-3 rounded-lg border border-gray-200 p-4 sm:col-span-2">
+            <label className="flex items-center gap-3 text-sm text-gray-700">
+              <Switch checked={s.salsify.hideOnDelete} onCheckedChange={(v) => setS({ ...s, salsify: { ...s.salsify, hideOnDelete: v } })} /> Before deleting a product, update Salsify so it isn&apos;t published again
+            </label>
+            {s.salsify.hideOnDelete && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label>Property to set</Label>
+                  <Input value={s.salsify.hideProperty} onChange={(e) => setS({ ...s, salsify: { ...s.salsify, hideProperty: e.target.value } })} />
+                </div>
+                <div>
+                  <Label>Value</Label>
+                  <Input value={s.salsify.hideValue} onChange={(e) => setS({ ...s, salsify: { ...s.salsify, hideValue: e.target.value } })} />
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">
+              Set on every SKU of the product (a yes/no property is set to no). If Salsify can&apos;t be updated, the product isn&apos;t deleted and the next run tries again. The Salsify key used needs edit rights.
+            </p>
+          </div>
         </CardContent>
       </Card>
 

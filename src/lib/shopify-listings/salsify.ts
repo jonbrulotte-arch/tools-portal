@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { iterateSalsifyRecords, plainValue, readSalsifyValues } from "@/lib/salsify";
+import { getSalsifyProperty, iterateSalsifyRecords, plainValue, readSalsifyValues, updateSalsifyProperties } from "@/lib/salsify";
 import { getUserSecret } from "@/lib/user-credentials";
 import type { ShopifyListingsSettings } from "@/lib/settings";
 import { isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
@@ -145,4 +145,38 @@ export async function draftStatuses(s: ShopifyListingsSettings, key: string, pro
     await opts.onProgress?.(done, drafts.length);
   });
   return out;
+}
+
+/** What a property is set to so Salsify stops publishing a product: false for a yes/no property, else the text. */
+export type HideTarget = { property: string; value: string | boolean; label: string };
+
+/** Works out how to write the "hide" value (once per run): the property must exist in Salsify. */
+export async function hideTarget(s: ShopifyListingsSettings, key: string): Promise<HideTarget> {
+  const property = s.salsify.hideProperty.trim();
+  const text = s.salsify.hideValue.trim();
+  if (!property || !text) throw new Error("The Salsify property and value to set before deleting aren't set (Settings → Salsify).");
+  const info = await getSalsifyProperty(key, s.salsify.orgId, property);
+  if (!info) throw new Error(`Salsify has no property "${property}"`);
+  const yesNo = /bool/i.test(info.dataType ?? "");
+  return { property, value: yesNo ? false : text, label: `${property} set to ${yesNo ? "No" : text}` };
+}
+
+/**
+ * Sets the hide property on every SKU of a product before it's deleted, keeping each SKU's previous values.
+ * Throws, naming the SKU, at the first that can't be updated (the product must then not be deleted).
+ */
+export async function hideInSalsify(s: ShopifyListingsSettings, key: string, target: HideTarget, skus: string[], wait: Wait = sleep): Promise<Record<string, string[] | null>> {
+  const previous: Record<string, string[] | null> = {};
+  for (const raw of skus) {
+    const sku = raw.trim();
+    if (!sku) continue;
+    try {
+      previous[sku] = await readWithRetry(key, s.salsify.orgId, sku, target.property, wait);
+      if (previous[sku] === null) throw new Error("not in Salsify");
+      await updateSalsifyProperties(key, s.salsify.orgId, sku, { [target.property]: target.value }, wait);
+    } catch (err) {
+      throw new Error(`${sku}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return previous;
 }

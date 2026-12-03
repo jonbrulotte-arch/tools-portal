@@ -7,7 +7,8 @@ import { isDue } from "@/lib/timezone";
 import { classify, isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 import { connectionFor } from "@/lib/shopify-listings/stores";
 import { deleteProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
-import { draftStatuses, resolveListingsKey, salsifyStatuses } from "@/lib/shopify-listings/salsify";
+import { draftStatuses, hideInSalsify, hideTarget, resolveListingsKey, salsifyStatuses, type HideTarget } from "@/lib/shopify-listings/salsify";
+import type { ShopifyListingsSettings } from "@/lib/settings";
 
 // One run per store: read every active and draft product, classify them, then publish (Group 1) and delete
 // (Group 2, capped) — or, in preview, only record what would happen. Every change is a ListingChange row and an
@@ -95,6 +96,25 @@ export async function runListingStore(storeId: string, opts: RunOptions): Promis
   return run.id;
 }
 
+/**
+ * How a run updates Salsify before deleting (null when that's turned off). The property is looked up once, on the
+ * first delete; if that fails, every delete in the run fails with the reason.
+ */
+type Hider = { s: ShopifyListingsSettings; key: string; target: () => Promise<HideTarget> } | null;
+function makeHider(s: ShopifyListingsSettings, key: string): Hider {
+  if (!s.salsify.hideOnDelete) return null;
+  let found: Promise<HideTarget> | null = null;
+  return {
+    s,
+    key,
+    target: () => {
+      found ??= hideTarget(s, key);
+      return found;
+    },
+  };
+}
+const hideText = (s: ShopifyListingsSettings) => (s.salsify.hideOnDelete ? `, and set ${s.salsify.hideProperty} to ${s.salsify.hideValue} in Salsify` : "");
+
 type Counts = { scanned: number; published: number; deleted: number; held: number; excluded: number; failed: number };
 
 async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | "LIVE", actor: Actor) {
@@ -131,10 +151,12 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
 
     // 2. Inventory Status for the drafts that could be deleted (an error leaves every draft alone)
     let statuses: SalsifyStatuses = new Map();
+    let salsifyKey: string | null = null;
     if (products.some(isDraft)) {
       await setPhase("Checking Salsify");
       try {
         const { key } = await resolveListingsKey(s, actor);
+        salsifyKey = key;
         statuses = await draftStatuses(s, key, products, { onProgress: (done, total) => save(`${of(done, total)} draft products`, done === 0) });
       } catch (err) {
         if (err instanceof RunStopped) throw err;
@@ -192,10 +214,10 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
         continue;
       }
       if (mode === "PREVIEW") {
-        await prisma.listingChange.create({ data: { ...base(p), action: "DELETE", status: "PREVIEW", detail: "Would delete: draft, every SKU discontinued in Salsify" } });
+        await prisma.listingChange.create({ data: { ...base(p), action: "DELETE", status: "PREVIEW", detail: `Would delete: draft, every SKU discontinued in Salsify${hideText(s)}` } });
         continue;
       }
-      await deleteOne(conn, store, runId, p, actor, counts, base(p));
+      await deleteOne(conn, store, runId, p, actor, counts, base(p), salsifyKey ? makeHider(s, salsifyKey) : null);
     }
 
     await prisma.listingRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", phase: null, progress: null, error: notes.join(" ") || null, finishedAt: new Date() } });
@@ -213,16 +235,31 @@ type Conn = ReturnType<typeof connectionFor>;
 type Base = { runId: string | null; storeId: string; productId: string; title: string; skus: string[]; actorEmail: string };
 
 /** Snapshot, then delete; a failed snapshot means no delete. Returns the change row's id. */
-async function deleteOne(conn: Conn, store: ListingStore, runId: string | null, p: ScannedProduct, actor: Actor, counts: Counts, base: Base, existingChangeId?: string) {
+async function deleteOne(conn: Conn, store: ListingStore, runId: string | null, p: ScannedProduct, actor: Actor, counts: Counts, base: Base, hider: Hider, existingChangeId?: string) {
   const write = (data: { status: "DONE" | "FAILED"; detail: string; error?: string; snapshot?: Prisma.InputJsonValue }) =>
     existingChangeId ? prisma.listingChange.update({ where: { id: existingChangeId }, data: { ...data, actorEmail: actor.email } }) : prisma.listingChange.create({ data: { ...base, action: "DELETE", ...data } });
-  let snapshot: Awaited<ReturnType<typeof productSnapshot>> = null;
+  let snapshot: (NonNullable<Awaited<ReturnType<typeof productSnapshot>>> & { salsify?: { property: string; previous: Record<string, string[] | null> } }) | null = null;
+  let hidden = "";
   try {
     snapshot = await productSnapshot(conn, p.id);
     if (!snapshot) throw new Error("The product no longer exists");
+    // Salsify first, so a deleted product isn't published again; if this fails the product stays in Shopify
+    if (hider) {
+      let target: HideTarget;
+      try {
+        target = await hider.target();
+        const previous = await hideInSalsify(hider.s, hider.key, target, p.skus);
+        snapshot.salsify = { property: target.property, previous };
+        hidden = `; ${target.label} in Salsify`;
+        await audit(actor, "shopify_listings.salsify_hidden", true, store.id, { runId, productId: p.id, title: p.title, property: target.property, value: target.value, previous });
+      } catch (err) {
+        await audit(actor, "shopify_listings.salsify_hidden", false, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, error: errorMessage(err) });
+        throw new Error(`Not deleted: Salsify couldn't be updated (${errorMessage(err)})`);
+      }
+    }
     await deleteProduct(conn, p.id);
     counts.deleted++;
-    await write({ status: "DONE", detail: "Deleted: draft, every SKU discontinued in Salsify", snapshot: snapshot as unknown as Prisma.InputJsonValue });
+    await write({ status: "DONE", detail: `Deleted: draft, every SKU discontinued in Salsify${hidden}`, snapshot: snapshot as unknown as Prisma.InputJsonValue });
     await audit(actor, "shopify_listings.deleted", true, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, handle: snapshot.handle });
   } catch (err) {
     counts.failed++;
@@ -245,6 +282,7 @@ export async function releaseHeld(runId: string, actor: Actor) {
   const s = await getSetting("shopifyListings");
   const exclusions = new Set((await prisma.listingExclusion.findMany({ select: { sku: true } })).map((e) => normSku(e.sku)));
   const { key } = await resolveListingsKey(s, actor);
+  const hider = makeHider(s, key);
   const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0 };
   let skipped = 0;
   for (const h of held) {
@@ -257,7 +295,7 @@ export async function releaseHeld(runId: string, actor: Actor) {
       await prisma.listingChange.update({ where: { id: h.id }, data: { status: "FAILED", error: `Not deleted when released: ${why}`, actorEmail: actor.email } });
       continue;
     }
-    await deleteOne(conn, run.store, runId, p, actor, counts, { runId, storeId: run.storeId, productId: p.id, title: p.title, skus: p.skus, actorEmail: actor.email }, h.id);
+    await deleteOne(conn, run.store, runId, p, actor, counts, { runId, storeId: run.storeId, productId: p.id, title: p.title, skus: p.skus, actorEmail: actor.email }, hider, h.id);
   }
   await prisma.listingRun.update({ where: { id: runId }, data: { deleted: { increment: counts.deleted }, failed: { increment: counts.failed + skipped }, held: 0 } });
   await audit(actor, "shopify_listings.held_released", true, run.storeId, { runId, deleted: counts.deleted, failed: counts.failed, skipped });

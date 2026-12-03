@@ -20,6 +20,7 @@ vi.mock("@/lib/shopify/client", async (orig) => ({
       return { publishablePublish: { userErrors: [] } };
     }
     if (query.includes("productDelete")) {
+      events.push(`delete ${vars.id}`);
       shop.deleted.push(vars.id as string);
       shop.products = shop.products.filter((p) => p.id !== vars.id);
       return { productDelete: { deletedProductId: vars.id, userErrors: [] } };
@@ -42,12 +43,19 @@ vi.mock("@/lib/shopify/client", async (orig) => ({
   }),
 }));
 const salsify: Record<string, string> = {};
+const events: string[] = [];
+const salsifyWrite = { fail: null as string | null, dataType: "enumerated" as string | null };
 const onSalsifyRead = { fn: null as null | ((sku: string) => Promise<void>) };
 vi.mock("@/lib/salsify", async (orig) => ({
   ...(await orig<typeof import("@/lib/salsify")>()),
   readSalsifyValues: vi.fn(async (_k: string, _o: string, sku: string) => {
     await onSalsifyRead.fn?.(sku);
     return sku in salsify ? [salsify[sku]] : null;
+  }),
+  getSalsifyProperty: vi.fn(async (_k: string, _o: string, id: string) => (salsifyWrite.dataType ? { id, name: id, dataType: salsifyWrite.dataType, multiValued: false } : null)),
+  updateSalsifyProperties: vi.fn(async (_k: string, _o: string, sku: string, props: Record<string, unknown>) => {
+    if (salsifyWrite.fail === sku) throw new Error("The Salsify key can't edit product " + sku);
+    events.push(`salsify ${sku} ${JSON.stringify(props)}`);
   }),
 }));
 vi.mock("@/lib/user-credentials", async (orig) => ({ ...(await orig<typeof import("@/lib/user-credentials")>()), getUserSecret: vi.fn(async () => "salsify-key") }));
@@ -66,7 +74,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await prisma.listingExclusion.deleteMany();
     await prisma.listingExclusion.create({ data: { sku: "EX1" } });
     const user = await prisma.user.findFirst();
-    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" } });
     storeId = (
       await prisma.listingStore.create({
         data: { name: "Test", shopDomain: "test.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", channelIds: ["gid://shopify/Publication/1", "gid://shopify/Publication/2"], channelNames: ["Online Store", "Shop"], maxDeletesPerRun: 1 },
@@ -75,6 +83,9 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     shop.published = [];
     shop.deleted = [];
     onSalsifyRead.fn = null;
+    events.length = 0;
+    salsifyWrite.fail = null;
+    salsifyWrite.dataType = "enumerated";
     shop.products = [
       { id: "gid://shopify/Product/1", title: "Hidden", status: "ACTIVE", skus: ["A1"], channels: 0 },
       { id: "gid://shopify/Product/2", title: "Listed", status: "ACTIVE", skus: ["A2"], channels: 2 },
@@ -114,8 +125,15 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     expect(await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: "DONE", published: 1, deleted: 1, held: 1, failed: 0 });
     expect(shop.published).toEqual([{ id: "gid://shopify/Product/1", input: [{ publicationId: "gid://shopify/Publication/1" }, { publicationId: "gid://shopify/Publication/2" }] }]);
     expect(shop.deleted).toEqual(["gid://shopify/Product/3"]);
+    // Salsify is updated for every SKU before the product is deleted
+    expect(events).toEqual([
+      'salsify D1 {"Display on Website":"No"}',
+      'salsify D2 {"Display on Website":"No"}',
+      "delete gid://shopify/Product/3",
+    ]);
     const del = await prisma.listingChange.findFirstOrThrow({ where: { runId, status: "DONE", action: "DELETE" } });
-    expect(del.snapshot).toMatchObject({ title: "Gone", handle: "gone", variants: [{ sku: "D1" }, { sku: "D2" }], images: [{ url: "https://cdn/x.jpg" }] });
+    expect(del.snapshot).toMatchObject({ title: "Gone", handle: "gone", variants: [{ sku: "D1" }, { sku: "D2" }], images: [{ url: "https://cdn/x.jpg" }], salsify: { property: "Display on Website", previous: { D1: ["Discontinued"], D2: ["Discontinued"] } } });
+    expect(del.detail).toMatch(/Display on Website set to No in Salsify/);
     expect(await prisma.auditLog.count({ where: { action: "shopify_listings.deleted", targetId: storeId } })).toBeGreaterThanOrEqual(1);
 
     // releasing re-checks each held product: still a draft, every SKU discontinued, not excluded
@@ -126,7 +144,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
 
   it("a Salsify failure leaves every draft alone", async () => {
     await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
-    await setSetting("shopifyListings", { salsify: { orgId: "", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" } });
     const runId = await runListingStore(storeId, { actor, trigger: "manual" });
     const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
     expect(run).toMatchObject({ status: "DONE", published: 1, deleted: 0 });
@@ -160,5 +178,27 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     // Stop on a run that's still responding only asks it to stop
     expect(await stopListingRun(fresh.id, actor)).toEqual({ stopped: false });
     expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: fresh.id } })).stopRequestedBy).toBe("tester");
+  });
+
+  it("a product whose SKUs can't all be updated in Salsify isn't deleted", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE", maxDeletesPerRun: 5 } });
+    salsifyWrite.fail = "D2";
+    salsifyWrite.dataType = "boolean";
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    expect(shop.deleted).toEqual(["gid://shopify/Product/6"]);
+    expect(events).toContain('salsify D5 {"Display on Website":false}'); // a yes/no property is set to false
+    const failed = await prisma.listingChange.findFirstOrThrow({ where: { runId, productId: "gid://shopify/Product/3" } });
+    expect(failed.status).toBe("FAILED");
+    expect(failed.error).toMatch(/Not deleted: Salsify couldn't be updated \(D2:/);
+  });
+
+  it("preview and the switch turned off don't write to Salsify", async () => {
+    await runListingStore(storeId, { actor, trigger: "manual" });
+    expect(events).toEqual([]);
+    expect((await prisma.listingChange.findFirstOrThrow({ where: { productId: "gid://shopify/Product/3" } })).detail).toMatch(/set Display on Website to No in Salsify/);
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: false, hideProperty: "Display on Website", hideValue: "No" } });
+    await runListingStore(storeId, { actor, trigger: "manual" });
+    expect(events).toEqual(["delete gid://shopify/Product/3"]);
   });
 });

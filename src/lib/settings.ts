@@ -200,6 +200,13 @@ export type ShopifyListingsSettings = {
     /** The property (case-sensitive) and the value meaning the product is discontinued (case-insensitive). */
     property: string;
     discontinuedValue: string;
+    /**
+     * Before a product is deleted, set this property to this value on every one of its SKUs (so Salsify doesn't
+     * publish it again). A boolean property gets false. If the update fails, the product isn't deleted.
+     */
+    hideOnDelete: boolean;
+    hideProperty: string;
+    hideValue: string;
   };
 };
 
@@ -332,7 +339,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
   shopifyListings: {
     // off until a store is set up; daily at 5 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
-    salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued" },
+    salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No" },
   },
 };
 

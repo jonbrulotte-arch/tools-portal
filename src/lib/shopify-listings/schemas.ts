@@ -18,7 +18,10 @@ export const listingsSettingsSchema = z.object({
     keyUserId: z.string().max(100).nullable(),
     property: z.string().min(1, "The Salsify property is required").max(200),
     discontinuedValue: z.string().min(1, "The Discontinued value is required").max(200),
-  }),
+    hideOnDelete: z.boolean(),
+    hideProperty: z.string().max(200),
+    hideValue: z.string().max(200),
+  }).refine((v) => !v.hideOnDelete || (v.hideProperty.trim() && v.hideValue.trim()), { message: "Enter the Salsify property and value to set when a product is deleted", path: ["hideProperty"] }),
 });
 
 export const runStartSchema = z.object({

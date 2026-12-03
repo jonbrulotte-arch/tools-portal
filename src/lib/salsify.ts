@@ -263,7 +263,7 @@ export async function updateSalsifyProduct(apiKey: string, orgId: string, partNu
 }
 
 /** Sets several properties on a product in one PUT (each property's values are replaced). Same retries as above. */
-export async function updateSalsifyProperties(apiKey: string, orgId: string, partNumber: string, properties: Record<string, string | string[]>, wait: Wait = sleep) {
+export async function updateSalsifyProperties(apiKey: string, orgId: string, partNumber: string, properties: Record<string, string | string[] | boolean>, wait: Wait = sleep) {
   const path = `/orgs/${encodeURIComponent(orgId)}/products/${encodeURIComponent(partNumber)}`;
   for (let attempt = 0; ; attempt++) {
     let res: Response;
