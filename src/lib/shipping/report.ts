@@ -6,7 +6,7 @@ import { getSetting, type ShippingRatesSettings } from "@/lib/settings";
 import { cityPoint, distanceMiles, estimateZone, fitZoneBands, nearestZip, NON_CONTIGUOUS, zipPoint, type ZoneBands } from "@/lib/shipping/geo";
 import { upsTier, uspsTier } from "@/lib/shipping/weights";
 import { normChannel, packageChannel } from "@/lib/shipping/channel-filter";
-import { bandIndex, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
+import { bandIndex, clearMixCache, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { mergeItems, orderRefFrom, parseItemsArray, type OrderItem } from "@/lib/shipping/order-items";
 
 // Turns the "Ship Cost History" export (UPS invoice lines + USPS labels) into per-package
@@ -133,6 +133,10 @@ export async function processReport(reportId: string, file: Buffer) {
     const { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages, orderItems } = await parseReport(file, settings, async (rows) => {
       await prisma.shippingReport.update({ where: { id: reportId }, data: { progress: rows } });
     });
+    // the packages and order items first: the report turns READY only once everything that reads it is in place
+    // (otherwise the blended cost could build, and cache, its mix from a part-saved report)
+    await savePackages(reportId, packages);
+    await saveOrderItems(reportId, orderItems);
     await prisma.$transaction([
       prisma.shippingHistoryAgg.deleteMany({ where: { reportId } }),
       prisma.shippingHistoryAgg.createMany({ data: aggregates.map((a) => ({ ...a, reportId })) }),
@@ -141,8 +145,7 @@ export async function processReport(reportId: string, file: Buffer) {
         data: { status: "READY", rowCount: summary.rows, progress: summary.rows, summary: summary as unknown as Prisma.InputJsonValue, dateFrom, dateTo, finishedAt: new Date() },
       }),
     ]);
-    await savePackages(reportId, packages);
-    await saveOrderItems(reportId, orderItems);
+    clearMixCache();
     // orders without items in the export: Mango's order search, without holding up the report
     void import("@/lib/shipping/mango-orders").then((m) => m.fillOrderItems(reportId)).catch((err) => console.error("[shipping] Mango order search failed", err));
     await saveShipmentOrigins(shipmentOrigins).catch((err) => console.error("[shipping] couldn't save shipment origins", err));

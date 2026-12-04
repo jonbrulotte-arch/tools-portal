@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
 import { costReportXlsx } from "../helpers/cost-report";
 
@@ -110,6 +110,28 @@ describe.skipIf(!enabled)("cost report orders (database)", async () => {
     expect(on.shipments - off.shipments).toBe(1);
     expect(off.filter).toBeUndefined();
     await setSetting("shippingRates", { blend: { ...s.blend, warranty: true } });
+  });
+
+  it("a report turns READY only after its packages and order items are saved", async () => {
+    const id = (await prisma.shippingReport.create({ data: { fileName: "timing.xlsx" } })).id;
+    const status = () => prisma.shippingReport.findUniqueOrThrow({ where: { id }, select: { status: true } }).then((r) => r.status);
+    const seen: string[] = [];
+    // note the report's status when each table is written, then write as usual
+    for (const [name, table] of [["packages", prisma.shippingPackage], ["items", prisma.shippingOrderItem]] as const) {
+      const write = table.createMany.bind(table) as (...a: unknown[]) => Promise<unknown>;
+      vi.spyOn(table, "createMany").mockImplementation((async (...a: unknown[]) => {
+        seen.push(`${name}:${await status()}`);
+        return write(...a);
+      }) as never);
+    }
+    try {
+      await processReport(id, await report());
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(seen).toEqual(["packages:RUNNING", "items:RUNNING"]);
+    expect(await status()).toBe("READY");
+    await prisma.shippingReport.delete({ where: { id } });
   });
 
   it("a report imported before order items were read keeps the inventory page's shipments", async () => {

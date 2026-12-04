@@ -303,6 +303,10 @@ export function aggFromPackages(
 
 const MIX_CACHE_MS = 10 * 60_000;
 const mixCache = new Map<string, { at: number; mix: MixData | null }>();
+/** Drops the cached mix (a new cost report just became the newest READY one). */
+export function clearMixCache() {
+  mixCache.clear();
+}
 
 /**
  * Mixes from the newest processed cost report, or null if there isn't one. With the channel filter on (Settings), from
