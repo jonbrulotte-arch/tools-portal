@@ -43,6 +43,7 @@ type Initial = {
   schedule: ShippingSchedule;
   mangoImport: MangoImportSettings;
   mangoInventory: MangoInventorySettings;
+  mangoOrders: { enabled: boolean; url: string };
   salsifyPush: SalsifyPushSettings;
   productRates: ProductRatesSettings;
   blend: BlendSettings;
@@ -182,6 +183,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
   const [mangoImport, setMangoImport] = useState(initial.mangoImport);
   const [productRates, setProductRates] = useState(initial.productRates);
   const [mangoInventory, setMangoInventory] = useState(initial.mangoInventory);
+  const [mangoOrders, setMangoOrders] = useState(initial.mangoOrders);
   const [invPart, setInvPart] = useState("");
   const [salsifyPush, setSalsifyPush] = useState(initial.salsifyPush);
   const [blend, setBlend] = useState(initial.blend);
@@ -218,6 +220,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           mangoImport,
           productRates,
           mangoInventory,
+          mangoOrders,
           salsifyPush,
           blend,
           businessChannels,
@@ -574,7 +577,7 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
         <CardHeader>
           <CardTitle>Mango inventory</CardTitle>
           <CardDescription>
-            Reads each product&apos;s stock per warehouse, and its last month of shipments, from Mango&apos;s inventory page. The blended shipping cost uses them to weight Las Vegas and Groveport. Covers the products on the Salsify list (Products tab). Product quote also reads its part live.
+            Reads each product&apos;s stock per warehouse, and its last month of shipments, from Mango&apos;s inventory page. A product&apos;s shipments come mainly from the cost report&apos;s orders; the inventory page adds the ones too new to be in a cost report, and its stock weights Las Vegas and Groveport for products that haven&apos;t shipped. Covers the products on the Salsify list (Products tab). Product quote also reads its part live.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -677,6 +680,19 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           </div>
           <TestResult carrier="INVENTORY" />
           <TestResult carrier="INVENTORY_RUN" />
+          <div className="space-y-2 border-t border-gray-200 pt-4">
+            <label className="flex items-center gap-3 text-sm text-gray-700">
+              <Switch checked={mangoOrders.enabled} onCheckedChange={(v) => setMangoOrders({ ...mangoOrders, enabled: v })} />
+              Look up orders the cost report has no items for
+            </label>
+            <div>
+              <Label htmlFor="orders-url">Mango order search page</Label>
+              <Input id="orders-url" value={mangoOrders.url} onChange={(e) => setMangoOrders({ ...mangoOrders, url: e.target.value })} className="font-mono text-xs" disabled={!mangoOrders.enabled} />
+              <p className="mt-1 max-w-3xl text-xs text-gray-500">
+                Without the ?search=… part. After each cost report import, orders whose items the export didn&apos;t carry are looked up here by SO number (up to 1,000 per report, counted channels only), so their boxes still count toward the right products. Only the SO, tracking number and items are read; the order&apos;s address and customer name are ignored. Warranty orders aren&apos;t in Mango.
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -731,6 +747,13 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
             </p>
           </div>
           <ChannelPicker value={blend.channels ?? { enabled: false, include: [] }} onChange={(channels) => setBlend({ ...blend, channels })} />
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <Switch checked={blend.warranty !== false} onCheckedChange={(v) => setBlend({ ...blend, warranty: v })} />
+            Count warranty replacements (WARRORD orders)
+          </label>
+          <p className="-mt-2 max-w-3xl text-xs text-gray-500">
+            Warranty boxes are in the cost report but not in Mango&apos;s orders or inventory pages, so they can&apos;t be tied to a product. This only decides whether they count in each warehouse&apos;s zone mix, carrier mix and UPS surcharges (and the reality check). Re-import the cost report for older reports to know which boxes are warranty.
+          </p>
         </CardContent>
       </Card>
 

@@ -28,7 +28,8 @@ Five sources feed the blended cost. Prices come from the carriers; everything th
 | UPS Rating API and Endicia (USPS) | Live prices per product, from each warehouse to each zone, for USPS Ground Advantage, UPS Ground commercial and UPS Ground residential. UPS prices are each warehouse's negotiated rates, quoted on its own account. | Weekly (Products run) |
 | Quote runs (the rate chart) | Prices for every warehouse × zone × weight × service (about 4,500), used where a product quote is missing and by the reality check | Weekly |
 | Mango cost reports (Ship Cost History) | What we actually paid for every package: UPS invoice lines and USPS labels, with warehouse, zone, weight, home or business, and who paid | Weekly import of the last 90 days |
-| Mango inventory page | Each product's stock per warehouse and its orders last month with tracking numbers | Daily |
+| Mango cost reports: orders | Which products were on each order, for every box of the order (Mango's order search fills in orders the export has no items for) | With each cost report import |
+| Mango inventory page | Each product's stock per warehouse, and its shipments newer than the cost report | Daily |
 
 **What counts as "our shipping".** From the cost reports the tool keeps only packages **we paid for**, shipped UPS Ground or USPS Ground Advantage to zones 2–8. It leaves out third-party and collect shipments (the customer chose the carrier and paid), other UPS services, Alaska, Hawaii and territories, voided labels, and packages it can't place in a warehouse.
 
@@ -68,7 +69,7 @@ The warehouse share says how a product's orders divide between Las Vegas and Gro
 
 | # | Rule | Share used | Shown as |
 | --- | --- | --- | --- |
-| 1 | 5 or more shipments we paid for last month (UPS and USPS) | Their split, e.g. 11 Groveport and 3 Las Vegas → 79% / 21% | Own shipments |
+| 1 | 5 or more shipments we paid for (UPS and USPS), over the cost report's period plus newer ones | Their split, e.g. 11 Groveport and 3 Las Vegas → 79% / 21% | Own shipments |
 | 2 | Stocked in one warehouse only | 100% from there | One warehouse (may understate) |
 | 3 | Stocked in both | 100% from the warehouse with most of the stock (equal stock → company split) | Most stock (may understate) |
 | 4 | Not stocked, 1–4 shipments we paid for | Their split | Few shipments |
@@ -102,7 +103,7 @@ Within a cell:
 
 The **USPS share** comes from the first of these that applies:
 
-1. **The product's own split**, if it had at least 5 shipments **we paid for** last month. For example 3 USPS and 7 UPS gives 30% USPS.
+1. **The product's own split**, if it had at least 5 shipments **we paid for** (over the cost report's period, plus newer ones). For example 3 USPS and 7 UPS gives 30% USPS.
     - **Collect and third-party UPS shipments are left out.** The customer chose UPS and paid for it, so they say nothing about our choice. Who paid comes from the UPS invoice lines in the cost report.
     - UPS shipments not yet on an imported invoice (invoices lag a few weeks) can't be checked yet. They count at the product's checked split: if 10 of its 11 checked UPS shipments were collect, only 1 in 11 of the unchecked ones counts as ours. With nothing checked yet, they all count as ours.
 2. **The warehouse's split at this weight:** the share of that warehouse's packages in the product's weight band that went USPS. Bands: under 1 lb, 1–5, 5–10, 10–20, 20–50, 50–150 lb, by the product's **USPS** billable weight (its real weight class). A warehouse needs 20 packages in the band; otherwise the company's split for the band is used.

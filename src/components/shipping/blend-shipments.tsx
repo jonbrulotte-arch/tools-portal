@@ -40,24 +40,36 @@ const COUNTED: Record<ProductShipment["counted"], { label: string; variant: "suc
   collect: { label: "Collect: not counted", variant: "secondary", title: "Billed to the customer's or a third party's UPS account: they chose the carrier" },
   "not-placed": { label: "Not placed", variant: "secondary", title: "FedEx, freight, or not in an imported cost report yet" },
   "other-channel": { label: "Other channel: not counted", variant: "secondary", title: "The channel filter (Settings) doesn't count this channel" },
+  "not-in-report": { label: "Not in a cost report yet", variant: "secondary", title: "Shipped after the newest cost report ends, so its channel isn't known yet: counted once a newer cost report is imported" },
+};
+
+const SOURCE: Record<string, { label: string; title: string }> = {
+  report: { label: "Cost report", title: "A box of an order in the cost report whose items include this product" },
+  search: { label: "Order search", title: "A box of an order in the cost report; its items came from Mango's order search" },
+  inventory: { label: "Inventory page", title: "From Mango's inventory page: shipped after the cost report ends, or billed collect (the report keeps only what we paid for)" },
 };
 
 function ProductShipments({ data, name }: { data: BlendShipments; name: (c: string) => string }) {
   const list = data.product.shipments;
   const count = (k: ProductShipment["counted"]) => list.filter((s) => s.counted === k).length;
   const pending = count("pending");
+  const fromSource = (k: string) => list.filter((s) => (s.source ?? "inventory") === k).length;
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-semibold text-gray-900">This product&apos;s shipments last month</h4>
+      <h4 className="text-sm font-semibold text-gray-900">This product&apos;s shipments {data.product.period ? `(${data.product.period}, plus newer ones from Mango)` : "last month"}</h4>
       {!data.product.listKept ? (
         <Alert variant="info">This product&apos;s inventory was read before shipments were kept one by one. Read inventory again (Products → Read inventory now, or wait for the nightly read) to list them.</Alert>
       ) : (
         <>
           <p className="text-xs text-gray-500">
-            {n(list.length)} in Mango{data.product.readAt ? ` (read ${formatDateTime(data.product.readAt)})` : ""}: {n(count("ours"))} counted as ours
+            {data.product.period
+              ? `${n(list.length)}: ${n(fromSource("report") + fromSource("search"))} boxes of cost report orders with this product${fromSource("search") ? ` (${n(fromSource("search"))} found with Mango's order search)` : ""}${fromSource("inventory") ? `, ${n(fromSource("inventory"))} from Mango's inventory page${data.product.readAt ? ` (read ${formatDateTime(data.product.readAt)})` : ""}` : ""}`
+              : `${n(list.length)} in Mango${data.product.readAt ? ` (read ${formatDateTime(data.product.readAt)})` : ""}`}
+            : {n(count("ours"))} counted as ours
             {pending ? `, ${n(pending)} not invoiced yet (counted at ${data.product.pendingRate == null ? "100%" : pct(data.product.pendingRate)})` : ""}
             {count("collect") ? `, ${n(count("collect"))} collect/third-party (not counted)` : ""}
             {count("other-channel") ? `, ${n(count("other-channel"))} from channels the filter doesn't count` : ""}
+            {count("not-in-report") ? `, ${n(count("not-in-report"))} not in a cost report yet` : ""}
             {count("not-placed") ? `, ${n(count("not-placed"))} not placed in a warehouse` : ""}. Paid, zone and weight come from the cost report when the package is in it.
           </p>
           <TableWrap className="[&_td]:px-2.5 [&_th]:px-2.5 [&_td]:text-xs">
@@ -71,6 +83,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                 <Th>Warehouse</Th>
                 <Th>Carrier</Th>
                 <Th>Counted</Th>
+                <Th>Source</Th>
                 <Th className="text-right" title="Units of this product in the order">
                   Qty
                 </Th>
@@ -96,6 +109,9 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                     </Badge>
                     {s.customerFreight != null && s.counted !== "other-channel" && s.counted !== "collect" && <ExpeditedBadge paid={s.customerFreight} method={data.expedited} />}
                   </Td>
+                  <Td className="whitespace-nowrap text-gray-500" title={SOURCE[s.source ?? "inventory"].title}>
+                    {SOURCE[s.source ?? "inventory"].label}
+                  </Td>
                   <Td className="text-right tabular-nums">{s.qty ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.zone ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.billedWeight ?? "—"}</Td>
@@ -105,7 +121,7 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                   </Td>
                 </Tr>
               ))}
-              {!list.length && <EmptyRow colSpan={13}>No shipments last month.</EmptyRow>}
+              {!list.length && <EmptyRow colSpan={14}>{data.product.period ? "No shipments in the cost report or since." : "No shipments last month."}</EmptyRow>}
             </tbody>
           </TableWrap>
         </>

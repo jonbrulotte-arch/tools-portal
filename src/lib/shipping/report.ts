@@ -7,6 +7,7 @@ import { cityPoint, distanceMiles, estimateZone, fitZoneBands, nearestZip, NON_C
 import { upsTier, uspsTier } from "@/lib/shipping/weights";
 import { normChannel, packageChannel } from "@/lib/shipping/channel-filter";
 import { bandIndex, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
+import { mergeItems, orderRefFrom, parseItemsArray, type OrderItem } from "@/lib/shipping/order-items";
 
 // Turns the "Ship Cost History" export (UPS invoice lines + USPS labels) into per-package
 // costs, then into totals by carrier / service / origin / zone / weight tier.
@@ -68,9 +69,12 @@ export type OrderRefs = {
   destCompany: string | null;
   /** What the customer paid for expedited shipping (the export's optional "freight" column), when over $0. */
   customerFreight: number | null;
+  /** The Mango order (SO, else the ORD/WARRORD number in the UPS references) and whether it's a warranty replacement. */
+  orderRef: string | null;
+  warranty: boolean;
 };
-const REF_COLUMNS: Record<Exclude<keyof OrderRefs, "customerFreight">, string> = { po: "customer_po", so: "so_number", marketplace: "marketplace", channel: "ups_pkgref5", reference: "reference1", shipRef: "ups_shiprefnum1", destCompany: "destinationcompanyname" };
-const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null, customerFreight: null });
+const REF_COLUMNS: Record<Exclude<keyof OrderRefs, "customerFreight" | "orderRef" | "warranty">, string> = { po: "customer_po", so: "so_number", marketplace: "marketplace", channel: "ups_pkgref5", reference: "reference1", shipRef: "ups_shiprefnum1", destCompany: "destinationcompanyname" };
+const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null, customerFreight: null, orderRef: null, warranty: false });
 
 /** A package counted in a report's totals, for the Carrier choice report. */
 /** A package's UPS charges in the surcharge ratio's buckets (null on USPS labels). */
@@ -95,6 +99,8 @@ export type ReportSummary = {
   upsCharges?: Record<string, UpsCharges>;
   /** Per origin and zone, a ZIP in the city we ship to most in that zone (prepaid UPS) — used as the quote destination. */
   suggestedQuoteZips: Record<string, Record<number, string>>;
+  /** Orders whose items came from Mango's order search (the export didn't carry them); set after processing. */
+  orderSearch?: { missing: number; looked: number; found: number; failed: number; error?: string };
 };
 
 function text(v: ExcelJS.CellValue): string {
@@ -124,7 +130,7 @@ export async function processReport(reportId: string, file: Buffer) {
   const settings = await getSetting("shippingRates");
   await prisma.shippingReport.update({ where: { id: reportId }, data: { status: "RUNNING" } });
   try {
-    const { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages } = await parseReport(file, settings, async (rows) => {
+    const { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages, orderItems } = await parseReport(file, settings, async (rows) => {
       await prisma.shippingReport.update({ where: { id: reportId }, data: { progress: rows } });
     });
     await prisma.$transaction([
@@ -136,6 +142,9 @@ export async function processReport(reportId: string, file: Buffer) {
       }),
     ]);
     await savePackages(reportId, packages);
+    await saveOrderItems(reportId, orderItems);
+    // orders without items in the export: Mango's order search, without holding up the report
+    void import("@/lib/shipping/mango-orders").then((m) => m.fillOrderItems(reportId)).catch((err) => console.error("[shipping] Mango order search failed", err));
     await saveShipmentOrigins(shipmentOrigins).catch((err) => console.error("[shipping] couldn't save shipment origins", err));
     return summary;
   } catch (err) {
@@ -148,6 +157,13 @@ export async function processReport(reportId: string, file: Buffer) {
 async function savePackages(reportId: string, packages: PackageRow[]) {
   await prisma.shippingPackage.deleteMany({ where: { reportId } });
   for (let i = 0; i < packages.length; i += 5000) await prisma.shippingPackage.createMany({ data: packages.slice(i, i + 5000).map((p) => ({ ...p, reportId })) });
+}
+
+/** Replaces a report's order items (the products on each Mango order, for a product's own shipments). */
+async function saveOrderItems(reportId: string, orders: Map<string, OrderItem[]>) {
+  await prisma.shippingOrderItem.deleteMany({ where: { reportId } });
+  const rows = [...orders].flatMap(([orderRef, items]) => items.map((i) => ({ reportId, orderRef, partNumber: i.partNumber, qty: i.qty, source: "report" })));
+  for (let i = 0; i < rows.length; i += 5000) await prisma.shippingOrderItem.createMany({ data: rows.slice(i, i + 5000), skipDuplicates: true });
 }
 
 const ORIGIN_RETENTION_DAYS = 120;
@@ -167,6 +183,8 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
   const zipByOrigin = new Map(settings.origins.map((o) => [o.code, o.zip.slice(0, 5)]));
   const ups = new Map<string, UpsPkg>();
   const usps: UspsPkg[] = [];
+  // order → its products (the first line of the order with items wins)
+  const orderItems = new Map<string, OrderItem[]>();
   const skipped: Record<string, number> = {};
   const skip = (why: string) => (skipped[why] = (skipped[why] ?? 0) + 1);
   let rows = 0;
@@ -191,7 +209,18 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       const get = (k: string) => values[col![k]];
       /** Fills the order references still empty from this line (the first line with a value wins). */
       const fillRefs = (refs: OrderRefs) => {
-        for (const [k, c] of Object.entries(REF_COLUMNS) as [Exclude<keyof OrderRefs, "customerFreight">, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
+        for (const [k, c] of Object.entries(REF_COLUMNS) as [Exclude<keyof OrderRefs, "customerFreight" | "orderRef" | "warranty">, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
+        // the Mango order: the SO, else an ORD/WARRORD number in any of the line's references
+        if (!refs.orderRef) {
+          const o = orderRefFrom(refs.so, ["reference1", "reference2", "reference3", "reference4", "ups_shiprefnum1", "ups_shiprefnum2"].map((c) => (c in col! ? text(get(c)) : null)));
+          if (o) Object.assign(refs, o);
+        }
+        // the order's products (Item_ID is our part number); the ItemID/quantity columns when there's no array
+        if (refs.orderRef && !orderItems.has(refs.orderRef)) {
+          let items = "items_array" in col! ? parseItemsArray(text(get("items_array"))) : [];
+          if (!items.length && "itemid" in col!) items = mergeItems([{ partNumber: text(get("itemid")), qty: "quantity" in col! ? num(get("quantity")) : 1 }]);
+          if (items.length) orderItems.set(refs.orderRef, items);
+        }
         // the channel: UPS reference 5, else Mango's Customer_Number (USPS labels carry only the latter; they agree when both exist)
         if (!refs.channel && "customer_number" in col!) refs.channel = text(get("customer_number")).slice(0, 120) || null;
         // a customer-paid expedited charge: the largest on any of the package's lines
@@ -427,5 +456,5 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     const origin = originByZip.get(p.originZip);
     if (p.tracking && origin && p.cost > 0) shipmentOrigins.push({ tracking: p.tracking.replace(/\s/g, ""), origin, carrier: "USPS", billing: "prepaid", shippedAt: p.date ?? null });
   }
-  return { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages };
+  return { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages, orderItems };
 }

@@ -63,6 +63,15 @@ export const shippingSettingsSchema = z
       hour: z.coerce.number().int().min(0).max(23),
       timezone: z.enum(TIMEZONE_IDS),
     }),
+    mangoOrders: z.object({
+      enabled: z.boolean(),
+      url: z
+        .string()
+        .trim()
+        .url("Enter the full address of Mango's order search page")
+        .refine((u) => /^https?:\/\//i.test(u), "Must be an http:// or https:// URL")
+        .refine((u) => !new URL(u).search, "Leave out the ?search=… part; the portal adds the order number"),
+    }).optional(),
     productRates: z.object({
       enabled: z.boolean(),
       listId: z
@@ -89,6 +98,7 @@ export const shippingSettingsSchema = z
         })
         .optional(),
       expedited: z.enum(["net", "full", "exclude"]).optional(),
+      warranty: z.boolean().optional(),
     }),
     quoteZips: z.record(z.string(), z.record(z.string(), z.union([zip, z.literal("")]))),
     uspsMaxLb: z.coerce.number().int().min(1).max(70),

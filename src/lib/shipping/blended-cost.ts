@@ -251,6 +251,8 @@ export type PackageForMix = {
   weightHandling: number | null;
   other: number | null;
   customerFreight: number | null;
+  /** A warranty replacement (WARRORD order); left out when Settings says not to count them. */
+  warranty?: boolean;
 };
 
 /**
@@ -261,6 +263,7 @@ export type PackageForMix = {
 export function aggFromPackages(
   rows: PackageForMix[],
   set: Set<string> | null,
+  skipWarranty = false,
 ): { agg: AggRow[]; upsCharges: Record<string, UpsCharges> | null; kept: number; expedited: BandCounts; paid: Record<string, number[]>; channels: ChannelPaid } {
   const expedited: BandCounts = {};
   const paid: Record<string, number[]> = {};
@@ -271,6 +274,7 @@ export function aggFromPackages(
   const noCharges = (): UpsChargeTotals => ({ packages: 0, freight: 0, fuel: 0, residential: 0, weightHandling: 0, other: 0 });
   for (const p of rows) {
     if (!countsChannel(set, packageChannel(p))) continue;
+    if (skipWarranty && p.warranty) continue;
     kept++;
     addChannelPaid(channels, packageChannel(p), p.origin, p.billedWeight, Math.max(0, p.customerFreight ?? 0));
     if ((p.customerFreight ?? 0) > 0) {
@@ -314,18 +318,20 @@ export async function loadMix(): Promise<MixData | null> {
   const meta = { reportId: report.id, dateFrom: report.dateFrom?.toISOString() ?? null, dateTo: report.dateTo?.toISOString() ?? null };
   const reportCharges = (report.summary as ReportSummary | null)?.upsCharges ?? null;
   const set = includedChannels(s.blend.channels);
-  if (set) {
+  // warranty replacements left out (Settings): only the package rows say which boxes they are
+  const skipWarranty = s.blend.warranty === false;
+  if (set || skipWarranty) {
     const key = `${report.id}|${JSON.stringify(s.blend)}`;
     const hit = mixCache.get(key);
     if (hit && Date.now() - hit.at < MIX_CACHE_MS) return hit.mix;
     const rows = await prisma.shippingPackage.findMany({
       where: { reportId: report.id },
-      select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true, customerFreight: true },
+      select: { origin: true, zone: true, carrier: true, service: true, billedWeight: true, channel: true, marketplace: true, freight: true, fuel: true, residential: true, weightHandling: true, other: true, customerFreight: true, warranty: true },
     });
     // a report imported before USPS labels got their channel (Customer_Number): filtering it would keep only the
     // ticked channels' UPS packages and make UPS look like our habit, so every package counts until it's imported again
     const usps = rows.filter((r) => r.carrier === "USPS");
-    if (usps.length && usps.every((r) => !r.channel)) {
+    if (set && usps.length && usps.every((r) => !r.channel)) {
       let stale = await unfilteredMix(meta, s.blend, reportCharges);
       if (stale) stale = { ...stale, filter: { include: s.blend.channels?.include ?? [], applied: false, reason: "reimport", kept: 0, total: rows.length, chargesFiltered: false } };
       mixCache.clear();
@@ -334,18 +340,18 @@ export async function loadMix(): Promise<MixData | null> {
     }
     const include = s.blend.channels?.include ?? [];
     let mix: MixData | null;
-    const { agg, upsCharges, kept, expedited, paid, channels } = aggFromPackages(rows, set);
+    const { agg, upsCharges, kept, expedited, paid, channels } = aggFromPackages(rows, set, skipWarranty);
     if (rows.length && kept) {
       mix = mixFrom(agg, meta, { blend: s.blend, upsCharges: upsCharges ?? reportCharges, expedited: { counts: expedited, paid, channels } });
-      mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
+      if (set) mix = { ...mix, filter: { include, applied: true, kept, total: rows.length, chargesFiltered: !!upsCharges } };
       if (!mix.shipments) mix = null;
-    } else if (rows.length) {
+    } else if (rows.length && set) {
       // none of the ticked channels is in the report (renamed, or a typo): every package counts, and the page says so
       mix = await unfilteredMix(meta, s.blend, reportCharges);
       if (mix) mix = { ...mix, filter: { include, applied: false, reason: "no-match", kept: 0, total: rows.length, chargesFiltered: false } };
     } else {
       mix = await unfilteredMix(meta, s.blend, reportCharges);
-      if (mix) mix = { ...mix, filter: { include, applied: false, reason: "no-packages", kept: 0, total: 0, chargesFiltered: false } };
+      if (mix && set) mix = { ...mix, filter: { include, applied: false, reason: "no-packages", kept: 0, total: 0, chargesFiltered: false } };
     }
     mixCache.clear();
     mixCache.set(key, { at: Date.now(), mix });
@@ -400,7 +406,14 @@ export function uspsShareFor(mix: Pick<MixData, "carrierMix">, origin: string, l
 // ─── Warehouse share ─────────────────────────────────────────────────────────
 
 export type ShareBasis = "shipments" | "few-shipments" | "stock-one" | "stock-both" | "company";
-export type WarehouseShare = { shares: Record<string, number>; basis: ShareBasis; label: string; understates: boolean };
+export type WarehouseShare = {
+  shares: Record<string, number>;
+  basis: ShareBasis;
+  label: string;
+  understates: boolean;
+  /** The period the product's shipments cover (the cost report's dates), when they come from a cost report. */
+  period?: string;
+};
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -427,6 +440,11 @@ export function ourShipments(inv: Pick<ItemInventory, "shipments" | "shipmentCar
 }
 
 export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<MixData, "originSplit">, origins: { code: string; name: string }[]): WarehouseShare {
+  const share = shareOf(inv, mix, origins);
+  return inv?.shipmentPeriod ? { ...share, period: inv.shipmentPeriod } : share;
+}
+
+function shareOf(inv: ItemInventory | null | undefined, mix: Pick<MixData, "originSplit">, origins: { code: string; name: string }[]): WarehouseShare {
   const name = (c: string) => origins.find((o) => o.code === c)?.name ?? c;
   const codes = origins.map((o) => o.code);
   const company = (label: string): WarehouseShare => {
@@ -448,10 +466,11 @@ export function warehouseShare(inv: ItemInventory | null | undefined, mix: Pick<
     const known = Object.values(inv.shipmentCarriers ?? {}).some((x) => x > 0);
     const kind = !known || (usps && ups) ? "" : usps ? " USPS" : " UPS";
     const how = known && usps && ups ? ` (${usps} USPS, ${ups} UPS)` : "";
-    const label = `${basis === "few-shipments" ? "From only" : "From"} ${n} of our${kind} shipment${n === 1 ? "" : "s"} last month${how}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
+    const when = inv.shipmentPeriod ? ` (${inv.shipmentPeriod})` : " last month";
+    const label = `${basis === "few-shipments" ? "From only" : "From"} ${n} of our${kind} shipment${n === 1 ? "" : "s"}${when}${how}: ${shipped.length === 1 ? `all ${name(top)}` : `${pct(shares[top])} ${name(top)}`}`;
     return { shares, basis, label, understates: false };
   };
-  const tooFew = nShip > 0 ? " (too few of our own shipments last month to use their split)" : "";
+  const tooFew = nShip > 0 ? ` (too few of our own shipments ${inv.shipmentPeriod ? `in ${inv.shipmentPeriod}` : "last month"} to use their split)` : "";
   if (nShip >= MIN_OWN_SHIPMENTS) return fromShipments("shipments");
 
   const stocked = codes.filter((c) => (inv.stock[c]?.onHand ?? 0) > 0);

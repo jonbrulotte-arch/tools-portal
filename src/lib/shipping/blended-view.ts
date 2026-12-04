@@ -4,6 +4,7 @@ import { adjustInventory, counts as countsChannel, expeditedMethod, includedChan
 import { getSetting } from "@/lib/settings";
 import { loadQuotes, loadHistory } from "@/lib/shipping/analysis";
 import { loadInventory, type ItemInventory } from "@/lib/shipping/mango-inventory";
+import { withReportShipments } from "@/lib/shipping/product-shipments";
 import { blendedCost, loadMix, ourShipments, realityCheck, warehouseShare, type BilledWeights, type BlendCell, type BlendedCost, type MixData, type ProductRate } from "@/lib/shipping/blended-cost";
 
 // Server-side reads that put the blended cost on screen: the per-product summary (Products table,
@@ -40,6 +41,8 @@ export type BlendSummary = {
   otherShipments: number;
   inventoryAsOf: string | null;
   inventoryError: string | null;
+  /** The cost report period the product's shipments cover, when they come from a cost report (else Mango's last month). */
+  period?: string;
 };
 /** What the drill-down needs to load the shipments behind a blended cost. */
 export type BlendDrill = { partNumber: string | null; weights: BilledWeights | null };
@@ -49,7 +52,7 @@ export type BlendContext = { mix: MixData | null; origins: { code: string; name:
 
 export async function blendContext(parts: string[]): Promise<BlendContext> {
   const [mix, s, inventory] = await Promise.all([loadMix(), getSetting("shippingRates"), loadInventory(parts)]);
-  return { mix, origins: s.origins, inventory: new Map((await withChannelFilter([...inventory.values()], s.blend)).map((i) => [i.partNumber, i])) };
+  return { mix, origins: s.origins, inventory: new Map((await withChannelFilter([...inventory.values()], s.blend, parts)).map((i) => [i.partNumber, i])) };
 }
 
 /**
@@ -77,7 +80,9 @@ export async function marketplaceChannels(): Promise<Map<string, string>> {
   return out;
 }
 
-export async function withChannelFilter(items: ItemInventory[], blend: Pick<BlendSettings, "channels" | "expedited"> | null | undefined): Promise<ItemInventory[]> {
+export async function withChannelFilter(inventory: ItemInventory[], blend: Pick<BlendSettings, "channels" | "expedited"> | null | undefined, parts: string[] = []): Promise<ItemInventory[]> {
+  // the shipments: the newest cost report's orders with the product, plus the inventory page's newer ones
+  const { items } = await withReportShipments(inventory, parts);
   const set = includedChannels(blend?.channels);
   const method = expeditedMethod(blend);
   const trackings = [...new Set(items.flatMap((i) => (i.shipmentList ?? []).map((x) => x.tracking.toUpperCase())))];
@@ -116,6 +121,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     label: share.label,
     understates: share.understates,
     shares: share.shares,
+    ...(share.period ? { period: share.period } : {}),
     carrier: b.carrier,
     cheapest: b.cheapest,
     stock: item?.stock ?? {},
@@ -169,14 +175,16 @@ export type HistoryRow = { carrier: string; service: string; origin: string; zon
  * less what the customer paid ("net"). Also how many there were and what customers paid on them.
  */
 export function historyFromPackages(
-  rows: { carrier: string; service: string; origin: string; zone: number; billedWeight: number; cost: number; channel: string | null; customerFreight: number | null }[],
+  rows: { carrier: string; service: string; origin: string; zone: number; billedWeight: number; cost: number; channel: string | null; customerFreight: number | null; warranty?: boolean }[],
   set: Set<string> | null,
   method: ExpeditedMethod = "net",
+  skipWarranty = false,
 ) {
   const m = new Map<string, HistoryRow>();
   let expedited = 0, customerPaid = 0;
   for (const r of rows) {
     if (!countsChannel(set, packageChannel(r))) continue;
+    if (skipWarranty && r.warranty) continue;
     const paid = r.customerFreight ?? 0;
     if (paid > 0) {
       expedited++;
@@ -200,9 +208,9 @@ export function historyFromPackages(
  */
 export async function realityHistory(reportId: string, mix: MixData): Promise<{ history: HistoryRow[]; expedited: number; customerPaid: number }> {
   const s = await getSetting("shippingRates");
-  const rows = await prisma.shippingPackage.findMany({ where: { reportId }, select: { carrier: true, service: true, origin: true, zone: true, billedWeight: true, cost: true, channel: true, customerFreight: true } });
+  const rows = await prisma.shippingPackage.findMany({ where: { reportId }, select: { carrier: true, service: true, origin: true, zone: true, billedWeight: true, cost: true, channel: true, customerFreight: true, warranty: true } });
   if (!rows.length) return { history: (await loadHistory(reportId)).map((h) => ({ ...h, total: h.avg * h.count })), expedited: 0, customerPaid: 0 };
-  return historyFromPackages(rows, mix.filter?.applied ? includedChannels(s.blend.channels) : null, expeditedMethod(mix.blend));
+  return historyFromPackages(rows, mix.filter?.applied ? includedChannels(s.blend.channels) : null, expeditedMethod(mix.blend), mix.blend.warranty === false);
 }
 
 /** The reality check card: newest cost report vs the newest finished quote run (live preferred). */

@@ -61,7 +61,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
               {b.expedited.source === "product"
                 ? ` (from this product's ${b.expedited.shipments} shipments in the cost report)`
                 : b.expedited.source === "channels"
-                  ? ` (from its channels last month: ${(b.expedited.channels ?? []).map((c) => `${c.name} ${c.shipments} at ${c.rate == null ? "the warehouse rate" : money(c.rate)}`).join(", ")})`
+                  ? ` (from its channels ${b.period ? `in ${b.period}` : "last month"}: ${(b.expedited.channels ?? []).map((c) => `${c.name} ${c.shipments} at ${c.rate == null ? "the warehouse rate" : money(c.rate)}`).join(", ")})`
                   : " (from its warehouses' packages at this weight)"}
             </p>
           )}
@@ -90,7 +90,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
       <p className="text-sm text-gray-700">
         Carrier:{" "}
         {b.carrier.source === "product" && b.carrier.shipments
-          ? `${pct(b.carrier.shipments.usps / (b.carrier.shipments.usps + b.carrier.shipments.ups))} USPS, ${pct(b.carrier.shipments.ups / (b.carrier.shipments.usps + b.carrier.shipments.ups))} UPS, from this product's own ${Math.round(b.carrier.shipments.usps + b.carrier.shipments.ups)} shipments last month`
+          ? `${pct(b.carrier.shipments.usps / (b.carrier.shipments.usps + b.carrier.shipments.ups))} USPS, ${pct(b.carrier.shipments.ups / (b.carrier.shipments.usps + b.carrier.shipments.ups))} UPS, from this product's own ${Math.round(b.carrier.shipments.usps + b.carrier.shipments.ups)} shipments ${b.period ? `in ${b.period}` : "last month"}`
           : Object.entries(b.carrier.uspsShare)
               .map(([o, s]) =>
                 b.carrier.method === "cheapest" || s == null
@@ -119,7 +119,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
               Stock: {b.stock[o.code] ? `${b.stock[o.code].onHand.toLocaleString()} on hand${b.stock[o.code].allocated ? ` (${b.stock[o.code].allocated.toLocaleString()} allocated)` : ""}` : "—"}
             </p>
             <p className="text-gray-600">
-              Shipments last month (UPS and USPS): {(b.shipments[o.code] ?? 0).toLocaleString()}
+              Shipments {b.period ? `in ${b.period}` : "last month"} (UPS and USPS): {(b.shipments[o.code] ?? 0).toLocaleString()}
             </p>
           </div>
         ))}

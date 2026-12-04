@@ -7,11 +7,14 @@ import { counts as countsChannel, expeditedMethod, includedChannels, packageChan
 import type { ExpeditedMethod } from "@/lib/settings";
 import { toItem } from "@/lib/shipping/mango-inventory";
 import { marketplaceChannels } from "@/lib/shipping/blended-view";
+import { withReportShipments } from "@/lib/shipping/product-shipments";
 import type { ShipmentRecord } from "@/lib/shipping/mango-inventory-parse";
 import type { UpsChargeTotals } from "@/lib/shipping/report";
 
 // The shipments behind a product's blended cost, for the drill-down in its detail dialog:
-//  1. the product's own shipments last month (Mango), with what each cost from the cost report;
+//  1. the product's own shipments: every box of the cost report's orders with the product, plus the inventory page's
+//     newer and collect ones (or, for a report without order items, the inventory page's last month), with what each
+//     cost from the cost report;
 //  2. for each warehouse it ships from, the cost report's packages in the product's weight band: the ones behind that
 //     warehouse's carrier mix and UPS surcharge ratio, which the blended cost uses when the product has too few
 //     shipments of its own.
@@ -31,8 +34,8 @@ const TABLE_ROWS = 200;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export type ProductShipment = ShipmentRecord & {
-  /** How it counted toward the blended cost ("other-channel": left out by the channel filter). */
-  counted: "ours" | "collect" | "pending" | "not-placed" | "other-channel";
+  /** How it counted toward the blended cost ("other-channel": left out by the channel filter; "not-in-report": too new for the cost report, channel unknown). */
+  counted: "ours" | "collect" | "pending" | "not-placed" | "other-channel" | "not-in-report";
   /** Its channel: the cost report's (UPS reference 5, else marketplace) for its tracking number, else Mango's marketplace. */
   channel: string | null;
   /** From the newest cost report with this tracking number (prepaid packages only). */
@@ -74,7 +77,8 @@ export type BlendShipments = {
   report: { from: string | null; to: string | null } | null;
   /** Packages are kept only for cost reports imported since the Carrier choice report was added. */
   packagesKept: boolean;
-  product: { readAt: string | null; listKept: boolean; shipments: ProductShipment[]; pendingRate: number | null };
+  /** `period`: the cost report's period when the shipments come from its orders (null: the inventory page's last month). */
+  product: { readAt: string | null; listKept: boolean; shipments: ProductShipment[]; pendingRate: number | null; period: string | null };
   warehouses: WarehouseBand[];
   /** The channel filter, when applied: the channels counted. */
   channels: string[] | null;
@@ -104,8 +108,11 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
   const name = (c: string) => s.origins.find((o) => o.code === c)?.name ?? c;
 
   // 1. the product's own shipments, with what each cost
-  const item = inv ? toItem(inv) : null;
+  const read = inv ? toItem(inv) : null;
+  const merged = await withReportShipments(read ? [read] : [], [q.part]);
+  const item = merged.items[0] ?? read;
   const list = item?.shipmentList ?? [];
+  const period = item?.fromReport ? (merged.period ?? null) : null;
   const known = list.length
     ? await prisma.shippingPackage.findMany({
         where: { tracking: { in: list.map((x) => x.tracking.toUpperCase()) } },
@@ -122,7 +129,15 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
   const shipments: ProductShipment[] = list.map((x) => {
     const k = newest.get(x.tracking.toUpperCase());
     const channel = (k ? packageChannel(k) : null) ?? (x.marketplace ? byMarketplace.get(x.marketplace.toLowerCase()) : undefined) ?? null;
-    const counted: ProductShipment["counted"] = !x.kind ? "not-placed" : x.kind === "UPS collect" ? "collect" : !countsChannel(set, channel) ? "other-channel" : x.kind === "UPS pending" ? "pending" : "ours";
+    const counted: ProductShipment["counted"] = !x.kind
+      ? "not-placed"
+      : x.kind === "UPS collect"
+        ? "collect"
+        : !countsChannel(set, channel)
+          ? !k && !channel ? "not-in-report" : "other-channel"
+          : x.kind === "UPS pending"
+            ? "pending"
+            : "ours";
     return { ...x, channel, counted, paid: k ? r2(k.cost) : null, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null, customerFreight: (k?.customerFreight ?? 0) > 0 ? k!.customerFreight : null };
   });
 
@@ -136,7 +151,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     for (const origin of q.origins) {
       const all = packagesKept
         ? await prisma.shippingPackage.findMany({
-            where: { reportId: mix.reportId, origin, billedWeight: bandFilter(i) },
+            where: { reportId: mix.reportId, origin, billedWeight: bandFilter(i), ...(mix.blend.warranty === false ? { warranty: false } : {}) },
             orderBy: [{ shippedAt: "desc" }, { tracking: "asc" }],
             select: { tracking: true, shippedAt: true, carrier: true, service: true, zone: true, actualWeight: true, billedWeight: true, cost: true, po: true, channel: true, marketplace: true, customerFreight: true },
           })
@@ -178,7 +193,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
   return {
     report: mix ? { from: mix.dateFrom, to: mix.dateTo } : null,
     packagesKept,
-    product: { readAt: item?.fetchedAt ?? null, listKept: list.length > 0 || !item?.fetchedAt || Object.keys(item.shipments).length === 0, shipments, pendingRate: pendingAsOurs(item?.shipmentCarriers).rate },
+    product: { readAt: read?.fetchedAt ?? null, listKept: list.length > 0 || !item?.fetchedAt || Object.keys(item.shipments).length === 0, shipments, pendingRate: pendingAsOurs(item?.shipmentCarriers).rate, period },
     warehouses,
     channels: set ? (s.blend.channels?.include ?? []) : null,
     expedited: expeditedMethod(mix?.blend ?? s.blend),

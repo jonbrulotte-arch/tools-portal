@@ -99,7 +99,7 @@ export function adjustInventory<T extends Inv>(
   }
   const stats = { otherChannels: other, expedited, customerPaid: Math.round(customerPaid * 100) / 100, pricedShipments: priced, channels, listMissing: false };
   // nothing to filter and nothing moved: keep Mango's own counts
-  if (!set && !(method === "exclude" && expedited)) return { ...item, ...stats };
+  if (!set && !(method === "exclude" && expedited) && !(item as { fromReport?: boolean }).fromReport) return { ...item, ...stats };
   return { ...item, shipments, shipmentCarriers: carriers, collectShipments: collect, pendingShipments: pending, ...stats };
 }
 

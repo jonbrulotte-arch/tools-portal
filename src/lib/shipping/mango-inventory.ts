@@ -30,6 +30,9 @@ export type ItemInventory = {
   pendingShipments: Record<string, number>;
   /** Each shipment last month (empty for items read before it was kept). */
   shipmentList: ShipmentRecord[];
+  /** The list was built from the cost report's orders (counts are then always rebuilt from it), and the report's period. */
+  fromReport?: boolean;
+  shipmentPeriod?: string | null;
   /** With the channel filter on: placed shipments from channels that don't count, and whether the list was missing. */
   otherChannels?: number;
   channelListMissing?: boolean;

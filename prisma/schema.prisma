@@ -260,6 +260,7 @@ model ShippingReport {
   finishedAt   DateTime?
   aggregates   ShippingHistoryAgg[]
   packages     ShippingPackage[]
+  orderItems   ShippingOrderItem[]
 
   @@index([createdAt])
 }
@@ -764,8 +765,30 @@ model ShippingPackage {
   other           Float?
   /// What the customer paid for expedited shipping (the export's "freight" column), when over $0: they chose the service
   customerFreight Float?
+  /// The Mango order this box belongs to: the SO number, else the ORD/WARRORD number in the UPS references
+  orderRef        String?
+  /// A warranty replacement (WARRORD order): no items in Mango, so it can't be tied to a product
+  warranty        Boolean        @default(false)
 
   @@index([reportId, carrier])
+  @@index([reportId, orderRef])
+  @@index([tracking])
+}
+
+/// The products on a Mango order in a cost report (from the export's items array, else Mango's order search).
+/// Every box of the order carries them: Mango puts the items on one box only.
+model ShippingOrderItem {
+  id         String         @id @default(cuid())
+  reportId   String
+  report     ShippingReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  orderRef   String
+  partNumber String
+  qty        Int
+  /// "report" (the export's items array) or "search" (Mango's order search page)
+  source     String         @default("report")
+
+  @@unique([reportId, orderRef, partNumber])
+  @@index([partNumber])
 }
 
 // ─── Shopify Listing Manager ────────────────────────────────────────────────

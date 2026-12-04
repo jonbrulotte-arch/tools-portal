@@ -55,6 +55,7 @@ export default async function ShippingSettingsPage() {
         mangoImport: s.mangoImport,
         productRates: s.productRates,
         mangoInventory: s.mangoInventory,
+        mangoOrders: s.mangoOrders,
         salsifyPush: s.salsifyPush,
         blend: s.blend,
         businessChannels: s.businessChannels ?? [],

@@ -28,6 +28,7 @@ const COUNTED: Record<ProductShipment["counted"], string> = {
   pending: "UPS not invoiced yet (counted at the product's checked share)",
   collect: "Not counted: collect / third party",
   "not-placed": "Not placed in a warehouse",
+  "not-in-report": "Not counted: not in a cost report yet (channel unknown)",
   "other-channel": "Not counted: channel not ticked",
 };
 
@@ -523,12 +524,19 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
 
   // ── Shipments ──
   const sh = ws.Shipments;
-  title(sh, "This product's shipments last month (Mango)", "With what each cost from the newest cost report that has its tracking number. They drive the warehouse split, the product's own carrier split and the expedited credit.");
-  sh.columns = [{ width: 11 }, { width: 18 }, { width: 18 }, { width: 16 }, { width: 24 }, { width: 16 }, { width: 10 }, { width: 34 }, { width: 6 }, { width: 6 }, { width: 9 }, { width: 10 }, { width: 14 }, { width: 30 }];
-  header(sh, 4, ["Shipped", "Channel", "Customer PO", "SO", "Tracking", "Warehouse", "Carrier", "How it counted", "Qty", "Zone", "Billed lb", "Paid ($)", "Customer paid to expedite ($)", "Other items in the order"]);
+  title(
+    sh,
+    drill.product.period ? `This product's shipments (cost report ${drill.product.period}, plus newer ones from Mango)` : "This product's shipments last month (Mango)",
+    drill.product.period
+      ? "Every box of the cost report's orders with this product (items from the export, else Mango's order search), plus the inventory page's shipments after the report and collect ones. They drive the warehouse split, the product's own carrier split and the expedited credit."
+      : "With what each cost from the newest cost report that has its tracking number. They drive the warehouse split, the product's own carrier split and the expedited credit.",
+  );
+  sh.columns = [{ width: 11 }, { width: 18 }, { width: 18 }, { width: 16 }, { width: 24 }, { width: 16 }, { width: 10 }, { width: 34 }, { width: 6 }, { width: 6 }, { width: 9 }, { width: 10 }, { width: 14 }, { width: 30 }, { width: 18 }];
+  header(sh, 4, ["Shipped", "Channel", "Customer PO", "SO", "Tracking", "Warehouse", "Carrier", "How it counted", "Qty", "Zone", "Billed lb", "Paid ($)", "Customer paid to expedite ($)", "Other items in the order", "Source"]);
   r = 5;
+  const SOURCE: Record<string, string> = { report: "Cost report", search: "Mango order search", inventory: "Mango inventory page" };
   for (const x of drill.product.shipments) {
-    put(sh, r++, [x.shipDate?.slice(0, 10) || x.orderDate?.slice(0, 10) || "", x.channel ?? "", x.po ?? "", x.so ?? "", x.tracking, x.origin ? name(x.origin) : "", x.kind?.startsWith("UPS") ? "UPS" : (x.kind ?? x.carrier ?? ""), COUNTED[x.counted], x.qty ?? undefined, x.zone ?? undefined, x.billedWeight ?? undefined, x.paid ?? undefined, x.customerFreight ?? undefined, x.otherItems.join(", ")], [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, INT, undefined, "0.00", MONEY, MONEY], Array(14).fill("text"));
+    put(sh, r++, [x.shipDate?.slice(0, 10) || x.orderDate?.slice(0, 10) || "", x.channel ?? "", x.po ?? "", x.so ?? "", x.tracking, x.origin ? name(x.origin) : "", x.kind?.startsWith("UPS") ? "UPS" : (x.kind ?? x.carrier ?? ""), COUNTED[x.counted], x.qty ?? undefined, x.zone ?? undefined, x.billedWeight ?? undefined, x.paid ?? undefined, x.customerFreight ?? undefined, x.otherItems.join(", "), SOURCE[x.source ?? "inventory"]], [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, INT, undefined, "0.00", MONEY, MONEY], Array(15).fill("text"));
   }
   if (!drill.product.shipments.length) note(sh, 5, "No shipments last month.");
   sh.views = [{ state: "frozen", ySplit: 4, showGridLines: false }];

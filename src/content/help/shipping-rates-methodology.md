@@ -4,10 +4,11 @@ This page explains how the Shipping Rates Generator arrives at every number it s
 
 | Source | What it provides | When it's refreshed |
 | --- | --- | --- |
-| **Cost reports**: Mango's Ship Cost History (UPS invoice lines and USPS labels) | What we actually paid per package; which warehouse shipped it; destination city and state; zone; billed weight | Weekly from Mango, the last 90 days (Settings → Mango cost import), or uploaded by hand |
+| **Cost reports**: Mango's Ship Cost History (UPS invoice lines and USPS labels) | What we actually paid per package; which warehouse shipped it; destination city and state; zone; billed weight; the Mango order it belongs to and the order's products (part numbers and quantities) | Weekly from Mango, the last 90 days (Settings → Mango cost import), or uploaded by hand |
 | **Quote runs**: UPS Rating API and Endicia (USPS) | Current prices for every warehouse × zone × weight × service (the "rate chart") | Weekly (Settings → Scheduled quote run) |
 | **Products runs**: Salsify list, then live quotes | Each product's shipping weight and box size, quoted from each warehouse to each zone | Weekly (Settings → Products (Salsify list)) |
-| **Mango inventory page** | Each product's stock per warehouse, and its orders last month with tracking numbers | Daily (Settings → Mango inventory) |
+| **Mango order search** | The products on cost report orders whose items the export didn't carry, by SO number | After each cost report import (Settings → Mango inventory) |
+| **Mango inventory page** | Each product's stock per warehouse, and its orders last month with tracking numbers (used for shipments newer than the cost report, and collect ones) | Daily (Settings → Mango inventory) |
 | **Settings** | Warehouses and their ZIPs, the UPS account → warehouse list, destination ZIPs per zone | When changed |
 
 Simulated mode replaces carrier prices with placeholder formulas. Every number based on them is labelled **Simulated** and is never pushed to Salsify.
@@ -139,13 +140,22 @@ How a product's orders divide between the warehouses, from the first rule that a
 
 | # | Rule | Basis shown |
 | --- | --- | --- |
-| 1 | **5 or more shipments we paid for last month**, UPS and USPS: their split. Collect and third-party shipments are left out, and UPS not invoiced yet counts at the product's checked prepaid share (as for the carrier split). | *Own shipments* |
+| 1 | **5 or more shipments we paid for** (the cost report's period plus newer ones; see below), UPS and USPS: their split. Collect and third-party shipments are left out, and UPS not invoiced yet counts at the product's checked prepaid share (as for the carrier split). | *Own shipments* |
 | 2 | **Stocked in one warehouse only**: 100% from there. | *One warehouse* (may understate) |
 | 3 | **Stocked in both**: 100% from the warehouse with **most of the stock**, as that's the one that usually ships it. Equal stock uses the company-wide split. | *Most stock* (may understate) |
 | 4 | **Not stocked, but 1–4 shipments we paid for**: their split. | *Few shipments* |
 | 5 | **No Mango data, or nothing stocked and no shipments**: the company-wide split, each warehouse's share of all prepaid packages in the cost report. | *Company split* |
 
-**Placing a shipment in a warehouse.** Each order on the product's Mango page has a tracking number:
+**A product's shipments.** Every box of every cost report order with the product:
+- **The order's products** come from the export's *items_array* (Mango's *Item_ID* is our part number). Mango puts the items, and its one tracking number, on only one box of an order, so **every box of the order** gets them: a box's order is its SO number, else the *ORD…* number in its UPS references. For example ORD3374102 was 2 units of 94772 in 2 boxes at $56.82 each; both count.
+- **Orders without items** in the export are looked up on Mango's order search page by SO number after each import (Settings → Mango inventory). Only the SO, tracking number and items are read; the page's address and customer name are ignored.
+- **Warranty replacements** (*WARRORD…* references) have no SO and aren't in Mango's orders or inventory pages, so they can't be tied to a product. A setting decides whether they count in the warehouse mixes (Settings → Blended cost method).
+- **Newer and collect shipments** come from Mango's inventory page: the ones shipped after the cost report ends (counted once their channel is known, else *Not in a cost report yet*) and collect ones (the report keeps only what we paid for).
+- In the Sep–Nov 2026 export, every USPS box and 87% of UPS boxes in the counted channels had items this way; most of the rest were warranty boxes.
+
+The period is the newest cost report's (about 90 days), not last month. A cost report imported before Dec 5, 2026 has no order items: until it's imported again, a product's shipments come from the inventory page alone, as below.
+
+**Placing an inventory page shipment in a warehouse.** Each order on the product's Mango page has a tracking number:
 1. If the number is in an imported cost report, that report says which warehouse shipped it. This works for **USPS** and UPS.
 2. Otherwise, a UPS number contains the shipper account (`1Z` + 6 characters), and the account list in Settings gives the warehouse.
 3. Anything else can't be placed: FedEx, freight, or a label not yet in an imported cost report.
@@ -264,6 +274,9 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 5, 2026 | A product's shipments come from the **cost report's orders** (every box of each order with the product, over the report's period), plus the inventory page's newer and collect ones. Orders the export has no items for are looked up on Mango's order search. | The inventory page lists one box per order and only last month, so multi-box orders were under-counted (ORD3374102: 2 boxes, 1 counted), and products with a few orders a month fell back to stock or the company split. |
+| Dec 5, 2026 | A setting for **warranty replacements** (WARRORD orders): counted in the warehouse mixes (default) or left out. | They can't be tied to a product (not in Mango's orders), and some may prefer to leave them out of the mixes. |
+| Dec 5, 2026 | Shipments too new for the cost report with no known channel show as *Not in a cost report yet*, not *Other channel*. | They weren't from another channel; their channel just wasn't known yet. |
 | Nov 24, 2026 | The Salsify push adds the **cheapest carrier** as the 3rd value, before the date. | Requested, so the carrier can be used in Salsify. |
 | Nov 24, 2026 | **Carrier choice report:** each package priced on both carriers, with its order references. | The shipping team needs the orders behind the carrier choice cost, not just the total. |
 | Nov 23, 2026 | Carrier choice can be **our actual carrier mix** (now the default) or the cheapest carrier. The reality check shows both, and the carrier choice cost. | Cheapest carrier was 15–26% under what we paid for packages under 10 lb: many light packages go UPS (retailer orders, among others). The actual mix landed within 4%. |

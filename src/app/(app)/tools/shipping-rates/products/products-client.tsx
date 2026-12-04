@@ -476,7 +476,7 @@ function InventoryCard({ status, canRun, onRun }: { status: InventoryStatus; can
     <Card>
       <CardHeader>
         <CardTitle>Mango inventory</CardTitle>
-        <CardDescription>Stock per warehouse and last month&apos;s shipments for each product, read from Mango&apos;s inventory page. The blended cost uses them to split orders between Las Vegas and Groveport.</CardDescription>
+        <CardDescription>Stock per warehouse and recent shipments for each product, read from Mango&apos;s inventory page. A product&apos;s shipments come mainly from the cost report&apos;s orders; this page adds the newest ones, and its stock helps split orders between Las Vegas and Groveport.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">

@@ -20,7 +20,23 @@ export type MangoShipment = {
 };
 
 /** One of a product's shipments last month, as kept for the blended cost drill-down. `kind`: the carrier key it was counted under (CARRIER_LABELS), or null if it couldn't be placed in a warehouse. */
-export type ShipmentRecord = { tracking: string; orderDate: string | null; shipDate: string | null; marketplace: string | null; po: string | null; so: string | null; qty: number | null; otherItems: string[]; carrier: string; origin: string | null; kind: string | null };
+export type ShipmentRecord = {
+  tracking: string;
+  orderDate: string | null;
+  shipDate: string | null;
+  marketplace: string | null;
+  po: string | null;
+  so: string | null;
+  qty: number | null;
+  otherItems: string[];
+  carrier: string;
+  origin: string | null;
+  kind: string | null;
+  /** Where it came from: the cost report's order items ("report"), Mango's order search ("search"), or the inventory page (missing = inventory). */
+  source?: "report" | "search" | "inventory";
+  /** The cost report's channel for it (report shipments only). */
+  channel?: string | null;
+};
 export type MangoInventoryPage = {
   partNumber: string;
   description: string | null;

@@ -25,7 +25,8 @@ export async function POST(req: Request) {
       body.inventory ? refreshItemInventory(s, body.partNumber) : Promise.resolve(null),
       loadMix(),
     ]);
-    const filtered = inventory ? (await withChannelFilter([inventory], s.blend))[0] : null;
+    // its shipments come from the cost report's orders even when Mango isn't read live
+    const filtered = (await withChannelFilter(inventory ? [inventory] : [], s.blend, body.partNumber ? [body.partNumber] : []))[0] ?? null;
     const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, filtered);
     const failed = result.rows.filter((r) => r.error).length;
     await logAudit({

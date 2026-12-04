@@ -113,6 +113,10 @@ The blended shipping cost needs to know where each product ships from. Mango has
 - **Read all inventory now** (in this card) or **Read inventory now** (Products tab) starts a full read straight away, without waiting for the schedule. It runs in the background; the Products tab shows its progress and any items that couldn't be read.
 - **Save & test**: reads one item and shows what was found (stock per warehouse, shipments by warehouse).
 
+**A product's shipments come mainly from the cost report's orders**, not this page: every box of each order with the product, over the report's period. The inventory page adds the shipments too new for the newest cost report and the collect ones, and gives stock.
+
+**Look up orders the cost report has no items for** (on by default): after each cost report import, orders whose items the export didn't carry are looked up on Mango's order search page (*search?search=<SO>*), up to 1,000 per report, 4 at a time, in the counted channels only. Only the SO, tracking number and items are read; the order's address and customer name are never read or kept. The report's summary records how many were looked up, found and failed. Warranty orders aren't in Mango, so they're never looked up.
+
 If Mango's page layout changes, the item is recorded as **couldn't be read** (listed on the Products tab), not as zero stock. The item keeps its last good figures until a read works again. Cancelled orders and orders without a tracking number are skipped. FedEx and freight shipments can't be placed in a warehouse, so they're counted separately and not used for the split.
 
 ## Blended cost method
@@ -127,6 +131,7 @@ How the blended cost, the Salsify push and the reality check pick a carrier and 
 | **UPS quotes already include the fuel surcharge** | Leave on. Turn off only if a live UPS quote comes back without fuel; fuel is then added from the cost report too. | On |
 | **Shipments the customer paid to expedite** | **Net of customer payment:** counted like any order, less what customers paid (the cost report's *freight* column), worked out from the product's own shipments, else its channels, else its warehouse. **Full cost:** counted like any order. **Leave them out:** out of the carrier mix and the reality check. See the methodology page. Changing it changes the cost pushed to Salsify for products with expedited orders. | Net of customer payment |
 | **Only count selected channels** | Only the ticked channels' packages and orders shape the blended cost (below). | Off |
+| **Count warranty replacements (WARRORD orders)** | Whether warranty boxes count in each warehouse's zone mix, carrier mix and UPS surcharges, and in the reality check. They can't be tied to a product (not in Mango's orders or inventory pages), so they're never a product's own shipments. Needs a cost report imported since Dec 5, 2026. | On |
 
 The reality check on the Products tab shows both carrier choices either way, marks the one in use, and shows each warehouse's surcharge ratios (overall and per weight band) under the table.
 
