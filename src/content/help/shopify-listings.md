@@ -38,6 +38,8 @@ To delete them, press **Delete N held** on the run in Recent runs. You can revie
 
 A sudden large number of held products usually means something changed in Salsify. Check before releasing them.
 
+When a **live** run holds products, an email goes to the addresses under Settings → Notifications (ecommerce@jsproducts.com by default). It names the store, says how many were deleted and held, lists up to 20 of the held products, and links to that run's held products in the Log. Previews never send it. If the email can't be sent, the run still finishes and the reason appears in its notes.
+
 ## When is a product deleted?
 
 All of these must be true:

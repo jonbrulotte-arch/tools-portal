@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { buildGraphMailMessage } from "@/lib/graph-mail";
+import { listingsHeldEmail } from "@/lib/email-templates";
+import { listingsSettingsSchema, notifyTestSchema } from "@/lib/shopify-listings/schemas";
+import { SETTING_DEFAULTS } from "@/lib/settings";
+
+const branding = SETTING_DEFAULTS.branding;
+const opts = { store: "Main <store>", runAt: "Dec 4, 2026, 3:00 AM Pacific", cap: 25, deleted: 25, held: 30, url: "https://portal/tools/shopify-listings/log?run=r1&status=HELD_CAP", overviewUrl: "https://portal/tools/shopify-listings" };
+
+describe("held-products email", () => {
+  it("Graph gets a reply-to only when one is set", () => {
+    const cfg = { senderAddress: "portal@x.com", senderName: "Portal" };
+    const m = buildGraphMailMessage(cfg, { to: [{ email: "a@x.com" }], replyTo: [{ email: "r@x.com" }], subject: "S", html: "" });
+    expect(m.message.replyTo).toEqual([{ emailAddress: { address: "r@x.com" } }]);
+    expect(buildGraphMailMessage(cfg, { to: [{ email: "a@x.com" }], subject: "S", html: "" }).message).not.toHaveProperty("replyTo");
+  });
+
+  it("names the store and cap, links to the run's held products and lists at most 20", () => {
+    const products = Array.from({ length: 30 }, (_, i) => ({ title: `Product ${i + 1}`, skus: [`SKU-${i + 1}`] }));
+    const { subject, html } = listingsHeldEmail(branding, { ...opts, products });
+    expect(subject).toBe("Action needed: 30 products held on Main <store> (deletion cap 25)");
+    expect(html).toContain('href="https://portal/tools/shopify-listings/log?run=r1&amp;status=HELD_CAP"');
+    expect(html).toContain("Main &lt;store&gt;");
+    expect(html).toContain("Product 20");
+    expect(html).not.toContain("Product 21<");
+    expect(html).toContain("…and 10 more.");
+    expect(listingsHeldEmail(branding, { ...opts, held: 1, products: products.slice(0, 1), test: true }).subject).toBe("[Test] Action needed: 1 product held on Main <store> (deletion cap 25)");
+  });
+
+  it("validates the recipients", () => {
+    const base = SETTING_DEFAULTS.shopifyListings;
+    expect(base.notify).toEqual({ enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" });
+    expect(listingsSettingsSchema.safeParse(base).success).toBe(true);
+    expect(listingsSettingsSchema.safeParse({ ...base, notify: { enabled: true, to: [], replyTo: "" } }).success).toBe(false);
+    expect(listingsSettingsSchema.safeParse({ ...base, notify: { enabled: false, to: [], replyTo: "" } }).success).toBe(true);
+    expect(listingsSettingsSchema.safeParse({ ...base, notify: { enabled: true, to: ["not-an-email"], replyTo: "" } }).success).toBe(false);
+    expect(notifyTestSchema.safeParse({ to: ["A@X.com "], replyTo: "" })).toMatchObject({ success: true, data: { to: ["a@x.com"] } });
+    expect(notifyTestSchema.safeParse({ to: [], replyTo: "" }).success).toBe(false);
+  });
+});

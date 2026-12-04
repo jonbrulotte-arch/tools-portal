@@ -98,13 +98,16 @@ type Recipient = { email: string; name?: string };
 const recipient = (r: Recipient) => ({ emailAddress: { address: r.email, ...(r.name ? { name: r.name } : {}) } });
 
 /** Graph sendMail body for any number of To and CC recipients. */
-export function buildGraphMailMessage(cfg: Pick<GraphConfig, "senderAddress" | "senderName">, mail: { to: Recipient[]; cc?: Recipient[]; subject: string; html: string }) {
+export type GraphMail = { to: Recipient[]; cc?: Recipient[]; replyTo?: Recipient[]; subject: string; html: string };
+
+export function buildGraphMailMessage(cfg: Pick<GraphConfig, "senderAddress" | "senderName">, mail: GraphMail) {
   return {
     message: {
       subject: mail.subject,
       body: { contentType: "HTML", content: mail.html },
       toRecipients: mail.to.map(recipient),
       ...(mail.cc?.length ? { ccRecipients: mail.cc.map(recipient) } : {}),
+      ...(mail.replyTo?.length ? { replyTo: mail.replyTo.map(recipient) } : {}),
       ...(cfg.senderName ? { from: { emailAddress: { address: cfg.senderAddress, name: cfg.senderName } } } : {}),
     },
     saveToSentItems: true,
@@ -117,7 +120,7 @@ export function buildGraphMessage(cfg: Pick<GraphConfig, "senderAddress" | "send
 }
 
 /** Sends through Graph with an explicit app registration and sender (e.g. a tool's own settings). */
-export async function sendGraphMail(cfg: GraphConfig, mail: { to: Recipient[]; cc?: Recipient[]; subject: string; html: string }): Promise<void> {
+export async function sendGraphMail(cfg: GraphConfig, mail: GraphMail): Promise<void> {
   const token = await getGraphToken(cfg);
   const res = await graphFetch(
     `${API_BASE()}/v1.0/users/${encodeURIComponent(cfg.senderAddress)}/sendMail`,

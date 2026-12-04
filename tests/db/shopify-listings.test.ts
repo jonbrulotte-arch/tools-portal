@@ -69,6 +69,15 @@ vi.mock("@/lib/salsify", async (orig) => ({
     events.push(`salsify ${sku} ${JSON.stringify(props)}`);
   }),
 }));
+const mail = { sent: [] as { to: { email: string }[]; replyTo?: { email: string }[]; subject: string; html: string }[], fail: null as string | null, configured: true };
+vi.mock("@/lib/graph-mail", async (orig) => ({
+  ...(await orig<typeof import("@/lib/graph-mail")>()),
+  resolveGraphConfig: vi.fn(async () => (mail.configured ? { tenantId: "t", clientId: "c", clientSecret: "s", senderAddress: "portal@x.com", senderName: "Portal" } : null)),
+  sendGraphMail: vi.fn(async (_cfg: unknown, m: (typeof mail.sent)[number]) => {
+    if (mail.fail) throw new Error(mail.fail);
+    mail.sent.push(m);
+  }),
+}));
 vi.mock("@/lib/user-credentials", async (orig) => ({ ...(await orig<typeof import("@/lib/user-credentials")>()), getUserSecret: vi.fn(async () => "salsify-key") }));
 
 describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
@@ -85,7 +94,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await prisma.listingExclusion.deleteMany();
     await prisma.listingExclusion.create({ data: { sku: "EX1" } });
     const user = await prisma.user.findFirst();
-    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" }, notify: { enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" } });
     storeId = (
       await prisma.listingStore.create({
         data: { name: "Test", shopDomain: "test.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", channelIds: ["gid://shopify/Publication/1", "gid://shopify/Publication/2"], channelNames: ["Online Store", "Shop"], maxDeletesPerRun: 1 },
@@ -97,6 +106,9 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     events.length = 0;
     salsifyWrite.fail = null;
     salsifyWrite.dataType = "enumerated";
+    mail.sent = [];
+    mail.fail = null;
+    mail.configured = true;
     shop.products = [
       { id: "gid://shopify/Product/1", title: "Hidden", status: "ACTIVE", skus: ["A1"], channels: 0 },
       { id: "gid://shopify/Product/2", title: "Listed", status: "ACTIVE", skus: ["A2"], channels: 2 },
@@ -152,6 +164,44 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     expect(await releaseHeld(runId, actor)).toEqual({ deleted: 1, failed: 0, skipped: 0 });
     expect(shop.deleted).toEqual(["gid://shopify/Product/3", "gid://shopify/Product/6"]);
     expect(await prisma.listingChange.count({ where: { runId, status: "HELD_CAP" } })).toBe(0);
+  });
+
+  it("a live run over the cap emails the recipients a link to its held products", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    expect(mail.sent).toHaveLength(1);
+    const m = mail.sent[0];
+    expect(m.to).toEqual([{ email: "ecommerce@jsproducts.com" }]);
+    expect(m.replyTo).toEqual([{ email: "jbrulotte@jsproducts.com" }]);
+    expect(m.subject).toBe("Action needed: 1 product held on Test (deletion cap 1)");
+    expect(m.html).toContain(`/tools/shopify-listings/log?run=${runId}&amp;status=HELD_CAP`);
+    expect(m.html).toContain("Gone too");
+    expect(await prisma.auditLog.count({ where: { action: "shopify_listings.held_notified", success: true, targetId: storeId } })).toBe(1);
+    expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).error).toBeNull();
+  });
+
+  it("no email from a preview, with notifications off, or under the cap", async () => {
+    await runListingStore(storeId, { actor, trigger: "manual" }); // preview holds one, but nothing waits on anyone
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE", maxDeletesPerRun: 5 } });
+    await runListingStore(storeId, { actor, trigger: "manual" }); // under the cap
+    expect(mail.sent).toEqual([]);
+    await prisma.listingStore.update({ where: { id: storeId }, data: { maxDeletesPerRun: 0 } });
+    shop.products.push({ id: "gid://shopify/Product/8", title: "Later", status: "DRAFT", skus: ["D5"], channels: 0 });
+    const { getSetting } = await import("@/lib/settings");
+    await setSetting("shopifyListings", { ...(await getSetting("shopifyListings")), notify: { enabled: false, to: ["ecommerce@jsproducts.com"], replyTo: "" } });
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).held).toBe(1);
+    expect(mail.sent).toEqual([]);
+  });
+
+  it("an email that can't be sent leaves the run done, with a note", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    mail.fail = "Graph said no";
+    const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+    const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run).toMatchObject({ status: "DONE", deleted: 1, held: 1 });
+    expect(run.error).toMatch(/Couldn't send the held-products email: Graph said no/);
+    expect(await prisma.auditLog.count({ where: { action: "shopify_listings.held_notified", success: false, targetId: storeId } })).toBe(1);
   });
 
   it("a Salsify failure leaves every draft alone", async () => {

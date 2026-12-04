@@ -57,3 +57,31 @@ export function testEmail(branding: BrandingSettings) {
     html: layout(branding, "Email is working", `<p style="font-size:14px;line-height:1.6">Microsoft Graph email delivery is configured correctly.</p>`),
   };
 }
+
+export type HeldProduct = { title: string; skus: string[] };
+
+/** Shopify Listing Manager: a live run held products over the store's deletion cap; someone needs to review them. */
+export function listingsHeldEmail(
+  branding: BrandingSettings,
+  opts: { store: string; runAt: string; cap: number; deleted: number; held: number; products: HeldProduct[]; url: string; overviewUrl: string; test?: boolean },
+) {
+  const n = (v: number) => v.toLocaleString("en-US");
+  const plural = (v: number, w: string) => `${n(v)} ${w}${v === 1 ? "" : "s"}`;
+  const shown = opts.products.slice(0, 20);
+  const rows = shown
+    .map((p) => `<tr><td style="padding:4px 12px 4px 0;font-size:13px">${esc(p.title)}</td><td style="padding:4px 0;font-size:13px;color:#6b7280">${esc(p.skus.join(", "))}</td></tr>`)
+    .join("");
+  const more = opts.products.length > shown.length ? `<p style="font-size:13px;color:#6b7280">…and ${n(opts.products.length - shown.length)} more.</p>` : "";
+  const subject = `${opts.test ? "[Test] " : ""}Action needed: ${plural(opts.held, "product")} held on ${opts.store} (deletion cap ${n(opts.cap)})`;
+  const html = layout(
+    branding,
+    "Shopify Listing Manager: products held for review",
+    `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test of the held-products email; the products below are examples.</p>` : ""}
+<p style="font-size:14px;line-height:1.6">The live run on <strong>${esc(opts.store)}</strong> (${esc(opts.runAt)}) found more discontinued draft products to delete than the store's limit of ${plural(opts.cap, "deletion")} per run. It deleted ${n(opts.deleted)} and <strong>held ${plural(opts.held, "product")}</strong>, which won't be deleted until someone releases them.</p>
+<p style="font-size:14px;line-height:1.6">Please review the held products. If they look right, press <strong>Delete ${n(opts.held)} held</strong> on the run in the tool's Overview (each is checked again first). A sudden large number usually means something changed in Salsify.</p>
+${rows ? `<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th align="left" style="font-size:12px;color:#6b7280;padding-right:12px">Product</th><th align="left" style="font-size:12px;color:#6b7280">SKUs</th></tr>${rows}</table>${more}` : ""}
+<p style="font-size:13px;line-height:1.6"><a href="${esc(opts.overviewUrl)}" style="color:#2563eb">Open the Overview</a> to release them.</p>`,
+    { label: "Review held products", url: opts.url },
+  );
+  return { subject, html };
+}

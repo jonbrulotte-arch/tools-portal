@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plug, Plus, Radio, Save, Trash2 } from "lucide-react";
+import { Loader2, Mail, Pencil, Plug, Plus, Radio, Save, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -103,7 +103,10 @@ type StoreForm = { id?: string; name: string; shopDomain: string; authType: "ACC
 
 type TestResult = { ok: boolean; shopName: string; missingScopes: string[]; channels: Channel[]; sample: { title: string; status: string } | null; error: string | null };
 
-export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }: { initial: ShopifyListingsSettings; stores: PublicListingStore[]; keyUsers: { id: string; name: string; email: string }[]; defaultApiVersion: string }) {
+/** "a@x.com, b@x.com" as a list. */
+const splitEmails = (t: string) => t.split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
+
+export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion, emailConfigured }: { initial: ShopifyListingsSettings; stores: PublicListingStore[]; keyUsers: { id: string; name: string; email: string }[]; defaultApiVersion: string; emailConfigured: boolean }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -115,18 +118,33 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }:
   const [channelEdit, setChannelEdit] = useState<{ store: PublicListingStore; all: Channel[]; picked: Set<string>; defaults: string[] } | null>(null);
   const [liveConfirm, setLiveConfirm] = useState<PublicListingStore | null>(null);
   const [removing, setRemoving] = useState<PublicListingStore | null>(null);
+  const [toText, setToText] = useState(initial.notify.to.join(", "));
 
   async function saveSettings() {
     setSaving(true);
     setNotice(null);
     try {
-      await apiFetch(`${API}/settings`, { method: "PATCH", json: s });
+      await apiFetch(`${API}/settings`, { method: "PATCH", json: { ...s, notify: { ...s.notify, to: splitEmails(toText) } } });
       setNotice({ type: "success", text: "Settings saved." });
       router.refresh();
     } catch (err) {
       setNotice({ type: "error", text: (err as Error).message });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function sendTest() {
+    setBusy("notify-test");
+    setNotice(null);
+    const to = splitEmails(toText);
+    try {
+      await apiFetch(`${API}/notify-test`, { method: "POST", json: { to, replyTo: s.notify.replyTo } });
+      setNotice({ type: "success", text: `Test email sent to ${to.join(", ")}.` });
+    } catch (err) {
+      setNotice({ type: "error", text: (err as Error).message });
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -397,9 +415,38 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion }:
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Notifications</CardTitle>
+          <CardDescription>Sent with the platform email (Admin → Settings → Email). Live runs only: a preview never holds anything.</CardDescription>
+        </CardHeader>
+        <CardContent className="max-w-4xl space-y-4">
+          {!emailConfigured && <Alert variant="warning">Platform email isn&apos;t set up yet, so nothing can be sent. An administrator can set it up in Admin → Settings → Email.</Alert>}
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <Switch checked={s.notify.enabled} onCheckedChange={(v) => setS({ ...s, notify: { ...s.notify, enabled: v } })} /> Email when a live run holds products over its deletion cap
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label>Send to</Label>
+              <Input value={toText} onChange={(e) => setToText(e.target.value)} placeholder="ecommerce@example.com" />
+              <p className="mt-1 text-xs text-gray-500">Separate several addresses with commas.</p>
+            </div>
+            <div>
+              <Label>Reply-to</Label>
+              <Input value={s.notify.replyTo} onChange={(e) => setS({ ...s, notify: { ...s.notify, replyTo: e.target.value } })} placeholder="Optional" />
+              <p className="mt-1 text-xs text-gray-500">Replies to the email go here instead of the platform mailbox.</p>
+            </div>
+          </div>
+          <p className="text-xs text-gray-500">The email lists the held products and links to that run&apos;s change report, where they can be reviewed before pressing Delete held on the Overview.</p>
+          <Button variant="outline" size="sm" onClick={sendTest} disabled={!!busy || !emailConfigured || splitEmails(toText).length === 0}>
+            {busy === "notify-test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Send test email
+          </Button>
+        </CardContent>
+      </Card>
+
       <div className="flex justify-end">
         <Button onClick={saveSettings} disabled={saving}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save schedule and Salsify settings
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save settings
         </Button>
       </div>
 

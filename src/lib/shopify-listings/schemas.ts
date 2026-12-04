@@ -10,6 +10,11 @@ const schedule = z.object({
   timezone: z.string().min(1).max(64),
 });
 
+const notifyAddresses = {
+  to: z.array(z.string().trim().toLowerCase().email("Enter valid email addresses")).max(10, "At most 10 recipients"),
+  replyTo: z.union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid reply-to address")]),
+};
+
 export const listingsSettingsSchema = z.object({
   schedule,
   salsify: z.object({
@@ -24,7 +29,13 @@ export const listingsSettingsSchema = z.object({
     parentIdProperty: z.string().max(200),
     parentSuffix: z.string().max(20),
   }).refine((v) => !v.hideOnDelete || (v.hideProperty.trim() && v.hideValue.trim()), { message: "Enter the Salsify property and value to set when a product is deleted", path: ["hideProperty"] }),
+  notify: z
+    .object({ enabled: z.boolean(), ...notifyAddresses })
+    .refine((v) => !v.enabled || v.to.length > 0, { message: "Add at least one recipient", path: ["to"] }),
 });
+
+/** A test of the held-products email, to the addresses on the form. */
+export const notifyTestSchema = z.object(notifyAddresses).refine((v) => v.to.length > 0, { message: "Add at least one recipient", path: ["to"] });
 
 export const runStartSchema = z.object({
   /** One store, or every enabled store when left out. */

@@ -48,6 +48,16 @@ Without a list, the tool looks up only the draft products, four at a time, and s
   - **Variants' parent ID property** (*Parent ID*) and **Parent record suffix** (*P*): the family's parent record is the parent ID plus the suffix (IMPC3AM-70 → IMPC3AM-70P). It's updated only when every variant in the family is discontinued. Leave the property blank to never update parent records.
 - **Whose Salsify key scheduled runs use**: anyone with a saved Salsify key (My Profile). A run someone starts from the Overview uses their own key if they have one.
 
+## Notifications
+
+When a live run holds products over its deletion cap, the tool emails the people listed here so someone reviews and releases them.
+
+- **Send to**: one or more addresses, separated by commas.
+- **Reply-to**: where replies go, instead of the platform's sending mailbox. Optional.
+- **Send test email**: sends a sample with example products to the addresses on the form, saved or not.
+
+The email is sent with the platform's Microsoft Graph email (Admin → Settings → Email). If that isn't set up, the card shows a warning and runs add a note instead. Each email, sent or failed, is recorded in the audit log.
+
 ## Permissions
 
 | Permission | Allows |

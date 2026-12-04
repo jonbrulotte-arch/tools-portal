@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/api";
 import { isDue } from "@/lib/timezone";
 import { classify, isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 import { connectionFor } from "@/lib/shopify-listings/stores";
+import { notifyHeld } from "@/lib/shopify-listings/notify";
 import { deleteProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
 import { draftStatuses, hideInSalsify, hideTarget, resolveListingsKey, salsifyStatuses, type HideResult, type HideTarget } from "@/lib/shopify-listings/salsify";
 import type { ShopifyListingsSettings } from "@/lib/settings";
@@ -219,6 +220,12 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
         continue;
       }
       await deleteOne(conn, store, runId, p, actor, counts, base(p), salsifyKey ? makeHider(s, salsifyKey) : null);
+    }
+
+    // over the deletion cap: tell someone, since held products wait for a person to release them
+    if (mode === "LIVE" && counts.held > 0) {
+      const note = await notifyHeld(s, runId, store, counts.deleted, actor);
+      if (note) notes.push(note);
     }
 
     await prisma.listingRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", phase: null, progress: null, error: notes.join(" ") || null, finishedAt: new Date() } });

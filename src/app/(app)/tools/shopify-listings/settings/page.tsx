@@ -4,6 +4,7 @@ import { requireTool } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
+import { isEmailConfigured } from "@/lib/graph-mail";
 import { DEFAULT_API_VERSION } from "@/lib/shopify/client";
 import { LISTINGS_SETTINGS_PERMISSION, LISTINGS_TOOL } from "@/lib/shopify-listings/access";
 import { publicListingStore } from "@/lib/shopify-listings/stores";
@@ -18,10 +19,11 @@ export default async function ShopifyListingsSettingsPage() {
     await logAudit({ action: "access.denied", category: "AUTH", actorId: user.id, actorEmail: user.email, success: false, metadata: { page: "shopify-listings/settings", permission: LISTINGS_SETTINGS_PERMISSION } });
     redirect("/tools/shopify-listings");
   }
-  const [s, stores, keyUsers] = await Promise.all([
+  const [s, stores, keyUsers, emailConfigured] = await Promise.all([
     getSetting("shopifyListings"),
     prisma.listingStore.findMany({ orderBy: { name: "asc" } }),
     prisma.userCredential.findMany({ where: { provider: "salsify", user: { status: "ACTIVE" } }, select: { user: { select: { id: true, name: true, email: true } } } }),
+    isEmailConfigured(),
   ]);
-  return <SettingsClient initial={s} stores={stores.map(publicListingStore)} keyUsers={keyUsers.map((k) => k.user)} defaultApiVersion={DEFAULT_API_VERSION} />;
+  return <SettingsClient initial={s} stores={stores.map(publicListingStore)} keyUsers={keyUsers.map((k) => k.user)} defaultApiVersion={DEFAULT_API_VERSION} emailConfigured={emailConfigured} />;
 }

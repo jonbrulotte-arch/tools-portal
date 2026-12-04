@@ -214,6 +214,8 @@ export type ShopifyListingsSettings = {
     parentIdProperty: string;
     parentSuffix: string;
   };
+  /** Email (through the platform's Microsoft Graph email) when a live run holds products over a store's deletion cap. */
+  notify: { enabled: boolean; to: string[]; replyTo: string };
 };
 
 type SettingsMap = {
@@ -346,13 +348,14 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // off until a store is set up; daily at 5 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
     salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" },
+    notify: { enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" },
   },
 };
 
 /** Fills nested Listing Manager settings added after a value was first saved. */
 function withListingDefaults(s: ShopifyListingsSettings): ShopifyListingsSettings {
   const d = SETTING_DEFAULTS.shopifyListings;
-  return { schedule: { ...d.schedule, ...s.schedule }, salsify: { ...d.salsify, ...s.salsify } };
+  return { schedule: { ...d.schedule, ...s.schedule }, salsify: { ...d.salsify, ...s.salsify }, notify: { ...d.notify, ...s.notify } };
 }
 
 export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<SettingsMap[K]> {
