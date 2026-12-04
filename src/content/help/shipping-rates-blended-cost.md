@@ -48,6 +48,8 @@ Carriers bill the **greater of the actual weight and the dimensional (DIM) weigh
 
 **Example:** a 6 lb product in an 18 × 14 × 12 in. box is 3,024 in³. UPS bills 3,024 ÷ 139 = 21.8, so **22 lb**. USPS bills 3,024 ÷ 166 = 18.2, so **19 lb**.
 
+When a product is quoted, UPS returns the weight it billed by its rules for our account, and that weight is the product's UPS billable weight. Our contract can be more generous than ÷139: 41561 is 61 lb by the standard rule, but UPS bills it at 39 lb.
+
 **Why it matters for light parts:** a 0.28 lb part in a 9.5 × 6.5 × 1.6 in. mailer bills **2 lb at UPS** (rounded sides, whole pounds) but **0.28 lb (the 8 oz tier) at USPS**. The tool keeps both, because the carrier choice and the surcharges in later steps depend on which weight each carrier actually charges.
 
 The weight and box size come from Salsify. A product missing either can't be quoted, and is listed as such on the Products tab.

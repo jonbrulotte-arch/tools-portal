@@ -32,6 +32,8 @@ export type QuoteResult = {
   negotiated?: boolean;
   /** Warnings the carrier sent with the price (e.g. why no negotiated rate was returned). */
   alerts?: string[];
+  /** UPS only: the weight UPS billed at (lb), by the account's own dimensional rules. */
+  billedWeight?: number;
 };
 
 const TIMEOUT_MS = 20_000;
@@ -171,7 +173,7 @@ export function buildUpsRateRequest(q: QuoteRequest, account: string) {
 }
 
 type Money = { MonetaryValue?: string };
-type UpsRated = { TotalCharges?: Money; NegotiatedRateCharges?: { TotalCharge?: Money }; Zone?: string; GuaranteedDelivery?: unknown };
+type UpsRated = { TotalCharges?: Money; NegotiatedRateCharges?: { TotalCharge?: Money }; Zone?: string; GuaranteedDelivery?: unknown; BillingWeight?: { UnitOfMeasurement?: { Code?: string }; Weight?: string } };
 
 type UpsAlert = { Code?: string; Description?: string };
 
@@ -189,9 +191,14 @@ export function parseUpsRateResponse(body: unknown): QuoteResult {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("UPS returned no price");
   const alertList = b.RateResponse?.Response?.Alert;
   const alerts = (Array.isArray(alertList) ? alertList : alertList ? [alertList] : []).map((a) => `${a.Description ?? "Alert"}${a.Code ? ` (${a.Code})` : ""}`);
+  // the weight UPS charged at (its own dimensional divisor for the account), in pounds
+  const bw = Number(r?.BillingWeight?.Weight);
+  const kg = r?.BillingWeight?.UnitOfMeasurement?.Code === "KGS";
+  const billedWeight = Number.isFinite(bw) && bw > 0 ? Math.round((kg ? bw * 2.20462 : bw) * 100) / 100 : undefined;
   return {
     amount: round(amount),
     listAmount: Number.isFinite(list) ? round(list) : undefined,
+    ...(billedWeight ? { billedWeight } : {}),
     apiZone: r?.Zone,
     negotiated: Number.isFinite(negotiated) && negotiated > 0,
     alerts,

@@ -5,7 +5,6 @@ import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
 import { iterateSalsifyList, type SalsifyProduct } from "@/lib/salsify";
 import { getUserSecret } from "@/lib/user-credentials";
-import { billable } from "@/lib/shipping/dims";
 import type { ThrottleGate } from "@/lib/shipping/carriers";
 import { prepareQuoteContext, quoteProductWith, type QuoteContext } from "@/lib/shipping/product-quote";
 import { flushApiUsage } from "@/lib/shipping/api-usage";
@@ -54,8 +53,7 @@ async function saveItem(runId: string, position: number, p: SalsifyProduct, s: S
     return "NO_DATA" as const;
   }
   const dims = { length: p.length!, width: p.width!, height: p.height! };
-  const b = billable(p.weight!, dims);
-  const { rows } = await quoteProductWith(ctx, s, { partNumber: p.partNumber, weight: p.weight!, dims, origins: s.origins.map((o) => o.code) }, gate, "product_run");
+  const { rows, billable: b } = await quoteProductWith(ctx, s, { partNumber: p.partNumber, weight: p.weight!, dims, origins: s.origins.map((o) => o.code) }, gate, "product_run");
   const failedAll = rows.every((r) => r.live == null);
   await prisma.productRateItem.create({
     data: {

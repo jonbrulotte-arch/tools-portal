@@ -105,6 +105,10 @@ describe("carrier formats", () => {
       parseUpsRateResponse({ RateResponse: { Response: { Alert: { Code: "110971", Description: "Your invoice may vary from the displayed reference rates" } }, RatedShipment: { TotalCharges: { MonetaryValue: "27.94" } } } }),
     ).toEqual({ amount: 27.94, listAmount: 27.94, apiZone: undefined, negotiated: false, alerts: ["Your invoice may vary from the displayed reference rates (110971)"] });
     expect(() => parseUpsRateResponse({ response: { errors: [{ message: "Invalid postal code" }] } })).toThrow("Invalid postal code");
+    // the weight UPS billed at (the account's own dimensional rules), in pounds
+    expect(parseUpsRateResponse({ RateResponse: { RatedShipment: { TotalCharges: { MonetaryValue: "20" }, BillingWeight: { UnitOfMeasurement: { Code: "LBS" }, Weight: "39.0" } } } }).billedWeight).toBe(39);
+    expect(parseUpsRateResponse({ RateResponse: { RatedShipment: { TotalCharges: { MonetaryValue: "20" }, BillingWeight: { UnitOfMeasurement: { Code: "KGS" }, Weight: "10" } } } }).billedWeight).toBe(22.05);
+    expect(parseUpsRateResponse({ RateResponse: { RatedShipment: { TotalCharges: { MonetaryValue: "20" } } } }).billedWeight).toBeUndefined();
   });
   it("builds and reads Endicia Ground Advantage rates", () => {
     const s = { ...SETTING_DEFAULTS.shippingRates, endicia: { ...SETTING_DEFAULTS.shippingRates.endicia, requesterId: "R1", accountId: "A1" } };

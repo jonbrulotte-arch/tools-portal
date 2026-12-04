@@ -30,7 +30,7 @@ Simulated mode replaces carrier prices with placeholder formulas. Every number b
 - **UPS:** 3,024 ÷ 139 = 21.8, so it bills at **22 lb**.
 - **USPS:** 3,024 ÷ 166 = 18.2, so it bills at **19 lb**.
 
-The rate chart is read at these billable weights.
+The rate chart is read at these billable weights. For UPS, a product quote also returns the weight **UPS actually billed**, using its rules for our account, and that weight is used instead. Our contract can use a larger divisor than 139. For example, 41561 (24.65 lb, 18.2 × 18.1 × 26.1 in.) is 61 lb by the standard rule, but UPS bills it at 39 lb, in its quotes and on every box in the cost report.
 
 ## 3. What we paid (cost reports)
 
@@ -85,7 +85,7 @@ Differences come mostly from surcharges (delivery area, additional handling) and
 
 ## 6. Product quotes
 
-A product is quoted from each warehouse to each zone's destination ZIP, for all three services, with its real weight and box size, so the carrier applies dimensional weight. **Chart** is the rate chart's price at the product's billable weight tier, and **Diff** = (quote − chart) ÷ chart. Quotes over a carrier's limit (USPS 70 lb, UPS 150 lb) aren't requested.
+A product is quoted from each warehouse to each zone's destination ZIP, for all three services, with its real weight and box size, so the carrier applies dimensional weight. **Chart** is the rate chart's price at the product's billable weight tier, and **Diff** = (quote − chart) ÷ chart. For UPS, Chart is read at the weight UPS says it billed (see section 2). Quotes over a carrier's limit (USPS 70 lb billable, UPS 150 lb actual weight) aren't requested.
 
 ## 7. Blended shipping cost per unit
 
@@ -274,6 +274,7 @@ Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb res
 
 | Date | Change | Why |
 | --- | --- | --- |
+| Dec 5, 2026 | A product's UPS billable weight, and the chart price it's compared with, is the weight **UPS billed** in its quote. Before, it came from the standard ÷139 size rule. | Our account's dimensional rules are more generous: 41561 is 61 lb by ÷139, but UPS bills it at 39 lb, so its chart price was 2.5–4.5 times what we pay. |
 | Dec 5, 2026 | A product's shipments come from the **cost report's orders** (every box of each order with the product, over the report's period), plus the inventory page's newer and collect ones. Orders the export has no items for are looked up on Mango's order search. | The inventory page lists one box per order and only last month, so multi-box orders were under-counted (ORD3374102: 2 boxes, 1 counted), and products with a few orders a month fell back to stock or the company split. |
 | Dec 5, 2026 | A setting for **warranty replacements** (WARRORD orders): counted in the warehouse mixes (default) or left out. | They can't be tied to a product (not in Mango's orders), and some may prefer to leave them out of the mixes. |
 | Dec 5, 2026 | Shipments too new for the cost report with no known channel show as *Not in a cost report yet*, not *Other channel*. | They weren't from another channel; their channel just wasn't known yet. |

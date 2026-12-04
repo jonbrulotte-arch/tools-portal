@@ -1,5 +1,6 @@
 "use client";
 
+import { billable } from "@/lib/shipping/dims";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,6 +29,13 @@ import { ModeBadge } from "../quotes/quotes-client";
 type Run = { id: string; mode: string; status: "PENDING" | "RUNNING" | "READY" | "FAILED" | "CANCELLED"; listId: string; total: number; done: number; failed: number; error: string | null; startedBy: string | null; createdAt: string; startedAt: string; finishedAt: string | null };
 type Item = ProductPage["items"][number];
 type Detail = { partNumber: string; name: string | null; status: string; error: string | null; weight: number | null; dims: { length: number; width: number; height: number } | null; sizeSource: string | null; upsBillable: number | null; uspsBillable: number | null; mode: string; quotedAt: string; rows: RateRow[]; blended: BlendDetail | null };
+
+/** When UPS billed at a weight other than the standard ÷139 size rule gives (a contract divisor), says so. */
+function upsRuleNote(d: Pick<Detail, "weight" | "dims" | "upsBillable">) {
+  if (d.weight == null || !d.dims || d.upsBillable == null) return "";
+  const standard = billable(d.weight, d.dims).ups;
+  return standard !== d.upsBillable ? ` (as UPS billed it; ${standard} lb by the standard ÷139 size rule)` : "";
+}
 
 const STATUS: Record<Run["status"], { label: string; variant: "secondary" | "warning" | "success" | "destructive" }> = {
   PENDING: { label: "Starting", variant: "secondary" },
@@ -424,7 +432,7 @@ export function ProductsClient(props: {
             </div>
             <DialogDescription>
               {detail?.data
-                ? `${lb(detail.data.weight)}${detail.data.dims ? `, ${detail.data.dims.length} × ${detail.data.dims.width} × ${detail.data.dims.height} in` : ""}${detail.data.sizeSource === "fallback" ? " (UPC values)" : ""}. Billable: UPS ${detail.data.upsBillable} lb, USPS ${detail.data.uspsBillable} lb. Quoted ${formatDateTime(detail.data.quotedAt)}.`
+                ? `${lb(detail.data.weight)}${detail.data.dims ? `, ${detail.data.dims.length} × ${detail.data.dims.width} × ${detail.data.dims.height} in` : ""}${detail.data.sizeSource === "fallback" ? " (UPC values)" : ""}. Billable: UPS ${detail.data.upsBillable} lb${upsRuleNote(detail.data)}, USPS ${detail.data.uspsBillable} lb. Quoted ${formatDateTime(detail.data.quotedAt)}.`
                 : "Loading…"}
             </DialogDescription>
           </DialogHeader>

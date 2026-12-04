@@ -219,7 +219,7 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
               Billable weight: <span className="font-medium text-gray-900">UPS {bill.ups} lb</span>
               {bill.upsDim != null && bill.upsDim > Math.ceil(weight!) ? ` (dimensional ${bill.upsDim} lb)` : ""} ·{" "}
               <span className="font-medium text-gray-900">USPS {weightLabel(bill.uspsTier)}</span>
-              {bill.uspsDim != null && bill.uspsDim > weight! ? ` (dimensional ${bill.uspsDim} lb, over 1 cu ft)` : ""}. The rate chart is read at these weights.
+              {bill.uspsDim != null && bill.uspsDim > weight! ? ` (dimensional ${bill.uspsDim} lb, over 1 cu ft)` : ""}. The rate chart is read at these weights, or for UPS at the weight UPS says it billed (its rules for our account can differ).
             </p>
           )}
 
@@ -299,7 +299,8 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
           <CardContent className="space-y-6">
             <ProductRatesTable rows={result.rows} originName={originName} />
             <p className="text-xs text-gray-500">
-              Quotes include the package size, so the carrier applies dimensional weight. The chart is read at the billable weight: UPS {result.billable.ups} lb, USPS {weightLabel(result.billable.uspsTier)}. A failed quote shows its reason on hover and in the CSV.
+              Quotes include the package size, so the carrier applies dimensional weight. The chart is read at the billable weight: UPS {result.billable.ups} lb
+              {result.billable.upsFrom === "ups" ? ` (as UPS billed it${result.billable.upsBySize !== result.billable.ups ? `; ${result.billable.upsBySize} lb by the standard ÷139 size rule` : ""})` : ""}, USPS {weightLabel(result.billable.uspsTier)}. A failed quote shows its reason on hover and in the CSV.
             </p>
           </CardContent>
         </Card>
