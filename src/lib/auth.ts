@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { getSetting } from "@/lib/settings";
+import { authCookies } from "@/lib/auth-cookies";
 
 class LockedError extends CredentialsSignin {
   code = "locked";
@@ -20,6 +21,8 @@ function requestInfo(request: Request | undefined) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
+  // cookie names of our own, so signing in to another platform on this server (another port) doesn't sign people out here
+  cookies: authCookies(),
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
   pages: { signIn: "/login" },
   providers: [

@@ -72,6 +72,15 @@ On every start the app container applies database migrations, makes sure the def
 
 Update to a new version with `git pull && docker compose up -d --build`.
 
+### Several platforms on one server
+
+Browsers keep cookies per host name, not per port, so every site on `10.0.10.106` shares one cookie jar. When two platforms use the same sign-in cookie name (NextAuth's default is `authjs.session-token`), signing in to one signs you out of the other. The portal names its cookies `tools-portal.*`, so other platforms on other ports don't sign people out of it. To run a second copy of the portal on the same server, give it its own name with `AUTH_COOKIE_PREFIX` in `.env`.
+
+- **Other platforms:** they need the same fix, each with its own cookie name. Otherwise they can still sign each other out.
+- **Without code changes:** give each platform its own host name pointing at the same IP, set up in DNS or the hosts file, e.g. `tools.yourcompany.local:8016` and `pm.yourcompany.local:8020`. Cookies are then kept apart by host. Set `AUTH_URL` and `APP_URL` to the new address.
+
+After the update that introduced these names, everyone signs in once more.
+
 ## Email invitations (Microsoft Graph)
 
 1. In Microsoft Entra ID → App registrations → **New registration** (single tenant).
