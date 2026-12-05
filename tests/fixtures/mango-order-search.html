@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Search</title></head>
+<body class="app">
+<main class="main">
+  <div class="card mb-3">
+    <div class="card-header">
+      Search Result for ORD3374102                </div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-hover table-bordered" name="dataTable" id="dataTable" data-order=''>
+          <thead>
+            <tr>
+              <th>Marketplace</th>
+              <th>Customer PO</th>
+                                        <th>Customer Name</th>
+              <th style="display:none;">XML</th>
+                                        <th>Status</th>
+              <th>Status Date</th>
+              <th>SO Number</th>
+              <th>Tracking Number</th>
+              <th>Item ID</th>
+              <th>Orderline Item ID</th>
+              <th>Shipping Date</th>
+              <th>Shipping Carrier</th>
+              <th>Qty</th>
+              <th>Multiple Items</th>
+              <th>Items Array</th>
+            </tr>
+          </thead>
+          <tbody>
+                                    <tr><td>
+                                          <img src="img/amazon.png"onerror="this.src='img/js.png'; this.width='110'; "width="110" height=auto></td>
+                                                                  <td><a href='xml?file=111-0000000-0000001&SID=3' target='blank'>111-0000000-0000001</a>                          <br><a href='pdfgen.php?customer_po=111-0000000-0000001&SID=3'><i class='fas fa-download'></i> PDF</a></td>
+                <td>TEST PERSON NAME</td>
+                <td style="display:none;"><?xml version="1.0"?>
+<ORDER>
+	<CUSTOMER_PO>111-0000000-0000001</CUSTOMER_PO>
+	<ITEMS>
+		<ITEM>
+			<ITEMNUMBER>94772</ITEMNUMBER>
+			<QUANTITY>2</QUANTITY>
+		</ITEM>
+	</ITEMS>
+	<SHIPTONAME>TEST PERSON NAME</SHIPTONAME>
+	<CUSTOMERADDRESS1>123 TEST STREET</CUSTOMERADDRESS1>
+	<CITY>TESTVILLE</CITY>
+	<STATE>AL</STATE>
+	<POSTALCODE>00000-0000</POSTALCODE>
+</ORDER>
+</td>
+                                          <td><span class="badge badge-success">Complete</span><a href='update.php?customer_po=111-0000000-0000001' target='_blank'> Update</a></td>
+                <td>2026-09-01 09:06:10</td>
+                <td>ORD3374102</td>
+                                            <td><a href='https://wwwapps.ups.com/WebTracking/track?track=yes&trackNums=1Z9X0F530308185002' target='blank'> 1Z9X0F530308185002</a></td>
+                                            <td>94772</td>
+                <td>168633658514121</td>
+                <td>2026-09-01 06:38:22</td>
+                <td>GND</td>
+                <td>2</td>
+                                            <td></td>
+                                            <td style="white-space: nowrap;">
+                <c data-toggle="tooltip" data-placement='left' data-html='true' title="<img src='http://10.0.0.1/images/Main_94772.jpg' />">ID: <a href='https://app.salsify.com/app/orgs/x/products/94772' target='_blank'>94772</a>&nbspQty:2<br></c></c></td>
+              </tr>
+                                  </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

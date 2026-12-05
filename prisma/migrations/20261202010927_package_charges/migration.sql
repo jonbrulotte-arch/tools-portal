@@ -1,0 +1,6 @@
+-- AlterTable
+ALTER TABLE "ShippingPackage" ADD COLUMN     "freight" DOUBLE PRECISION,
+ADD COLUMN     "fuel" DOUBLE PRECISION,
+ADD COLUMN     "other" DOUBLE PRECISION,
+ADD COLUMN     "residential" DOUBLE PRECISION,
+ADD COLUMN     "weightHandling" DOUBLE PRECISION;
