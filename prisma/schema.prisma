@@ -427,6 +427,9 @@ model AutoEmail {
   lastSentAt    DateTime?
   lastStatus    String?
   lastError     String?
+  /// Failure alerts (Settings): when the current failure streak began, and when it was last emailed.
+  failingSince     DateTime?
+  failureAlertedAt DateTime?
   sentKeys      AutoEmailSentKey[]
   logs          AutoEmailLog[]
 }

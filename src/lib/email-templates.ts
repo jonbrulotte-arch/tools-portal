@@ -85,3 +85,52 @@ ${rows ? `<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th a
   );
   return { subject, html };
 }
+
+/** One automated email in a failure alert: its name, the error (none once it works again), since when, and a link. */
+export type AutoEmailAlertItem = { name: string; error?: string; since: string; url: string };
+
+/**
+ * Automated Emails (EDI): scheduled checks that failed (first time or a new error), ones still failing (the daily
+ * reminder), ones working again, and a check that couldn't run at all. No query results or row data are included.
+ */
+export function autoEmailAlertEmail(
+  branding: BrandingSettings,
+  opts: { failing: AutoEmailAlertItem[]; reminders: AutoEmailAlertItem[]; recovered: AutoEmailAlertItem[]; crashed?: string; logUrl: string; test?: boolean },
+) {
+  const names = (items: AutoEmailAlertItem[]) => {
+    const shown = items.slice(0, 3).map((i) => i.name);
+    return `${shown.join(", ")}${items.length > shown.length ? ` and ${items.length - shown.length} more` : ""}`;
+  };
+  const cut = (e: string) => (e.length > 500 ? `${e.slice(0, 500)}…` : e);
+  const item = (i: AutoEmailAlertItem, color: string) =>
+    `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb">
+<a href="${esc(i.url)}" style="font-size:14px;font-weight:600;color:#111827;text-decoration:none">${esc(i.name)}</a>
+<div style="font-size:12px;color:#6b7280;margin-top:2px">${esc(i.since)}</div>
+${i.error ? `<div style="font-size:13px;color:${color};margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(cut(i.error))}</div>` : ""}
+</td></tr>`;
+  const section = (title: string, items: AutoEmailAlertItem[], color: string, note = "") =>
+    items.length
+      ? `<h2 style="margin:24px 0 4px;font-size:15px;color:#111827">${esc(title)}</h2>${note ? `<p style="margin:0 0 8px;font-size:13px;color:#6b7280">${note}</p>` : ""}<table width="100%" cellpadding="0" cellspacing="0">${items.map((i) => item(i, color)).join("")}</table>`
+      : "";
+
+  const parts: string[] = [];
+  if (opts.crashed) parts.push("the scheduled check couldn't run");
+  if (opts.failing.length) parts.push(`${opts.failing.length} failing (${names(opts.failing)})`);
+  if (opts.reminders.length) parts.push(`still failing: ${names(opts.reminders)}`);
+  if (opts.recovered.length) parts.push(`working again: ${names(opts.recovered)}`);
+  const subject = `${opts.test ? "[Test] " : ""}Automated Emails: ${parts.join("; ")}`;
+  const bad = opts.crashed || opts.failing.length || opts.reminders.length;
+
+  const html = layout(
+    branding,
+    bad ? "Automated Emails: a scheduled check failed" : "Automated Emails: working again",
+    `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test of the failure alert; the emails and errors below are examples.</p>` : ""}
+${opts.crashed ? `<p style="font-size:14px;line-height:1.6">The scheduled check couldn't run, so <strong>no automated emails were checked or sent</strong>:</p><p style="font-size:13px;color:#b91c1c;white-space:pre-wrap;word-break:break-word">${esc(cut(opts.crashed))}</p>` : ""}
+${bad ? `<p style="font-size:14px;line-height:1.6">Records that weren't emailed are sent at the next successful check, so nothing is lost while it's fixed. You'll get a reminder once a day while an email keeps failing the same way, and a note when it works again.</p>` : ""}
+${section("Failing", opts.failing, "#b91c1c")}
+${section("Still failing", opts.reminders, "#b91c1c", "Daily reminder: these have failed the same way since the time shown.")}
+${section("Working again", opts.recovered, "#15803d")}`,
+    { label: "Open the log", url: opts.logUrl },
+  );
+  return { subject, html };
+}

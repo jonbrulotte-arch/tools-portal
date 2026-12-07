@@ -147,6 +147,8 @@ export type AutoEmailSettings = {
   graph: { encTenantId: string | null; encClientId: string | null; encClientSecret: string | null; senderAddress: string; senderName: string };
   /** authType "windows" signs in with a domain account (NTLM, like SSMS "Windows Authentication"); "sql" uses a SQL Server login. */
   sql: { server: string; port: number; database: string; authType: "sql" | "windows"; domain: string; encUser: string | null; encPassword: string | null; encrypt: boolean; trustServerCertificate: boolean };
+  /** Emails these addresses when a scheduled check fails (first failure, a daily reminder, and when it works again). */
+  alerts: { enabled: boolean; to: string[] };
 };
 
 /** A daily or weekly job at a set hour, in a time zone. */
@@ -321,6 +323,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     timezone: "America/Los_Angeles",
     graph: { encTenantId: null, encClientId: null, encClientSecret: null, senderAddress: "", senderName: "" },
     sql: { server: "", port: 1433, database: "", authType: "sql", domain: "", encUser: null, encPassword: null, encrypt: true, trustServerCertificate: false },
+    alerts: { enabled: true, to: ["edi@jsproducts.com"] },
   },
   packagingConfigurator: {
     engine: { dimDivisor: 139, packEfficiency: 0.7, ltlThreshold: 150, fitClearance: 0.5 },
@@ -482,6 +485,7 @@ export function normalizeAutoEmails(a: AutoEmailSettings): AutoEmailSettings {
     ...a,
     graph: { ...graph, encTenantId: graph.encTenantId ?? encOrNull(tenantId), encClientId: graph.encClientId ?? encOrNull(clientId) },
     sql: { ...sql, encUser: sql.encUser ?? encOrNull(user) },
+    alerts: { ...d.alerts, ...a.alerts },
   };
 }
 

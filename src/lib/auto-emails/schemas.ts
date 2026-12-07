@@ -80,4 +80,10 @@ export const autoEmailSettingsSchema = z.object({
     encrypt: z.boolean(),
     trustServerCertificate: z.boolean(),
   }),
+  alerts: z
+    .object({ enabled: z.boolean(), to: z.array(emailAddress).max(10, "At most 10 alert recipients") })
+    .refine((v) => !v.enabled || v.to.length > 0, { message: "Add at least one alert recipient", path: ["to"] }),
 });
+
+/** A test of the failure alert, to the addresses on the form. */
+export const alertTestSchema = z.object({ to: z.array(emailAddress).min(1, "Add at least one alert recipient").max(10, "At most 10 alert recipients") });

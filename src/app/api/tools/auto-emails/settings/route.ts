@@ -58,6 +58,7 @@ export async function PATCH(req: Request) {
       encrypt: body.sql.encrypt,
       trustServerCertificate: body.sql.trustServerCertificate,
     },
+    alerts: { enabled: body.alerts.enabled, to: [...new Set(body.alerts.to)] },
   };
   await setSetting("autoEmails", value);
   if (JSON.stringify(value.sql) !== JSON.stringify(before.sql)) await resetSqlPool();

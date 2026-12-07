@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plug, Send } from "lucide-react";
+import { BellRing, Plug, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
@@ -24,12 +24,14 @@ type Initial = {
   timezone: string;
   graph: { tenantId: SavedHint; clientId: SavedHint; hasSecret: boolean; senderAddress: string; senderName: string };
   sql: { server: string; port: number; database: string; authType: "sql" | "windows"; domain: string; user: SavedHint; hasPassword: boolean; encrypt: boolean; trustServerCertificate: boolean };
+  alerts: { enabled: boolean; to: string[] };
 };
 type SavedHint = { isSet: boolean; last4: string | null };
 
 /** Placeholder for a hidden saved value. */
 const savedPlaceholder = (h: SavedHint, empty = "") => (h.isSet ? `•••••••• saved${h.last4 ? ` (…${h.last4})` : ""}, leave blank to keep` : empty);
 type Result = { ok: boolean; text: string } | "busy" | undefined;
+const splitEmails = (t: string) => t.split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
 
 function Field({ id, label, children, hint }: { id?: string; label: string; children: React.ReactNode; hint?: string }) {
   return (
@@ -41,7 +43,7 @@ function Field({ id, label, children, hint }: { id?: string; label: string; chil
   );
 }
 
-export function AutoEmailSettingsClient({ initial, userEmail }: { initial: Initial; userEmail: string }) {
+export function AutoEmailSettingsClient({ initial, userEmail, platformEmail }: { initial: Initial; userEmail: string; platformEmail: boolean }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   // hidden fields start empty: typing a value replaces the saved one
@@ -51,7 +53,8 @@ export function AutoEmailSettingsClient({ initial, userEmail }: { initial: Initi
   const namedInstance = splitServer(sql.server).instance !== null;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [tests, setTests] = useState<Record<"graph" | "sql", Result>>({ graph: undefined, sql: undefined });
+  const [tests, setTests] = useState<Record<"graph" | "sql" | "alert", Result>>({ graph: undefined, sql: undefined, alert: undefined });
+  const [alertTo, setAlertTo] = useState(initial.alerts.to.join(", "));
 
   async function save(): Promise<boolean> {
     setBusy(true);
@@ -68,6 +71,7 @@ export function AutoEmailSettingsClient({ initial, userEmail }: { initial: Initi
           dateFormat: s.dateFormat,
           timezone: s.timezone,
           graph: { tenantId: graph.tenantId || undefined, clientId: graph.clientId || undefined, clientSecret: graph.clientSecret || undefined, senderAddress: graph.senderAddress, senderName: graph.senderName },
+          alerts: { enabled: s.alerts.enabled, to: splitEmails(alertTo) },
           sql: { server: sql.server, port: sql.port, database: sql.database, authType: sql.authType, domain: sql.domain, user: sql.user || undefined, password: sql.password || undefined, encrypt: sql.encrypt, trustServerCertificate: sql.trustServerCertificate },
         },
       });
@@ -94,6 +98,16 @@ export function AutoEmailSettingsClient({ initial, userEmail }: { initial: Initi
       setTests((t) => ({ ...t, [kind]: { ok: true, text: r.message } }));
     } catch (err) {
       setTests((t) => ({ ...t, [kind]: { ok: false, text: (err as Error).message } }));
+    }
+  }
+
+  async function testAlert() {
+    setTests((t) => ({ ...t, alert: "busy" }));
+    try {
+      const r = await apiFetch<{ message: string }>("/api/tools/auto-emails/settings/test-alert", { method: "POST", json: { to: splitEmails(alertTo) } });
+      setTests((t) => ({ ...t, alert: { ok: true, text: r.message } }));
+    } catch (err) {
+      setTests((t) => ({ ...t, alert: { ok: false, text: (err as Error).message } }));
     }
   }
 
@@ -263,6 +277,36 @@ export function AutoEmailSettingsClient({ initial, userEmail }: { initial: Initi
               <Input id="log-days" type="number" min={7} max={3650} value={s.logRetentionDays} onChange={(e) => setS({ ...s, logRetentionDays: Number(e.target.value) })} />
             </Field>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Failure alerts</CardTitle>
+          <CardDescription>
+            Emails these addresses when a scheduled check fails: when an automated email starts failing or its error changes, a reminder once a day while it keeps failing, and a note when it works again. One email covers everything from a check. Run now and tests aren&apos;t alerted (the result is on screen).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <Switch checked={s.alerts.enabled} onCheckedChange={(v) => setS({ ...s, alerts: { ...s.alerts, enabled: v } })} />
+            Email when an automated email fails
+          </label>
+          <Field
+            id="alert-to"
+            label="Send alerts to"
+            hint={
+              platformEmail
+                ? "Separate addresses with commas. Sent from the platform's email (Admin → Settings → Email), so alerts still arrive when the sender above is what's failing."
+                : "Separate addresses with commas. The platform's email (Admin → Settings → Email) isn't set up, so alerts are sent from the sender above; if that sender is what's failing, they can't arrive."
+            }
+          >
+            <Input id="alert-to" value={alertTo} onChange={(e) => setAlertTo(e.target.value)} placeholder="edi@jsproducts.com" disabled={!s.alerts.enabled} />
+          </Field>
+          <Button type="button" variant="outline" onClick={testAlert} disabled={busy || tests.alert === "busy" || !splitEmails(alertTo).length}>
+            <BellRing className="h-4 w-4" /> {tests.alert === "busy" ? "Sending…" : "Send test alert"}
+          </Button>
+          <TestResult r={tests.alert} />
         </CardContent>
       </Card>
 

@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/api";
 import { sendGraphMail, type GraphConfig } from "@/lib/graph-mail";
 import { runQuery, type SqlColumn, type SqlValue } from "@/lib/auto-emails/sql";
 import { buildEmail, keyOf, resolveKeyColumns } from "@/lib/auto-emails/render";
+import { alertAfterCheck, alertCrashed, alertStateOf } from "@/lib/auto-emails/alerts";
 
 // Runs automated emails: query → drop rows already sent (by key columns) → email the new rows →
 // record their keys. Keys are recorded only after Graph accepts the email, so a failed send is retried
@@ -96,14 +97,23 @@ export async function runAutoEmail(id: string, trigger: Trigger, actor: Actor = 
 
 const g = globalThis as unknown as { __autoEmailsRunning?: boolean };
 
-/** Checks every enabled automated email, one at a time (never overlapping). */
+/**
+ * The scheduled check: every enabled automated email, one at a time (never overlapping). Afterwards the failure
+ * alert (Settings) emails what started failing, is still failing (daily) or works again.
+ */
 export async function runAllAutoEmails() {
   if (g.__autoEmailsRunning) return { skipped: true, results: [] as RunResult[] };
   g.__autoEmailsRunning = true;
   try {
     const emails = await prisma.autoEmail.findMany({ where: { enabled: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    const before = await alertStateOf(emails.map((e) => e.id));
     const results: RunResult[] = [];
     for (const e of emails) results.push(await runAutoEmail(e.id, "SCHEDULE"));
+    await alertAfterCheck(
+      await getSetting("autoEmails"),
+      before,
+      emails.map((e, i) => ({ id: e.id, status: results[i].status, error: results[i].error, logId: results[i].logId })),
+    );
     return { skipped: false, results };
   } finally {
     g.__autoEmailsRunning = false;
@@ -113,7 +123,15 @@ export async function runAllAutoEmails() {
 /** Called every 5 minutes by the app scheduler; runs on the configured interval (5/15/30/60). */
 export async function runScheduledAutoEmails(now = new Date()) {
   const s = await getSetting("autoEmails");
-  if (s.enabled && now.getUTCMinutes() % s.intervalMinutes === 0) await runAllAutoEmails();
+  if (s.enabled && now.getUTCMinutes() % s.intervalMinutes === 0) {
+    try {
+      await runAllAutoEmails();
+    } catch (err) {
+      // the check couldn't run at all (e.g. the portal's database): alert, then let the scheduler log it
+      await alertCrashed(s, err, now);
+      throw err;
+    }
+  }
   // once a day: forget keys and log entries past their retention
   if (now.getUTCHours() === 10 && now.getUTCMinutes() === 0) await pruneAutoEmails(s);
 }

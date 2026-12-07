@@ -77,6 +77,28 @@ Then fill in the card and click **Save & send a test to *you***. You should rece
 | Remember sent records (days) | 120 | How long the tool remembers what it sent. **Must be longer than any query's look-back**, or old rows could be emailed again. |
 | Keep the email log (days) | 180 | How long log entries (including the email body) are kept. |
 
+### Failure alerts
+
+When a **scheduled check** fails, the tool emails the alert recipients (default **edi@jsproducts.com**). One email covers everything from that check:
+
+- **Failing:** an automated email that just started failing, or whose error changed.
+- **Still failing:** a reminder **once a day** while an email keeps failing the same way.
+- **Working again:** a note when a failing email next checks without an error.
+- **The check couldn't run:** for example, the portal lost its own database. This is sent at most once a day for the same error.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Email when an automated email fails | On | Turns the alerts on or off. |
+| Send alerts to | edi@jsproducts.com | Up to 10 addresses, separated by commas. |
+
+- **Which runs are alerted:** Run now and Send test aren't; whoever ran them sees the result on screen.
+- **What's in an alert:** the email's name, the error and a link to the log. No records or query results are included.
+- **Who sends it:** the platform's email (Admin → Settings → Email), so alerts still arrive when the sender above is what's failing. Without it, the sender above is used.
+- **If an alert can't be sent:** it's noted in the Access Log and tried again at the next check.
+- **Send test alert** sends a sample to the addresses on the form.
+
+Nothing is lost while an email is failing: its new records are sent at the next successful check.
+
 ## 4. Creating an automated email
 
 Click **New automated email** on the Emails tab. The editor has six numbered sections. Give the email a clear **Name** first, such as *Home Depot ship notices*: it's what everyone sees in the list and the log.
@@ -181,7 +203,7 @@ A failed run is logged with the error, and the email shows **Failed** in the *La
 Every working morning:
 
 1. Open **Automated Emails (EDI) → Emails**. Every email that should be on is **On**, and *Last check* is recent (within the check interval).
-2. Look for a red **Failed** badge in *Last check*. Open the **Email log**, filter *Status → Failed*, read the error and fix it (see section 9).
+2. Look for a red **Failed** badge in *Last check* (failure alerts email edi@jsproducts.com too). Open the **Email log**, filter *Status → Failed*, read the error and fix it (see section 9).
 3. Confirm that automatic sending isn't paused: the top of the Emails tab says *checked every 15 minutes*, not *Automatic sending is paused*.
 4. If a partner says they didn't receive something, filter the log by that email, open the entries around the date in question and look for the PO or invoice in the table that was sent. The entry shows who it went to and when.
 
