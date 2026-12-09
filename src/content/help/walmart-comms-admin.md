@@ -25,7 +25,7 @@ Notifications are sent through Microsoft Graph:
    - **Buy Box win rate low**: below what percentage (50 by default).
 4. Press the **send** icon on a row to email a sample of that type to its recipients. Samples use made-up order numbers and SKUs and are marked *[Test]*.
 
-A type that's turned on needs recipients (its own or the default ones), or the settings can't be saved.
+A type that's turned on needs recipients (its own or the default ones) before **Check Walmart automatically** can be turned on. Until then you can save the API keys and use the Test buttons with no recipients set.
 
 ## 4. Schedule
 

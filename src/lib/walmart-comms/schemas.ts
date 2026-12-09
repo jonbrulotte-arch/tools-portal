@@ -42,11 +42,15 @@ export const walmartSettingsSchema = z
     retentionDays: z.coerce.number().int().min(7).max(3650),
   })
   .superRefine((s, ctx) => {
+    const missing: string[] = [];
     for (const t of WALMART_EVENT_TYPES) {
       const v = s.types[t.key];
       if (!(t.deliveries as readonly string[]).includes(v.delivery)) ctx.addIssue({ code: "custom", path: ["types", t.key, "delivery"], message: `${t.label} can't be sent that way` });
-      if (v.delivery !== "off" && !v.to.length && !s.defaultTo.length) ctx.addIssue({ code: "custom", path: ["types", t.key, "to"], message: `Add recipients for "${t.label}", or default recipients` });
+      if (v.delivery !== "off" && !v.to.length) missing.push(t.label);
     }
+    // Nothing is emailed until automatic checks are on, so keys and tests can be set up first.
+    if (s.schedule.enabled && !s.defaultTo.length && missing.length)
+      ctx.addIssue({ code: "custom", path: [], message: `Before turning on automatic checks, add default recipients (or recipients for: ${missing.join(", ")}), or turn those types off.` });
   });
 
 export type WalmartSettingsInput = z.infer<typeof walmartSettingsSchema>;

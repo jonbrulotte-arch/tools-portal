@@ -232,7 +232,15 @@ describe("settings", () => {
 
   it("needs recipients for every type that's on, and refuses a daily weekly scorecard", () => {
     expect(walmartSettingsSchema.safeParse(valid()).success).toBe(true);
-    expect(walmartSettingsSchema.safeParse({ ...valid(), defaultTo: [] }).success).toBe(false);
+    const none = walmartSettingsSchema.safeParse({ ...valid(), defaultTo: [] });
+    expect(none.success).toBe(false);
+    expect(none.error?.issues[0].path).toEqual([]);
+    expect(none.error?.issues[0].message).toContain("Order line cancelled");
+    // keys and tests can be set up before any recipients, while automatic checks are off
+    const off = valid();
+    off.defaultTo = [];
+    off.schedule.enabled = false;
+    expect(walmartSettingsSchema.safeParse(off).success).toBe(true);
     const own = valid();
     own.defaultTo = [];
     for (const t of WALMART_EVENT_TYPES) own.types[t.key] = { delivery: "off", to: [] };

@@ -213,8 +213,8 @@ export function WalmartSettingsClient({ initial, userEmail, platformEmail }: { i
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Field id="default-to" label="Default recipients" hint="Separate addresses with commas. Used by every type without its own recipients.">
-            <Input id="default-to" value={defaultTo} onChange={(e) => setDefaultTo(e.target.value)} placeholder="ecommerce@jsproducts.com" />
+          <Field id="default-to" label="Default recipients" hint="Separate addresses with commas. Used by every type without its own recipients. Needed before automatic checks are turned on, unless every type that's on has its own recipients.">
+            <Input id="default-to" value={defaultTo} onChange={(e) => setDefaultTo(e.target.value)} placeholder="ecommerce@example.com" />
           </Field>
           <TableWrap>
             <thead>
