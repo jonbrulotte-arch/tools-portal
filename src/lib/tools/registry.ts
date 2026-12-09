@@ -64,6 +64,16 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
     sortOrder: 15,
     settingsDescription: "Open the tool's Settings tab: connected stores and their credentials, preview or live, sales channels, the deletion cap, the schedule and the Salsify property.",
   },
+  {
+    slug: "walmart-comms",
+    name: "Walmart MP Comms Manager",
+    description: "Emails the right people about important Walmart Marketplace events: cancellations, orders at risk, returns, unpublished or out-of-stock items, seller performance and the Buy Box.",
+    usage:
+      "The tool checks Walmart's Marketplace API on a schedule (orders and returns every 15 minutes, items hourly, performance and the Buy Box daily) and records each event once. Each notification type can be emailed at once, in a daily summary, or not at all, to its own recipients. The Events tab lists everything it found and what was emailed.",
+    icon: "BellRing",
+    sortOrder: 35,
+    settingsDescription: "Open the tool's Settings tab: the Walmart API keys, the email sender, which notification types are emailed (at once or daily) and to whom, the schedule and failure alerts.",
+  },
 ];
 
 export function toolHref(slug: string) {

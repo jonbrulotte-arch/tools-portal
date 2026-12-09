@@ -37,6 +37,12 @@ const EXTRA_TOOL_PERMISSIONS: ToolPermissionInfo[] = [
     description: "Add, import and remove SKUs on the exclusion list (the tool never touches a product with one of them).",
   },
   {
+    key: "tool.walmart-comms.run",
+    tool: "walmart-comms",
+    label: "Walmart MP Comms Manager: check now & resend",
+    description: "Run a check of Walmart's API now, and resend an event's email.",
+  },
+  {
     key: "tool.shopify-discounts.view-all",
     tool: "shopify-discounts",
     label: "Shopify: view all discounts",

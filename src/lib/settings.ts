@@ -2,6 +2,7 @@ import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { encrypt } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
+import { WALMART_EVENT_TYPES, type Delivery, type WalmartEventType } from "@/lib/walmart-comms/types";
 
 export type BrandingSettings = {
   siteName: string;
@@ -230,6 +231,38 @@ export type ShopifyListingsSettings = {
   notify: { enabled: boolean; to: string[]; replyTo: string };
 };
 
+/** Walmart MP Comms Manager: its own Walmart API keys and Graph sender (encrypted), schedule and per-type email delivery. */
+export type WalmartCommsSettings = {
+  api: { encClientId: string | null; encClientSecret: string | null };
+  /** Blank: the platform's email (Admin → Settings → Email) is used. */
+  graph: { encTenantId: string | null; encClientId: string | null; encClientSecret: string | null; senderAddress: string; senderName: string };
+  schedule: {
+    enabled: boolean;
+    /** Orders and returns are checked this often; items hourly; performance and Buy Box daily at `dailyHour`. */
+    intervalMinutes: 5 | 15 | 30 | 60;
+    /** The daily summary (digest types) goes out at this hour. */
+    digestHour: number;
+    /** Seller performance and Buy Box are read at this hour. */
+    dailyHour: number;
+    /** The weekly scorecard's day (0 = Sunday), sent at `digestHour`. */
+    weeklyDay: number;
+    timezone: string;
+  };
+  /** Recipients for any type without its own. */
+  defaultTo: string[];
+  types: Record<WalmartEventType, { delivery: Delivery; to: string[] }>;
+  thresholds: {
+    /** An order still not acknowledged this many hours after it was placed is alerted. */
+    notAckHours: number;
+    /** A SKU's Buy Box win rate (%) below this is alerted. */
+    buyBoxMinWinRate: number;
+  };
+  /** Emails these addresses when a check of Walmart's API keeps failing (first failure, daily reminder, working again). */
+  alerts: { enabled: boolean; to: string[] };
+  /** Events older than this are deleted. */
+  retentionDays: number;
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -240,6 +273,7 @@ type SettingsMap = {
   autoEmails: AutoEmailSettings;
   packagingConfigurator: PackagingSettings;
   shopifyListings: ShopifyListingsSettings;
+  walmartComms: WalmartCommsSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -364,7 +398,25 @@ export const SETTING_DEFAULTS: SettingsMap = {
     salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" },
     notify: { enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" },
   },
+  walmartComms: {
+    api: { encClientId: null, encClientSecret: null },
+    graph: { encTenantId: null, encClientId: null, encClientSecret: null, senderAddress: "", senderName: "" },
+    // off until the API keys are set
+    schedule: { enabled: false, intervalMinutes: 15, digestHour: 7, dailyHour: 6, weeklyDay: 1, timezone: "America/Los_Angeles" },
+    defaultTo: [],
+    types: Object.fromEntries(WALMART_EVENT_TYPES.map((t) => [t.key, { delivery: t.defaultDelivery as Delivery, to: [] as string[] }])) as unknown as WalmartCommsSettings["types"],
+    thresholds: { notAckHours: 12, buyBoxMinWinRate: 50 },
+    alerts: { enabled: false, to: [] },
+    retentionDays: 180,
+  },
 };
+
+/** Fills nested Walmart settings (and notification types) added after a value was first saved. */
+export function normalizeWalmartComms(s: WalmartCommsSettings): WalmartCommsSettings {
+  const d = SETTING_DEFAULTS.walmartComms;
+  const types = Object.fromEntries(WALMART_EVENT_TYPES.map((t) => [t.key, { ...d.types[t.key], ...s.types?.[t.key] }])) as WalmartCommsSettings["types"];
+  return { ...d, ...s, api: { ...d.api, ...s.api }, graph: { ...d.graph, ...s.graph }, schedule: { ...d.schedule, ...s.schedule }, thresholds: { ...d.thresholds, ...s.thresholds }, alerts: { ...d.alerts, ...s.alerts }, types };
+}
 
 /** Fills nested Listing Manager settings added after a value was first saved. */
 function withListingDefaults(s: ShopifyListingsSettings): ShopifyListingsSettings {
@@ -378,6 +430,7 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
   const merged = { ...SETTING_DEFAULTS[key], ...stored };
   if (key === "autoEmails") return normalizeAutoEmails(merged as AutoEmailSettings) as SettingsMap[K];
   if (key === "packagingConfigurator") return withPackagingDefaults(merged as PackagingSettings) as SettingsMap[K];
+  if (key === "walmartComms") return normalizeWalmartComms(merged as WalmartCommsSettings) as SettingsMap[K];
   if (key === "shopifyListings") return withListingDefaults(merged as ShopifyListingsSettings) as SettingsMap[K];
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }

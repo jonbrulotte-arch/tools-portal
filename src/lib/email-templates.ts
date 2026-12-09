@@ -134,3 +134,68 @@ ${section("Working again", opts.recovered, "#15803d")}`,
   );
   return { subject, html };
 }
+
+/** One Walmart Marketplace event in an email: its title, when, its details and a link to it in the tool. */
+export type WalmartEmailEvent = { title: string; when: string; details: { label: string; value: string }[]; url: string };
+export type WalmartEmailSection = { label: string; events: WalmartEmailEvent[] };
+
+/**
+ * Walmart MP Comms Manager: events found by a check (immediate types) or the daily summary (digest types), one section
+ * per notification type. Only order references, SKUs, products, reasons and dates; never customer details.
+ */
+export function walmartEventsEmail(branding: BrandingSettings, opts: { sections: WalmartEmailSection[]; digest?: string; eventsUrl: string; test?: boolean }) {
+  const sections = opts.sections.filter((s) => s.events.length);
+  const total = sections.reduce((n, s) => n + s.events.length, 0);
+  const counts = sections.map((s) => `${s.label} (${s.events.length})`).join(", ");
+  const only = total === 1 ? sections[0].events[0] : null;
+  const subject = `${opts.test ? "[Test] " : ""}Walmart${opts.digest ? ` daily summary, ${opts.digest}` : ""}: ${only && !opts.digest ? only.title : counts}`;
+  const cap = 50;
+  const event = (e: WalmartEmailEvent) =>
+    `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb">
+<a href="${esc(e.url)}" style="font-size:14px;font-weight:600;color:#111827;text-decoration:none">${esc(e.title)}</a>
+<div style="font-size:12px;color:#6b7280;margin-top:2px">${esc(e.when)}</div>
+${e.details.length ? `<table cellpadding="0" cellspacing="0" style="margin-top:6px">${e.details.map((d) => `<tr><td style="font-size:13px;color:#6b7280;padding:1px 12px 1px 0;vertical-align:top;white-space:nowrap">${esc(d.label)}</td><td style="font-size:13px;color:#111827;padding:1px 0;word-break:break-word">${esc(d.value.length > 500 ? `${d.value.slice(0, 500)}…` : d.value)}</td></tr>`).join("")}</table>` : ""}
+</td></tr>`;
+  const body = sections
+    .map((s) => {
+      const shown = s.events.slice(0, cap);
+      const more = s.events.length > shown.length ? `<p style="font-size:13px;color:#6b7280">…and ${s.events.length - shown.length} more in the tool.</p>` : "";
+      return `<h2 style="margin:24px 0 4px;font-size:15px;color:#111827">${esc(s.label)} (${s.events.length})</h2><table width="100%" cellpadding="0" cellspacing="0">${shown.map(event).join("")}</table>${more}`;
+    })
+    .join("");
+  const html = layout(
+    branding,
+    opts.digest ? `Walmart Marketplace: daily summary` : `Walmart Marketplace: ${total === 1 ? "1 new event" : `${total} new events`}`,
+    `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test; the orders and items below are examples.</p>` : ""}
+<p style="font-size:14px;line-height:1.6">${opts.digest ? `Everything set to the daily summary since the last one.` : `Found at the latest check of Walmart Marketplace.`} Act on orders in <a href="https://seller.walmart.com/" style="color:#2563eb">Seller Center</a>.</p>
+${body}`,
+    { label: "Open the events", url: opts.eventsUrl },
+  );
+  return { subject, html };
+}
+
+/** One part of the Walmart tool that is failing (or working again) in a failure alert. */
+export type WalmartAlertItem = { name: string; error?: string; since: string };
+
+/** Walmart MP Comms Manager: a check of Walmart's API (or the tool's email) started failing, still fails, or works again. */
+export function walmartAlertEmail(branding: BrandingSettings, opts: { failing: WalmartAlertItem[]; reminders: WalmartAlertItem[]; recovered: WalmartAlertItem[]; url: string; test?: boolean }) {
+  const cut = (e: string) => (e.length > 500 ? `${e.slice(0, 500)}…` : e);
+  const item = (i: WalmartAlertItem, color: string) =>
+    `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb"><div style="font-size:14px;font-weight:600;color:#111827">${esc(i.name)}</div><div style="font-size:12px;color:#6b7280;margin-top:2px">${esc(i.since)}</div>${i.error ? `<div style="font-size:13px;color:${color};margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(cut(i.error))}</div>` : ""}</td></tr>`;
+  const section = (title: string, items: WalmartAlertItem[], color: string) => (items.length ? `<h2 style="margin:24px 0 4px;font-size:15px;color:#111827">${esc(title)}</h2><table width="100%" cellpadding="0" cellspacing="0">${items.map((i) => item(i, color)).join("")}</table>` : "");
+  const names = (items: WalmartAlertItem[]) => items.map((i) => i.name).join(", ");
+  const parts = [opts.failing.length && `failing: ${names(opts.failing)}`, opts.reminders.length && `still failing: ${names(opts.reminders)}`, opts.recovered.length && `working again: ${names(opts.recovered)}`].filter(Boolean);
+  const bad = opts.failing.length + opts.reminders.length > 0;
+  const subject = `${opts.test ? "[Test] " : ""}Walmart MP Comms Manager: ${parts.join("; ")}`;
+  const html = layout(
+    branding,
+    bad ? "Walmart notifications: a check is failing" : "Walmart notifications: working again",
+    `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test of the failure alert; the errors below are examples.</p>` : ""}
+${bad ? `<p style="font-size:14px;line-height:1.6">While a check fails, Walmart events of that kind aren't found or emailed. Orders and returns are caught up at the next successful check; you'll get a reminder once a day while it keeps failing, and a note when it works again.</p>` : ""}
+${section("Failing", opts.failing, "#b91c1c")}
+${section("Still failing", opts.reminders, "#b91c1c")}
+${section("Working again", opts.recovered, "#15803d")}`,
+    { label: "Open the tool", url: opts.url },
+  );
+  return { subject, html };
+}

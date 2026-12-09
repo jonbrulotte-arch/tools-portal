@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BellRing,
   Box,
   Calculator,
   ClipboardList,
@@ -31,6 +32,7 @@ export const TOOL_ICONS: Record<string, LucideIcon> = {
   Globe,
   ListChecks,
   Mail,
+  BellRing,
   Wrench,
 };
 

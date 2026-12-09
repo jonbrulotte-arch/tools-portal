@@ -905,3 +905,62 @@ model ListingExclusion {
   addedBy   String?
   createdAt DateTime @default(now())
 }
+
+// ─── Walmart MP Comms Manager ─────────────────────────────────
+
+/// One Walmart Marketplace event the tool found (an order cancelled, a return started, an item unpublished, …).
+/// Only order references, SKUs and product names are kept: never a customer's name, address, phone or email.
+model WalmartEvent {
+  id              String    @id @default(cuid())
+  /// A key of WALMART_EVENT_TYPES (src/lib/walmart-comms/types.ts)
+  type            String
+  /// Stops the same event being stored (and emailed) twice, e.g. "cancel:<PO>:<line>"
+  dedupeKey       String    @unique
+  occurredAt      DateTime
+  title           String
+  po              String?
+  customerOrderId String?
+  returnOrderId   String?
+  sku             String?
+  /// Details shown in the email and the Events tab (line, quantity, product, reason, rates, …)
+  data            Json?
+  /// "immediate", "digest" or "off": the type's delivery when the event was found
+  delivery        String
+  notifiedAt      DateTime?
+  notifyError     String?
+  sentTo          String[]  @default([])
+  createdAt       DateTime  @default(now())
+
+  @@index([type, createdAt])
+  @@index([createdAt])
+  @@index([delivery, notifiedAt])
+  @@index([po])
+  @@index([sku])
+}
+
+/// Items in a state worth watching (unpublished, out of stock, low Buy Box win rate), so each scan finds what changed.
+/// A SKU with none of these flags is removed.
+model WalmartItemState {
+  sku                String   @id
+  productName        String?
+  unpublished        Boolean  @default(false)
+  unpublishedReasons String[] @default([])
+  outOfStock         Boolean  @default(false)
+  lowBuyBox          Boolean  @default(false)
+  buyBoxWinRate      Float?
+  updatedAt          DateTime @updatedAt
+}
+
+/// Each source the tool polls (orders, returns, items, performance, buybox), and the digest: when it last ran and
+/// succeeded (the watermark for the next check), its failure state (for failure alerts) and any state it keeps.
+model WalmartCheck {
+  source           String    @id
+  lastCheckedAt    DateTime?
+  lastSuccessAt    DateTime?
+  lastError        String?
+  failingSince     DateTime?
+  failureAlertedAt DateTime?
+  baselineDone     Boolean   @default(false)
+  state            Json?
+  updatedAt        DateTime  @updatedAt
+}

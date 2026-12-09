@@ -42,6 +42,9 @@ export const HELP_DOCS: HelpDoc[] = [
   { slug: "auto-emails-log", title: "Automated Emails (EDI): reading the email log", summary: "See what was sent to partners, what failed and why.", section: "tools", toolSlug: "auto-emails", audience: { tool: "auto-emails" }, updated: "2026-11-19" },
   { slug: "auto-emails-admin", title: "Automated Emails (EDI): EDI Admin SOP", summary: "Set up the module, build and test automated emails, monitor them and troubleshoot failures.", section: "tools", toolSlug: "auto-emails", audience: { toolManager: "auto-emails" }, updated: "2026-11-19" },
 
+  { slug: "walmart-comms", title: "Walmart MP Comms Manager: guide", summary: "Which Walmart Marketplace events are emailed and when, the Overview and the Events tab, and what's stored.", section: "tools", toolSlug: "walmart-comms", audience: { tool: "walmart-comms" }, updated: "2026-12-09" },
+  { slug: "walmart-comms-admin", title: "Walmart MP Comms Manager: settings", summary: "Walmart API keys, the email sender, notification types and recipients, the schedule and failure alerts.", section: "tools", toolSlug: "walmart-comms", audience: { toolManager: "walmart-comms" }, updated: "2026-12-09" },
+
   { slug: "admin-users", title: "Users", summary: "Invite people, reset access, disable or delete accounts, per-user tool access.", section: "admin", audience: { permission: "admin.users" }, updated: "2026-11-19" },
   { slug: "admin-roles", title: "Roles & permissions", summary: "What roles grant, tool access and each tool's 'manage tool settings' permission.", section: "admin", audience: { permission: "admin.roles" }, updated: "2026-11-19" },
   { slug: "admin-tools", title: "Tools", summary: "Rename, describe, turn tools on or off.", section: "admin", audience: { permission: "admin.tools" }, updated: "2026-11-19" },

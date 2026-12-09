@@ -11,6 +11,7 @@ import { runScheduledSalsifyPush } from "@/lib/shipping/salsify-push";
 import { runScheduledAutoEmails } from "@/lib/auto-emails/runner";
 import { runScheduledPackaging } from "@/lib/packaging/jobs";
 import { runScheduledShopifyListings } from "@/lib/shopify-listings/runner";
+import { runScheduledWalmartComms } from "@/lib/walmart-comms/runner";
 import { zonedParts } from "@/lib/timezone";
 
 // Runs every hour on the hour and checks the backup, quote-run, Mango-import and Products schedules in settings,
@@ -44,6 +45,8 @@ export function startScheduler() {
   // Automated Emails: checked every 5 minutes, sent on the tool's own interval (default 15)
   cron.schedule("*/5 * * * *", () => {
     void runScheduledAutoEmails().catch((err) => console.error("[scheduler] auto-emails:", errorMessage(err)));
+    // Walmart MP Comms Manager: on its own interval (default 15 minutes)
+    void runScheduledWalmartComms().catch((err) => console.error("[scheduler] Walmart MP Comms Manager:", errorMessage(err)));
   });
   console.log("[scheduler] backup and quote-run scheduler started");
 }
