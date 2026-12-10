@@ -80,7 +80,7 @@ export async function getWalmartToken(c: WalmartCreds, force = false): Promise<s
 }
 
 /** One API call. Retries twice on 429 and 5xx, and once with a fresh token on 401. */
-export async function walmartRequest<T = unknown>(c: WalmartCreds, method: "GET" | "POST", pathAndQuery: string, json?: unknown): Promise<T> {
+export async function walmartRequest<T = unknown>(c: WalmartCreds, method: "GET" | "POST" | "DELETE", pathAndQuery: string, json?: unknown): Promise<T> {
   const what = `Walmart ${method} ${pathAndQuery.split("?")[0]}`;
   let refreshed = false;
   let forceToken = false;

@@ -1145,3 +1145,72 @@ model WalmartItemSync {
   hash     String
   syncedAt DateTime @default(now()) @updatedAt
 }
+
+// Walmart MP Comms Manager → SKU Clean Up: active Walmart listings whose Salsify status is Discontinued, retired.
+
+enum WalmartCleanupMode {
+  REVIEW
+  LIVE
+}
+
+enum WalmartCleanupItemStatus {
+  FOUND
+  RETIRING
+  RETIRED
+  FAILED
+  SKIPPED
+  PENDING
+  MISSING
+}
+
+model WalmartCleanupRun {
+  id              String               @id @default(cuid())
+  status          WalmartItemRunStatus @default(RUNNING)
+  mode            WalmartCleanupMode
+  trigger         String
+  /// "report" (requested from Walmart) or "upload" (a file someone uploaded).
+  source          String
+  reportRequestId String?
+  fileName        String?
+  startedById     String?
+  startedBy       String?
+  /// Listings with Lifecycle Status ACTIVE in the report.
+  active          Int                  @default(0)
+  checked         Int                  @default(0)
+  found           Int                  @default(0)
+  retired         Int                  @default(0)
+  failed          Int                  @default(0)
+  missing         Int                  @default(0)
+  pending         Int                  @default(0)
+  error           String?
+  phase           String?
+  progress        String?
+  stopRequestedBy String?
+  createdAt       DateTime             @default(now())
+  /// Touched whenever the run makes progress (also while it waits for the report or retires).
+  updatedAt       DateTime             @default(now()) @updatedAt
+  finishedAt      DateTime?
+  items           WalmartCleanupItem[]
+
+  @@index([createdAt])
+}
+
+model WalmartCleanupItem {
+  id            String                   @id @default(cuid())
+  runId         String
+  run           WalmartCleanupRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sku           String
+  title         String
+  publishStatus String
+  /// The Salsify status when found (and when re-checked before retiring).
+  salsifyStatus String?
+  status        WalmartCleanupItemStatus
+  detail        String?
+  retiredAt     DateTime?
+  retiredBy     String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @default(now()) @updatedAt
+
+  @@index([runId, status])
+  @@index([sku, status])
+}

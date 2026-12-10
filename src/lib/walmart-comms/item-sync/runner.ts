@@ -7,8 +7,8 @@ import { isDue } from "@/lib/timezone";
 import { plainValue, readSalsifyRecord, updateSalsifyProperties } from "@/lib/salsify";
 import { getUserSecret } from "@/lib/user-credentials";
 import { walmartCreds, type WalmartCreds } from "@/lib/walmart-comms/client";
-import { downloadReport, findRecentReport, reportStatus, requestReport } from "@/lib/walmart-comms/item-sync/report";
-import { diffValues, readItemReport, reportText, targetValues, valuesHash, VALUE_KEYS, type ItemRow, type ItemValues } from "@/lib/walmart-comms/item-sync/plan";
+import { ReportWaitEnded, waitForItemReport } from "@/lib/walmart-comms/item-report";
+import { diffValues, targetValues, valuesHash, VALUE_KEYS, type ItemRow, type ItemValues } from "@/lib/walmart-comms/item-sync/plan";
 
 // Item ID Sync: Walmart's Item report → the four "WM.com MP …" properties in Salsify, matched by SKU = Salsify
 // product ID. The report comes from Walmart (a recent one when there is one, else a new request, waited on) or from
@@ -19,10 +19,6 @@ export type Actor = { id: string | null; email: string };
 export const ITEM_SYNC_SCHEDULE_ACTOR: Actor = { id: null, email: "Item ID Sync schedule" };
 /** A run that hasn't made progress (or checked on its report) for this long has stopped responding. */
 export const STALL_MS = 30 * 60 * 1000;
-/** How often Walmart is asked whether the report is ready (its limit is 20 an hour). */
-export const POLL_MS = 5 * 60 * 1000;
-/** How long a run waits for Walmart's report before giving up. */
-export const REPORT_WAIT_MS = 2 * 3600_000;
 const PROGRESS_EVERY_MS = 5000;
 const CONCURRENCY = 4;
 /** Runs kept (with their changes); older ones are removed when a run finishes. */
@@ -32,8 +28,6 @@ type Wait = (ms: number) => Promise<unknown>;
 const sleep: Wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class RunStopped extends Error {}
-/** The run was ended from outside (stopped while waiting): nothing more to record. */
-class RunEnded extends Error {}
 
 export type Upload = { fileName: string; rows: ItemRow[] };
 export type RunOptions = { actor: Actor; trigger: "schedule" | "manual"; full?: boolean; upload?: Upload; wait?: Wait };
@@ -44,8 +38,11 @@ function audit(actor: Actor, action: string, success: boolean, runId: string, me
 
 const ACTIVE = { in: ["WAITING_REPORT", "RUNNING"] as ("WAITING_REPORT" | "RUNNING")[] };
 
-/** The Salsify key a run uses: the person's own when they start it, else the user chosen in Settings. */
-export async function resolveItemSyncKey(s: WalmartItemSyncSettings, actor: Actor) {
+/**
+ * The Salsify key a run uses (Item ID Sync and SKU Clean Up): the person's own when they start it, else the user
+ * chosen in Item ID Sync's settings.
+ */
+export async function resolveWalmartSalsifyKey(s: Pick<WalmartItemSyncSettings, "keyUserId">, actor: Actor) {
   if (actor.id) {
     const own = await getUserSecret(actor.id, "salsify");
     if (own) return own;
@@ -55,6 +52,7 @@ export async function resolveItemSyncKey(s: WalmartItemSyncSettings, actor: Acto
   if (!key) throw new Error("The user chosen for the Salsify key no longer has a saved key.");
   return key;
 }
+export const resolveItemSyncKey = resolveWalmartSalsifyKey;
 
 export async function failStalledItemSyncRuns(now = new Date()) {
   await prisma.walmartItemRun.updateMany({ where: { status: ACTIVE, updatedAt: { lt: new Date(now.getTime() - STALL_MS) } }, data: { status: "FAILED", error: "Stopped responding (no progress for 30 minutes)", phase: null, progress: null, finishedAt: now } });
@@ -140,39 +138,14 @@ async function retrying<T>(fn: () => Promise<T>, wait: Wait): Promise<T> {
   }
 }
 
-/** Waits for Walmart's Item report (a recent one, the one given, or a new request) and returns its rows. */
+/** Waits for Walmart's Item report through this run (shared with SKU Clean Up), then marks the run as working. */
 async function reportRows(runId: string, creds: WalmartCreds, version: string, wait: Wait, requestId: string | null): Promise<ItemRow[]> {
-  const touch = async (data: { phase?: string; progress?: string | null; reportRequestId?: string }) => {
+  const rows = await waitForItemReport(creds, version, wait, requestId, async (data) => {
     const row = await prisma.walmartItemRun.update({ where: { id: runId }, data, select: { status: true } }).catch(() => null);
-    if (!row || row.status !== "WAITING_REPORT") throw new RunEnded();
-  };
-  let status: string;
-  let requestedAt: Date;
-  if (requestId) {
-    const r = await reportStatus(creds, requestId);
-    status = r.status;
-    requestedAt = r.submittedAt ?? new Date();
-  } else {
-    const recent = await findRecentReport(creds, version);
-    const r = recent ?? (await requestReport(creds, version));
-    requestId = r.requestId;
-    status = r.status;
-    requestedAt = r.submittedAt ?? new Date();
-  }
-  const at = requestedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
-  await touch({ reportRequestId: requestId, phase: "Waiting for Walmart's Item report", progress: `requested ${at} Pacific; it usually takes 15–45 minutes` });
-  const deadline = requestedAt.getTime() + REPORT_WAIT_MS;
-  while (status !== "READY") {
-    if (status === "ERROR") throw new Error("Walmart couldn't generate the Item report (it reported an error). Try again later, or upload a report from Seller Center.");
-    if (Date.now() > deadline) throw new Error("Walmart's Item report wasn't ready after 2 hours. Try again later, or upload a report from Seller Center.");
-    await wait(POLL_MS);
-    await touch({});
-    status = (await reportStatus(creds, requestId)).status;
-  }
-  await touch({ phase: "Downloading the Item report", progress: null });
-  const text = await reportText(await downloadReport(creds, requestId));
+    if (!row || row.status !== "WAITING_REPORT") throw new ReportWaitEnded();
+  });
   await prisma.walmartItemRun.update({ where: { id: runId }, data: { status: "RUNNING" } });
-  return readItemReport(text).rows;
+  return rows;
 }
 
 type Counts = { rows: number; changed: number; unchanged: number; missing: number; failed: number };
@@ -251,7 +224,7 @@ async function executeRun(runId: string, s: WalmartItemSyncSettings, opts: RunOp
     await prisma.walmartItemRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", phase: null, progress: null, finishedAt: new Date() } });
     await audit(actor, "walmart_comms.item_sync.run_finished", true, runId, { mode, ...counts });
   } catch (err) {
-    if (err instanceof RunEnded) return;
+    if (err instanceof ReportWaitEnded) return;
     const msg = errorMessage(err);
     const stopped = err instanceof RunStopped;
     const text = stopped ? `${msg} while ${phase.toLowerCase()}. Products written before then are in the log.` : msg;

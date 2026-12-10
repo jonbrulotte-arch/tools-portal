@@ -21,5 +21,7 @@ export async function register() {
     await markInterruptedProductIdRuns().catch((err) => console.error("[product-id-sync] couldn't mark interrupted runs", err));
     const { recoverItemSyncRuns } = await import("@/lib/walmart-comms/item-sync/runner");
     await recoverItemSyncRuns().catch((err) => console.error("[item-id-sync] couldn't recover runs", err));
+    const { recoverCleanupRuns } = await import("@/lib/walmart-comms/sku-cleanup/runner");
+    await recoverCleanupRuns().catch((err) => console.error("[sku-cleanup] couldn't recover runs", err));
   }
 }

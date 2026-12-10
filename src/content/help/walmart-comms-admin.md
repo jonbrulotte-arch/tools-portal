@@ -56,6 +56,16 @@ On the **Item ID Sync** tab, the **Settings** card (with the manage-settings per
 
 It uses the Walmart API keys above; the key needs access to **Reports** (On-Request Reports). Walmart allows 20 report status checks an hour; a run checks every 5 minutes and gives up after 2 hours. If the server restarts while a run waits for its report, it carries on waiting for the same report.
 
+## 7. SKU Clean Up
+
+On the **SKU Clean Up** tab, the **Settings** card:
+- The Salsify **property** and **Discontinued value** (*Inventory Status* = *Discontinued* by default; case is ignored). The Salsify organization and key are Item ID Sync's.
+- **Review / Live**: switching to Live needs confirming. Run a few scans in Review first and check their lists.
+- **Live limit per scan** (50): a Live scan that finds more retires none, which protects against a mistake in Salsify (for example a bulk edit).
+- **Schedule**: off by default; weekly on Mondays at 6 AM once on.
+
+Retiring a SKU (from a list, or switching to Live) needs the manage-settings permission; scanning needs *check now & resend*. The Walmart API key needs access to **Items** (to retire) and **Reports**.
+
 ## Troubleshooting
 
 | Error | What to do |
@@ -68,5 +78,7 @@ It uses the Walmart API keys above; the key needs access to **Reports** (On-Requ
 | Item ID Sync: *lacks the column …* | Walmart's report doesn't have that column in this version. Try another **Item report version**, or upload a report from Seller Center. |
 | Item ID Sync: *wasn't ready after 2 hours* or *couldn't generate* | Walmart is slow or failed. Run again later, or upload a report from Seller Center. |
 | Item ID Sync: many *Not in Salsify* | Those Walmart SKUs aren't Salsify product IDs. |
+| SKU Clean Up: *more than the Live limit* | Check the run's list. If it's right, retire from the list (or raise the limit); if not, fix Salsify. |
+| SKU Clean Up: a SKU *Failed* | Walmart refused to retire it; the reason is shown. Retire it in Seller Center if needed. |
 
-Every settings change, test, check now, resend, export, email sent and Item ID Sync run is in the Access log (actions starting *walmart_comms.*).
+Every settings change, test, check now, resend, export, email sent, Item ID Sync run and SKU retired is in the Access log (actions starting *walmart_comms.*).

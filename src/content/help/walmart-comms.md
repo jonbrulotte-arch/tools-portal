@@ -75,6 +75,18 @@ An email that couldn't be sent shows **Email failed** with the reason; it's trie
 - Click a run to see each product's changes (before → after), and items that **aren't in Salsify**.
 - **Stop** ends a run; values written before then stay written.
 
+## SKU Clean Up
+
+**SKU Clean Up** finds Walmart listings that are still in the assortment (Lifecycle Status **ACTIVE**, published or not) whose Salsify **Inventory Status** is **Discontinued**, and **retires** them on Walmart.
+
+- Walmart's API has no "unpublish": **retiring** is how a listing is removed. It takes Walmart **up to 48 hours**, and it can't be undone from the tool (the listing would have to be set up again).
+- **Scan now** uses Walmart's Item report, like Item ID Sync (a recent one is reused, otherwise Walmart takes 15 to 45 minutes). **Upload report…** scans a Seller Center Item report straight away.
+- In **Review** mode (the badge next to the title), a scan only lists the discontinued SKUs. With the manage-settings permission, tick the ones to retire and click **Retire selected**, or **Retire all**, then confirm.
+- In **Live** mode, a scan (also a scheduled one) retires what it finds itself, unless it finds more than the **Live limit** (50 by default). Then it retires none and says so, and someone reviews the list and retires from it.
+- Each SKU is checked in Salsify again just before it's retired. One that's no longer Discontinued is **Skipped**.
+- A listing that isn't in Salsify is listed as **Not in Salsify** and never retired. A SKU retired in the last 7 days shows as **Retirement pending** (Walmart can still list it as active for up to 48 hours).
+- **Export CSV** downloads the list shown. Every SKU retired is in the Access log (*walmart_comms.sku_cleanup.retired*), with who retired it and Walmart's reply.
+
 ## What's stored
 
 Only what's needed to act on an event: PO and customer order numbers, return order numbers, SKUs, product names, quantities, reasons, dates, prices and performance rates. **Customer names, addresses, phone numbers and emails are never read, stored or emailed**, although Walmart's order data contains them. Events are deleted after 180 days (Settings).

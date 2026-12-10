@@ -59,6 +59,8 @@ export const TABLE_ORDER = [
   "WalmartItemRun",
   "WalmartItemChange",
   "WalmartItemSync",
+  "WalmartCleanupRun",
+  "WalmartCleanupItem",
   "AutoEmail",
   "AutoEmailSentKey",
   "AutoEmailLog",

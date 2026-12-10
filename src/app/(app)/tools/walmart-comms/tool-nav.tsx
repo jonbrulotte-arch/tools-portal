@@ -12,6 +12,7 @@ export function WalmartCommsNav({ canManage }: { canManage: boolean }) {
     { href: BASE, label: "Overview", active: pathname === BASE },
     { href: `${BASE}/events`, label: "Events", active: pathname.startsWith(`${BASE}/events`) },
     { href: `${BASE}/item-sync`, label: "Item ID Sync", active: pathname.startsWith(`${BASE}/item-sync`) },
+    { href: `${BASE}/sku-cleanup`, label: "SKU Clean Up", active: pathname.startsWith(`${BASE}/sku-cleanup`) },
     ...(canManage ? [{ href: `${BASE}/settings`, label: "Settings", active: pathname.startsWith(`${BASE}/settings`) }] : []),
   ];
   return (

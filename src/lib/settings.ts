@@ -288,6 +288,20 @@ export type WalmartItemSyncSettings = {
   schedule: JobSchedule;
 };
 
+/**
+ * Walmart MP Comms Manager → SKU Clean Up: active Walmart listings whose Salsify status is Discontinued are retired.
+ * The Salsify organization and key are Item ID Sync's (`walmartItemSync`).
+ */
+export type WalmartSkuCleanupSettings = {
+  property: string;
+  discontinuedValue: string;
+  /** REVIEW: scans list the matches for a person to retire. LIVE: runs retire them (up to `maxPerRun`). */
+  mode: "REVIEW" | "LIVE";
+  /** A Live run that finds more than this retires none and waits for review. */
+  maxPerRun: number;
+  schedule: JobSchedule;
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -301,6 +315,7 @@ type SettingsMap = {
   walmartComms: WalmartCommsSettings;
   productIdSync: ProductIdSyncSettings;
   walmartItemSync: WalmartItemSyncSettings;
+  walmartSkuCleanup: WalmartSkuCleanupSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -450,6 +465,14 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // off until set up; daily at 5 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
   },
+  walmartSkuCleanup: {
+    property: "Inventory Status",
+    discontinuedValue: "Discontinued",
+    mode: "REVIEW",
+    maxPerRun: 50,
+    // off until set up; Mondays at 6 AM once on
+    schedule: { enabled: false, frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
+  },
 };
 
 /** Fills nested Walmart settings (and notification types) added after a value was first saved. */
@@ -482,6 +505,11 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
     const d = SETTING_DEFAULTS.walmartItemSync;
     const m = merged as WalmartItemSyncSettings;
     return { ...m, reportVersion: m.reportVersion || d.reportVersion, properties: { ...d.properties, ...m.properties }, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
+  }
+  if (key === "walmartSkuCleanup") {
+    const d = SETTING_DEFAULTS.walmartSkuCleanup;
+    const m = merged as WalmartSkuCleanupSettings;
+    return { ...m, property: m.property || d.property, discontinuedValue: m.discontinuedValue || d.discontinuedValue, maxPerRun: m.maxPerRun || d.maxPerRun, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
   }
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }
