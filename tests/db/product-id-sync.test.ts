@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// Product ID Sync against a stand-in Shopify store and Salsify: preview records what would be written and writes
+// Product ID Sync (Shopify Listing Manager) against a stand-in Shopify store and Salsify: preview records what would be written and writes
 // nothing; live writes prefix|ID next to other stores' values; the next run reads only what changed.
 const enabled = !!process.env.TEST_DATABASE_URL;
 
@@ -41,7 +41,7 @@ vi.mock("@/lib/user-credentials", async (orig) => ({ ...(await orig<typeof impor
 describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
   const { prisma } = await import("@/lib/prisma");
   const { setSetting } = await import("@/lib/settings");
-  const { runProductIdStore } = await import("@/lib/walmart-comms/product-ids/runner");
+  const { runProductIdStore } = await import("@/lib/shopify-listings/product-ids/runner");
   const actor = { id: null, email: "tester@example.com" };
   let storeId = "";
 
@@ -54,9 +54,13 @@ describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
   const ids = (id: string) => salsify[id][PROP];
 
   beforeAll(async () => {
-    await prisma.productIdStore.deleteMany({});
-    await setSetting("productIdSync", { salsify: { orgId: "org-1", keyUserId: "someone", property: PROP, parentIdProperty: "Parent ID", parentSuffix: "P" } });
-    const store = await prisma.productIdStore.create({ data: { name: "Spyder", shopDomain: "spyder.myshopify.com", prefix: "Spyder.com", authType: "ACCESS_TOKEN", encAccessToken: "x" } });
+    await prisma.listingStore.deleteMany({});
+    // the Listing Manager's Salsify settings; Product ID Sync's own property
+    const listings = (await import("@/lib/settings")).SETTING_DEFAULTS.shopifyListings;
+    await setSetting("shopifyListings", { salsify: { ...listings.salsify, orgId: "org-1", keyUserId: "someone", parentIdProperty: "Parent ID", parentSuffix: "P" } });
+    await setSetting("productIdSync", { property: PROP });
+    // listing runs off: Product ID Sync runs on its own switch
+    const store = await prisma.listingStore.create({ data: { name: "Spyder", shopDomain: "spyder.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", enabled: false, idPrefix: "Spyder.com", idSyncEnabled: true } });
     storeId = store.id;
     shop.products = [
       { id: 101, title: "Saw blade", variants: [[1001, "S1"]] },
@@ -74,8 +78,8 @@ describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
     });
   });
   afterAll(async () => {
-    await prisma.productIdStore.deleteMany({});
-    await prisma.auditLog.deleteMany({ where: { action: { startsWith: "walmart_comms.product_ids." } } });
+    await prisma.listingStore.deleteMany({});
+    await prisma.auditLog.deleteMany({ where: { action: { startsWith: "shopify_listings.product_ids." } } });
   });
 
   it("previews what it would write, and writes nothing", async () => {
@@ -97,7 +101,7 @@ describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
   });
 
   it("live: writes each store value next to other stores' values", async () => {
-    await prisma.productIdStore.update({ where: { id: storeId }, data: { mode: "LIVE" } });
+    await prisma.listingStore.update({ where: { id: storeId }, data: { idSyncMode: "LIVE" } });
     const r = await run();
     expect(r).toMatchObject({ status: "DONE", mode: "LIVE", written: 5, unchanged: 0 });
     expect(ids("S1")).toEqual(["Steelman.com|9", "Spyder.com|101"]);
@@ -105,7 +109,7 @@ describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
     expect(ids("V2")).toEqual(["Spyder.com|2002"]); // the old value replaced
     expect(ids("FAMP")).toEqual(["Spyder.com|102"]);
     expect(r.changes.find((c) => c.record === "V2")?.before).toEqual(["Spyder.com|old"]);
-    expect(await prisma.auditLog.count({ where: { action: "walmart_comms.product_ids.run_finished" } })).toBe(2);
+    expect(await prisma.auditLog.count({ where: { action: "shopify_listings.product_ids.run_finished" } })).toBe(2);
   });
 
   it("the next run reads only what changed in Shopify", async () => {
@@ -124,6 +128,14 @@ describe.skipIf(!enabled)("Product ID Sync (database)", async () => {
     r = await run({ full: true });
     expect(reads.length).toBe(6);
     expect(writes).toEqual([]);
+  });
+
+  it("needs a prefix and the sync on, and its own Live", async () => {
+    await prisma.listingStore.update({ where: { id: storeId }, data: { idSyncMode: "PREVIEW" } });
+    await expect(runProductIdStore(storeId, { actor, trigger: "manual", mode: "LIVE" })).rejects.toThrow("Product ID Sync is in preview");
+    await prisma.listingStore.update({ where: { id: storeId }, data: { idSyncEnabled: false } });
+    await expect(runProductIdStore(storeId, { actor, trigger: "manual" })).rejects.toThrow("turned off");
+    await prisma.listingStore.update({ where: { id: storeId }, data: { idSyncEnabled: true, idSyncMode: "LIVE" } });
   });
 
   it("stops before reading Shopify when the property holds a single value", async () => {

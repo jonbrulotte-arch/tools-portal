@@ -12,6 +12,7 @@ export function ToolNav({ canManageSettings }: { canManageSettings: boolean }) {
     { href: BASE, label: "Overview", exact: true },
     { href: `${BASE}/log`, label: "Log" },
     { href: `${BASE}/exclusions`, label: "Exclusions" },
+    { href: `${BASE}/product-ids`, label: "Product ID Sync" },
     ...(canManageSettings ? [{ href: `${BASE}/settings`, label: "Settings" }] : []),
   ];
   return (

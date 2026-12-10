@@ -858,10 +858,19 @@ model ListingStore {
   /// Their names when chosen, for display.
   channelNames         String[]        @default([])
   maxDeletesPerRun     Int             @default(25)
+  /// Product ID Sync: written before the ID in Salsify, e.g. "SpyderProducts.com" → "SpyderProducts.com|8123456789".
+  idPrefix             String?         @unique
+  /// Product ID Sync runs for this store (independent of the listing runs' `enabled`).
+  idSyncEnabled        Boolean         @default(false)
+  /// Product ID Sync's own mode: Preview records what would be written; Live writes to Salsify.
+  idSyncMode           ListingMode     @default(PREVIEW)
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
   runs                 ListingRun[]
   changes              ListingChange[]
+  idRuns               ProductIdRun[]
+  idChanges            ProductIdChange[]
+  idSynced             ProductIdSync[]
 }
 
 model ListingRun {
@@ -984,36 +993,13 @@ model WalmartCheck {
   updatedAt        DateTime  @updatedAt
 }
 
-// ─── Walmart MP Comms Manager: Product ID Sync ────────────────
-
-/// A Shopify store whose product and variant IDs are written to Salsify as "<prefix>|<id>". Its own credentials.
-model ProductIdStore {
-  id                   String            @id @default(cuid())
-  name                 String
-  shopDomain           String            @unique
-  authType             ShopifyAuthType
-  encAccessToken       String?
-  clientId             String?
-  encClientSecret      String?
-  encCachedToken       String?
-  cachedTokenExpiresAt DateTime?
-  apiVersion           String            @default("2026-10")
-  enabled              Boolean           @default(true)
-  /// Written before the ID, e.g. "SpyderProducts.com" → "SpyderProducts.com|8123456789".
-  prefix               String            @unique
-  /// Preview reads and records what would be written; Live writes to Salsify.
-  mode                 ListingMode       @default(PREVIEW)
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
-  runs                 ProductIdRun[]
-  changes              ProductIdChange[]
-  synced               ProductIdSync[]
-}
+// ─── Shopify Listing Manager: Product ID Sync ─────────────────
+// A Listing Manager store with an ID prefix writes its Shopify product and variant IDs to Salsify as "<prefix>|<id>".
 
 model ProductIdRun {
   id              String            @id @default(cuid())
   storeId         String
-  store           ProductIdStore    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store           ListingStore      @relation(fields: [storeId], references: [id], onDelete: Cascade)
   status          ListingRunStatus  @default(RUNNING)
   mode            ListingMode
   trigger         String
@@ -1055,7 +1041,7 @@ model ProductIdChange {
   runId     String?
   run       ProductIdRun?         @relation(fields: [runId], references: [id], onDelete: SetNull)
   storeId   String
-  store     ProductIdStore        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store     ListingStore          @relation(fields: [storeId], references: [id], onDelete: Cascade)
   /// The Salsify record (a SKU, or a parent record).
   record    String
   /// standalone, parent or variant
@@ -1078,7 +1064,7 @@ model ProductIdChange {
 model ProductIdSync {
   id       String         @id @default(cuid())
   storeId  String
-  store    ProductIdStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store    ListingStore   @relation(fields: [storeId], references: [id], onDelete: Cascade)
   record   String
   kind     String
   value    String

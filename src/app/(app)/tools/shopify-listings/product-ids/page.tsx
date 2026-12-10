@@ -3,9 +3,7 @@ import { requireTool } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { getUserSecret } from "@/lib/user-credentials";
-import { DEFAULT_API_VERSION } from "@/lib/shopify/client";
-import { WALMART_COMMS_RUN, WALMART_COMMS_SETTINGS, WALMART_COMMS_TOOL } from "@/lib/walmart-comms/access";
-import { publicProductIdStore } from "@/lib/walmart-comms/product-ids/stores";
+import { LISTINGS_RUN_PERMISSION, LISTINGS_SETTINGS_PERMISSION, LISTINGS_TOOL } from "@/lib/shopify-listings/access";
 import { ProductIdsClient, type ChangeRow, type RunRow } from "./product-ids-client";
 import { ProductIdSettings } from "./product-ids-settings";
 
@@ -16,13 +14,14 @@ type Status = (typeof STATUSES)[number];
 const MAX_CHANGES = 500;
 
 export default async function ProductIdSyncPage({ searchParams }: { searchParams: Promise<{ run?: string; status?: string }> }) {
-  const user = await requireTool(WALMART_COMMS_TOOL);
-  const canManage = user.can(WALMART_COMMS_SETTINGS);
+  const user = await requireTool(LISTINGS_TOOL);
+  const canManage = user.can(LISTINGS_SETTINGS_PERMISSION);
   const sp = await searchParams;
-  const [stores, runs, settings, ownKey] = await Promise.all([
-    prisma.productIdStore.findMany({ orderBy: { name: "asc" } }),
+  const [stores, runs, settings, listings, ownKey] = await Promise.all([
+    prisma.listingStore.findMany({ orderBy: { name: "asc" } }),
     prisma.productIdRun.findMany({ orderBy: { createdAt: "desc" }, take: 15, include: { store: { select: { name: true } } } }),
     getSetting("productIdSync"),
+    getSetting("shopifyListings"),
     getUserSecret(user.id, "salsify"),
   ]);
   const runId = sp.run && runs.some((r) => r.id === sp.run) ? sp.run : (runs[0]?.id ?? null);
@@ -35,7 +34,9 @@ export default async function ProductIdSyncPage({ searchParams }: { searchParams
         prisma.productIdChange.groupBy({ by: ["status"], where: { runId: runId! }, _count: true }),
       ])
     : [[], 0, []];
-  const keyUsers = canManage ? (await prisma.userCredential.findMany({ where: { provider: "salsify", user: { status: "ACTIVE" } }, select: { user: { select: { id: true, name: true, email: true } } } })).map((c) => c.user) : [];
+
+  const keyUserId = listings.salsify.keyUserId;
+  const keyUserEmail = canManage && keyUserId ? ((await prisma.user.findUnique({ where: { id: keyUserId }, select: { email: true } }))?.email ?? "a former user") : null;
 
   const runRows: RunRow[] = runs.map((r) => ({
     id: r.id,
@@ -57,7 +58,7 @@ export default async function ProductIdSyncPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <ProductIdsClient
-        stores={stores.map((s) => ({ id: s.id, name: s.name, mode: s.mode, enabled: s.enabled, shopDomain: s.shopDomain }))}
+        stores={stores.filter((s) => s.idPrefix).map((s) => ({ id: s.id, name: s.name, mode: s.idSyncMode, enabled: s.idSyncEnabled, shopDomain: s.shopDomain }))}
         runs={runRows}
         runId={runId}
         status={status}
@@ -65,11 +66,17 @@ export default async function ProductIdSyncPage({ searchParams }: { searchParams
         changeCount={changeCount}
         statusCounts={Object.fromEntries(byStatus.map((b) => [b.status, b._count]))}
         maxChanges={MAX_CHANGES}
-        canRun={user.can(WALMART_COMMS_RUN)}
-        property={settings.salsify.property}
+        canRun={user.can(LISTINGS_RUN_PERMISSION)}
+        property={settings.property}
         hasOwnKey={!!ownKey}
       />
-      {canManage && <ProductIdSettings initial={settings} stores={stores.map(publicProductIdStore)} keyUsers={keyUsers} defaultApiVersion={DEFAULT_API_VERSION} />}
+      {canManage && (
+        <ProductIdSettings
+          initial={settings}
+          stores={stores.map((s) => ({ id: s.id, name: s.name, shopDomain: s.shopDomain, idPrefix: s.idPrefix, idSyncEnabled: s.idSyncEnabled, idSyncMode: s.idSyncMode }))}
+          salsify={{ orgId: listings.salsify.orgId, keyUser: keyUserEmail, parentIdProperty: listings.salsify.parentIdProperty, parentSuffix: listings.salsify.parentSuffix }}
+        />
+      )}
     </div>
   );
 }

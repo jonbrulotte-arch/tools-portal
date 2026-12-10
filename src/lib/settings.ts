@@ -263,18 +263,13 @@ export type WalmartCommsSettings = {
   retentionDays: number;
 };
 
-/** Walmart MP Comms Manager → Product ID Sync: where Shopify product and variant IDs go in Salsify, and when. */
+/**
+ * Shopify Listing Manager → Product ID Sync: the Salsify property for the IDs, and when it runs. The Salsify
+ * organization, key and Parent ID settings are the Listing Manager's (`shopifyListings.salsify`).
+ */
 export type ProductIdSyncSettings = {
-  salsify: {
-    orgId: string;
-    /** Whose Salsify key scheduled runs use (a person's own key is used when they start a run). */
-    keyUserId: string | null;
-    /** A multi-value property: one "<store prefix>|<id>" value per store. */
-    property: string;
-    /** A variant's parent family; its parent record is this value + `parentSuffix`. */
-    parentIdProperty: string;
-    parentSuffix: string;
-  };
+  /** A multi-value property: one "<store prefix>|<id>" value per store. */
+  property: string;
   schedule: JobSchedule;
 };
 
@@ -426,7 +421,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     retentionDays: 180,
   },
   productIdSync: {
-    salsify: { orgId: "", keyUserId: null, property: "Shopify Product ID", parentIdProperty: "Parent ID", parentSuffix: "P" },
+    property: "Shopify Product ID",
     // off until a store is set up; daily at 4 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 4, timezone: "America/Los_Angeles" },
   },
@@ -456,7 +451,7 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
   if (key === "productIdSync") {
     const d = SETTING_DEFAULTS.productIdSync;
     const m = merged as ProductIdSyncSettings;
-    return { salsify: { ...d.salsify, ...m.salsify }, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
+    return { property: m.property || d.property, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
   }
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }

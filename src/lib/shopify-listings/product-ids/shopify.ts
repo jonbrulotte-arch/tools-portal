@@ -1,9 +1,8 @@
-import { adminGraphql, testConnection, type ShopifyConnection } from "@/lib/shopify/client";
-import type { ShopifyProduct } from "@/lib/walmart-comms/product-ids/plan";
+import { adminGraphql, type ShopifyConnection } from "@/lib/shopify/client";
+import type { ShopifyProduct } from "@/lib/shopify-listings/product-ids/plan";
 
-// Product ID Sync only reads products: every product (any status) with its variants' IDs and SKUs.
+// Product ID Sync (Listing Manager) only reads products: every product (any status) with its variants' IDs and SKUs.
 
-export const REQUIRED_SCOPES = ["read_products"] as const;
 const PAGE = 25; // products per page: with 30 variants each this stays well under the query cost limit
 const VARIANTS = 30;
 
@@ -44,18 +43,4 @@ export async function* scanProductIds(conn: ShopifyConnection, opts: { first?: n
     if (!data.products.pageInfo.hasNextPage) return;
     after = data.products.pageInfo.endCursor;
   }
-}
-
-/** Settings → Test: the connection, the read_products scope, and one product. */
-export async function testProductIdStore(conn: ShopifyConnection) {
-  const c = await testConnection(conn);
-  const missingScopes = REQUIRED_SCOPES.filter((s) => !c.scopes.includes(s) && !c.scopes.includes(s.replace("read_", "write_")));
-  let sample: ShopifyProduct | null = null;
-  let error: string | null = null;
-  try {
-    for await (const page of scanProductIds(conn, { first: 1, maxPages: 1 })) sample = page[0] ?? null;
-  } catch (err) {
-    error = err instanceof Error ? err.message : String(err);
-  }
-  return { shopName: c.shopName, missingScopes, sample: sample ? { title: sample.title, id: sample.id, variants: sample.variants.length } : null, error };
 }

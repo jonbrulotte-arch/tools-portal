@@ -58,6 +58,20 @@ When a live run holds products over its deletion cap, the tool emails the people
 
 The email is sent with the platform's Microsoft Graph email (Admin → Settings → Email). If that isn't set up, the card shows a warning and runs add a note instead. Each email, sent or failed, is recorded in the audit log.
 
+## Product ID Sync
+
+On the **Product ID Sync** tab:
+
+1. **Stores**: give each store an **ID prefix** (e.g. `SpyderProducts.com`; no `|`) and turn its sync on. The store's connection (Settings → Stores) only needs to read products for this.
+2. **Salsify property and schedule**:
+   - the property for the IDs, which must be **multi-valued** in Salsify (a sync stops with an error otherwise);
+   - the schedule (daily by default, off until turned on).
+
+   The organization ID, the key scheduled syncs use and the Parent ID settings are the ones in Settings → Salsify. The key's owner needs edit rights in Salsify.
+3. Run a **Preview** and check its records. Then switch the store's sync to **Live** and click **Sync now**.
+
+Changing a store's prefix makes the next sync write the new value to every record. Values with the old prefix stay in Salsify.
+
 ## Permissions
 
 | Permission | Allows |

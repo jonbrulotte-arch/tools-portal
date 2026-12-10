@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeStoreValue, numericId, skuOwners, skuTarget, storeValue, type ShopifyProduct } from "@/lib/walmart-comms/product-ids/plan";
+import { mergeStoreValue, numericId, skuOwners, skuTarget, storeValue, type ShopifyProduct } from "@/lib/shopify-listings/product-ids/plan";
 
 const product = (id: number, skus: [number, string][]): ShopifyProduct => ({ id: `gid://shopify/Product/${id}`, title: `Product ${id}`, variants: skus.map(([v, sku]) => ({ id: `gid://shopify/ProductVariant/${v}`, sku })) });
 

@@ -14,7 +14,7 @@ import { EmptyRow, TableWrap, Td, Th, Tr } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/utils";
 
-const API = "/api/tools/walmart-comms/product-ids";
+const API = "/api/tools/shopify-listings/product-ids";
 const ALL = "__all";
 
 type Counts = { products: number; records: number; written: number; unchanged: number; missing: number; conflicts: number; failed: number };
@@ -136,7 +136,7 @@ export function ProductIdsClient({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={ALL}>Every store that&apos;s on</SelectItem>
+                    <SelectItem value={ALL}>Every store with the sync on</SelectItem>
                     {stores.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
@@ -162,7 +162,7 @@ export function ProductIdsClient({
               <label className="flex items-center gap-3">
                 <Switch checked={full} onCheckedChange={setFull} /> Check every record (also re-reads records whose value hasn&apos;t changed in Shopify)
               </label>
-              {!hasOwnKey && <span className="text-xs text-amber-700">You have no Salsify key in My Profile: the key chosen below for scheduled runs is used.</span>}
+              {!hasOwnKey && <span className="text-xs text-amber-700">You have no Salsify key in My Profile: the key chosen for scheduled runs (Settings → Salsify) is used.</span>}
             </div>
           )}
           <TableWrap>
@@ -176,7 +176,7 @@ export function ProductIdsClient({
               </tr>
             </thead>
             <tbody>
-              {!runs.length && <EmptyRow colSpan={5}>No sync yet. Add a store below, then run a preview.</EmptyRow>}
+              {!runs.length && <EmptyRow colSpan={5}>No sync yet. Give a store an ID prefix and turn its sync on below, then run a preview.</EmptyRow>}
               {runs.map((r) => (
                 <Tr key={r.id} className={r.id === runId ? "bg-blue-50/50" : undefined}>
                   <Td className="whitespace-nowrap">

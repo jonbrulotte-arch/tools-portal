@@ -13,7 +13,7 @@ import { runScheduledPackaging } from "@/lib/packaging/jobs";
 import { runScheduledShopifyListings } from "@/lib/shopify-listings/runner";
 import { runScheduledWalmartComms } from "@/lib/walmart-comms/runner";
 import { runScheduledZoneRefresh } from "@/lib/shipping/usps-zones";
-import { runScheduledProductIdSync } from "@/lib/walmart-comms/product-ids/runner";
+import { runScheduledProductIdSync } from "@/lib/shopify-listings/product-ids/runner";
 import { zonedParts } from "@/lib/timezone";
 
 // Runs every hour on the hour and checks the backup, quote-run, Mango-import and Products schedules in settings,

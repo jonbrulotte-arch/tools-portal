@@ -86,3 +86,27 @@ With the *manage exclusions* permission you can:
 - tick SKUs and **Remove** them.
 
 Matching ignores upper and lower case. **Export CSV** saves the list.
+
+## Product ID Sync
+
+The **Product ID Sync** tab writes each store's Shopify IDs to Salsify, so every product record shows where it's listed. It uses the Listing Manager's stores. Each store with an **ID prefix** writes values like `SpyderProducts.com|8123456789` to one Salsify property (*Shopify Product ID* by default), next to the other stores' values.
+
+Shopify products are matched to Salsify by variant SKU:
+
+| Salsify record | Gets |
+|---|---|
+| A standalone product (one variant, no Parent ID in Salsify) | the Shopify **product** ID |
+| A variant (a product with several variants, or a SKU with a Parent ID) | its Shopify **variant** ID |
+| The variant's parent record (Parent ID + suffix, e.g. `IMPC3AM-70P`) | the Shopify **product** ID |
+
+A sync replaces only its own store's value on each record, so another store's value is never touched. It only reads and writes records whose value is new or changed since the last sync. Turn on **Check every record** to read them all again, for example after values were edited in Salsify by hand.
+
+Product ID Sync has its own on/off switch and its own Preview / Live for each store, separate from the store's listing runs. A store whose listing runs are off can still sync IDs.
+
+- **Preview** shows what a sync would write, without writing anything.
+- **Sync now** writes to Salsify for stores whose sync is set to Live. Your own Salsify key (My Profile) is used.
+- **Records** lists, for the chosen sync, each record written (or that would be), with its values before. It also lists:
+  - **Not in Salsify**: a Shopify SKU with no Salsify record;
+  - **Conflict**: a SKU on two Shopify products, or one family's variants spread over several Shopify products. These are left for someone to fix in Shopify.
+
+A product deleted from Shopify keeps its value in Salsify: the sync doesn't remove values.

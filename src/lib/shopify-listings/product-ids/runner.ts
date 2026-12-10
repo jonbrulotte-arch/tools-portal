@@ -1,16 +1,17 @@
-import type { ProductIdChangeStatus, ProductIdStore } from "@prisma/client";
+import type { ListingStore, ProductIdChangeStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSetting, type ProductIdSyncSettings } from "@/lib/settings";
+import { getSetting } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
 import { isDue } from "@/lib/timezone";
-import { getUserSecret } from "@/lib/user-credentials";
 import { getSalsifyProperty, plainValue, readSalsifyRecord, updateSalsifyProperties } from "@/lib/salsify";
-import { productIdConnection } from "@/lib/walmart-comms/product-ids/stores";
-import { scanProductIds } from "@/lib/walmart-comms/product-ids/shopify";
-import { mergeStoreValue, numericId, sameValues, skuOwners, skuTarget, storeValue, type RecordKind, type ShopifyProduct } from "@/lib/walmart-comms/product-ids/plan";
+import { connectionFor } from "@/lib/shopify-listings/stores";
+import { resolveListingsKey } from "@/lib/shopify-listings/salsify";
+import { scanProductIds } from "@/lib/shopify-listings/product-ids/shopify";
+import { mergeStoreValue, numericId, sameValues, skuOwners, skuTarget, storeValue, type RecordKind, type ShopifyProduct } from "@/lib/shopify-listings/product-ids/plan";
 
-// One run per store: read every Shopify product, work out each Salsify record's value for the store, and write the
+// Product ID Sync, part of the Shopify Listing Manager and using its stores and Salsify settings. One run per store
+// with an ID prefix and the sync on: read every Shopify product, work out each Salsify record's value for the store, and write the
 // records whose value is new or changed (in preview, only record what would be written). A record whose value is
 // the same as the last run's isn't read again unless the run checks every record.
 
@@ -28,7 +29,7 @@ const sleep: Wait = (ms) => new Promise((r) => setTimeout(r, ms));
 class RunStopped extends Error {}
 
 function audit(actor: Actor, action: string, success: boolean, targetId: string, metadata: Record<string, unknown>) {
-  return logAudit({ action, category: "TOOL", actorId: actor.id, actorEmail: actor.email, success, targetType: "ProductIdStore", targetId, metadata, ip: null, userAgent: null });
+  return logAudit({ action, category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success, targetType: "ListingStore", targetId, metadata, ip: null, userAgent: null });
 }
 
 /** Marks runs left running by a restart as failed (startup). */
@@ -47,24 +48,12 @@ export async function stopProductIdRun(runId: string, actor: Actor) {
   if (run.status !== "RUNNING") throw new Error("This run has already finished.");
   const stalled = run.updatedAt.getTime() < Date.now() - STALL_MS;
   await prisma.productIdRun.update({ where: { id: runId }, data: stalled ? { status: "FAILED", error: `Stopped by ${actor.email} (it had stopped responding)`, phase: null, stopRequestedBy: actor.email, finishedAt: new Date() } : { stopRequestedBy: actor.email } });
-  await audit(actor, "walmart_comms.product_ids.run_stopped", true, run.storeId, { runId, store: run.store.name, stalled });
+  await audit(actor, "shopify_listings.product_ids.run_stopped", true, run.storeId, { runId, store: run.store.name, stalled });
   return { stopped: stalled };
 }
 
 async function isBusy(storeId: string) {
   return !!(await prisma.productIdRun.findFirst({ where: { storeId, status: "RUNNING", updatedAt: { gt: new Date(Date.now() - STALL_MS) } }, select: { id: true } }));
-}
-
-/** The Salsify key a run uses: the person's own when they start it, else the user chosen in the settings. */
-export async function resolveProductIdKey(s: ProductIdSyncSettings, actor: Actor) {
-  if (actor.id) {
-    const own = await getUserSecret(actor.id, "salsify");
-    if (own) return own;
-  }
-  if (!s.salsify.keyUserId) throw new Error(actor.id ? "Add your Salsify API key in My Profile, or choose whose key scheduled runs use (Product ID Sync → Salsify)." : "No user is chosen for scheduled runs' Salsify key (Product ID Sync → Salsify).");
-  const key = await getUserSecret(s.salsify.keyUserId, "salsify");
-  if (!key) throw new Error("The user chosen for the Salsify key no longer has a saved key.");
-  return key;
 }
 
 export type RunOptions = { actor: Actor; trigger: "schedule" | "manual"; mode?: "PREVIEW" | "LIVE"; full?: boolean; wait?: Wait };
@@ -73,7 +62,7 @@ export type RunOptions = { actor: Actor; trigger: "schedule" | "manual"; mode?: 
 export async function startProductIdRun(storeId: string, opts: RunOptions): Promise<string> {
   const { store, mode } = await prepare(storeId, opts);
   const run = await prisma.productIdRun.create({ data: { storeId, mode, trigger: opts.trigger, full: !!opts.full, startedById: opts.actor.id, startedBy: opts.actor.email } });
-  await audit(opts.actor, "walmart_comms.product_ids.run_started", true, store.id, { runId: run.id, store: store.name, mode, full: !!opts.full, trigger: opts.trigger });
+  await audit(opts.actor, "shopify_listings.product_ids.run_started", true, store.id, { runId: run.id, store: store.name, mode, full: !!opts.full, trigger: opts.trigger });
   void executeRun(run.id, store, mode, opts).catch((err) => console.error("[product-id-sync] run", run.id, errorMessage(err)));
   return run.id;
 }
@@ -82,20 +71,21 @@ export async function startProductIdRun(storeId: string, opts: RunOptions): Prom
 export async function runProductIdStore(storeId: string, opts: RunOptions): Promise<string> {
   const { store, mode } = await prepare(storeId, opts);
   const run = await prisma.productIdRun.create({ data: { storeId, mode, trigger: opts.trigger, full: !!opts.full, startedById: opts.actor.id, startedBy: opts.actor.email } });
-  await audit(opts.actor, "walmart_comms.product_ids.run_started", true, store.id, { runId: run.id, store: store.name, mode, full: !!opts.full, trigger: opts.trigger });
+  await audit(opts.actor, "shopify_listings.product_ids.run_started", true, store.id, { runId: run.id, store: store.name, mode, full: !!opts.full, trigger: opts.trigger });
   await executeRun(run.id, store, mode, opts);
   return run.id;
 }
 
 async function prepare(storeId: string, opts: RunOptions) {
-  const store = await prisma.productIdStore.findUnique({ where: { id: storeId } });
+  const store = await prisma.listingStore.findUnique({ where: { id: storeId } });
   if (!store) throw new Error("Store not found");
-  if (!store.enabled) throw new Error(`${store.name} is turned off.`);
-  const mode = opts.mode ?? store.mode;
-  if (mode === "LIVE" && store.mode !== "LIVE") throw new Error(`${store.name} is in preview. Switch it to Live first.`);
+  if (!store.idPrefix) throw new Error(`${store.name} has no ID prefix (Product ID Sync → Stores).`);
+  if (!store.idSyncEnabled) throw new Error(`Product ID Sync is turned off for ${store.name}.`);
+  const mode = opts.mode ?? store.idSyncMode;
+  if (mode === "LIVE" && store.idSyncMode !== "LIVE") throw new Error(`Product ID Sync is in preview for ${store.name}. Switch it to Live first.`);
   await failStalledProductIdRuns();
   if (await isBusy(storeId)) throw new Error(`A sync for ${store.name} is already in progress.`);
-  return { store, mode };
+  return { store: { ...store, idPrefix: store.idPrefix }, mode };
 }
 
 /** Runs `fn` over `items`, at most `limit` at a time; stops at the first error. */
@@ -126,10 +116,11 @@ type Counts = { products: number; records: number; written: number; unchanged: n
 /** A Salsify record to bring up to date. `parentId` is known for a parent; for a SKU it's read from Salsify. */
 type Job = { record: string; product: ShopifyProduct; variantId: string | null; kind?: RecordKind; owner?: Parameters<typeof skuTarget>[0] };
 
-async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" | "LIVE", opts: RunOptions) {
+async function executeRun(runId: string, store: ListingStore & { idPrefix: string }, mode: "PREVIEW" | "LIVE", opts: RunOptions) {
   const { actor } = opts;
   const wait = opts.wait ?? sleep;
-  const conn = productIdConnection(store);
+  const conn = connectionFor(store);
+  const prefix = store.idPrefix;
   const counts: Counts = { products: 0, records: 0, written: 0, unchanged: 0, missing: 0, conflicts: 0, failed: 0 };
   let phase = "Starting";
   let lastSave = 0;
@@ -145,11 +136,12 @@ async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" 
   };
   const n = (x: number) => x.toLocaleString("en-US");
   try {
-    const s = await getSetting("productIdSync");
-    const { orgId, property } = s.salsify;
-    const parentProp = s.salsify.parentIdProperty.trim();
-    if (!orgId) throw new Error("The Salsify organization ID isn't set (Product ID Sync → Salsify).");
-    const key = await resolveProductIdKey(s, actor);
+    const { property } = await getSetting("productIdSync");
+    const listings = await getSetting("shopifyListings");
+    const { orgId } = listings.salsify;
+    const parentProp = listings.salsify.parentIdProperty.trim();
+    if (!orgId) throw new Error("The Salsify organization ID isn't set (Listing Manager → Settings → Salsify).");
+    const { key } = await resolveListingsKey(listings, actor);
     const info = await getSalsifyProperty(key, orgId, property);
     if (!info) throw new Error(`Salsify has no property "${property}".`);
     if (info.multiValued === false) throw new Error(`The Salsify property "${property}" holds one value. Make it multi-valued in Salsify, so each store's ID fits next to the others.`);
@@ -184,14 +176,14 @@ async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" 
     const syncRecord = async (job: Job): Promise<string | null | undefined> => {
       const cached = synced.get(job.record.toLowerCase());
       if (job.owner && cached && !opts.full) {
-        const t = skuTarget(job.owner, cached.parentId, store.prefix);
+        const t = skuTarget(job.owner, cached.parentId, prefix);
         if (t.value === cached.value && t.kind === cached.kind) {
           counts.unchanged++;
           return cached.parentId;
         }
       }
       if (!job.owner && cached && !opts.full) {
-        if (cached.value === storeValue(store.prefix, numericId(job.product.id))) {
+        if (cached.value === storeValue(prefix, numericId(job.product.id))) {
           counts.unchanged++;
           return null;
         }
@@ -203,9 +195,9 @@ async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" 
         return undefined;
       }
       const parentId = job.owner && parentProp ? (plainValue(rec[parentProp])?.trim() ?? null) : null;
-      const t = job.owner ? skuTarget(job.owner, parentId, store.prefix) : { kind: "parent" as const, value: storeValue(store.prefix, numericId(job.product.id)) };
+      const t = job.owner ? skuTarget(job.owner, parentId, prefix) : { kind: "parent" as const, value: storeValue(prefix, numericId(job.product.id)) };
       const before = valuesOf(rec[property]);
-      const after = mergeStoreValue(before, store.prefix, t.value);
+      const after = mergeStoreValue(before, prefix, t.value);
       if (sameValues(before, after)) {
         counts.unchanged++;
         await remember(job.record, t.kind, t.value, parentId);
@@ -248,7 +240,7 @@ async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" 
     counts.records += family.length;
     done = 0;
     await pool(family, CONCURRENCY, async ([parentId, p]) => {
-      const record = `${parentId}${s.salsify.parentSuffix.trim()}`;
+      const record = `${parentId}${listings.salsify.parentSuffix.trim()}`;
       if (p.others.size) {
         counts.conflicts++;
         const ids = [p.product.id, ...p.others].map(numericId);
@@ -261,13 +253,13 @@ async function executeRun(runId: string, store: ProductIdStore, mode: "PREVIEW" 
     });
 
     await prisma.productIdRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", phase: null, progress: null, finishedAt: new Date() } });
-    await audit(actor, "walmart_comms.product_ids.run_finished", true, store.id, { runId, store: store.name, mode, full: !!opts.full, ...counts });
+    await audit(actor, "shopify_listings.product_ids.run_finished", true, store.id, { runId, store: store.name, mode, full: !!opts.full, ...counts });
   } catch (err) {
     const msg = errorMessage(err);
     const stopped = err instanceof RunStopped;
     const text = stopped ? `${msg} while ${phase.toLowerCase()}. Records written before then are in the log.` : msg;
     await prisma.productIdRun.update({ where: { id: runId }, data: { ...counts, status: "FAILED", phase: null, progress: null, error: text.slice(0, 2000), finishedAt: new Date() } });
-    await audit(actor, stopped ? "walmart_comms.product_ids.run_stopped" : "walmart_comms.product_ids.run_failed", false, store.id, { runId, store: store.name, mode, error: text });
+    await audit(actor, stopped ? "shopify_listings.product_ids.run_stopped" : "shopify_listings.product_ids.run_failed", false, store.id, { runId, store: store.name, mode, error: text });
   }
 }
 
@@ -276,7 +268,7 @@ export async function runScheduledProductIdSync(now = new Date()) {
   const s = await getSetting("productIdSync");
   if (!isDue(s.schedule, now)) return;
   await failStalledProductIdRuns(now);
-  const stores = await prisma.productIdStore.findMany({ where: { enabled: true }, orderBy: { name: "asc" } });
+  const stores = await prisma.listingStore.findMany({ where: { idSyncEnabled: true, idPrefix: { not: null } }, orderBy: { name: "asc" } });
   for (const store of stores) {
     if (await isBusy(store.id)) continue;
     await runProductIdStore(store.id, { actor: PRODUCT_ID_SCHEDULE_ACTOR, trigger: "schedule" }).catch((err) => console.error("[product-id-sync] scheduled run", store.name, errorMessage(err)));

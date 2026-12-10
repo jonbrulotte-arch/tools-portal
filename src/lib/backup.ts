@@ -53,7 +53,6 @@ export const TABLE_ORDER = [
   "WalmartEvent",
   "WalmartItemState",
   "WalmartCheck",
-  "ProductIdStore",
   "ProductIdRun",
   "ProductIdChange",
   "ProductIdSync",

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ListingStore } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_API_VERSION, type ShopifyConnection } from "@/lib/shopify/client";
+import { idPrefixSchema } from "@/lib/shopify-listings/product-ids/schemas";
 
 // The Listing Manager's own stores: credentials are kept here, separate from any other tool's.
 
@@ -29,6 +30,9 @@ export function publicListingStore(s: ListingStore) {
     channelIds: s.channelIds,
     channelNames: s.channelNames,
     maxDeletesPerRun: s.maxDeletesPerRun,
+    idPrefix: s.idPrefix,
+    idSyncEnabled: s.idSyncEnabled,
+    idSyncMode: s.idSyncMode,
   };
 }
 export type PublicListingStore = ReturnType<typeof publicListingStore>;
@@ -49,9 +53,16 @@ export const listingStoreCreateSchema = z.object({
   maxDeletesPerRun: z.number().int().min(0).max(1000).default(25),
 });
 
-/** Editing a store: credentials are only replaced when sent; switching to Live needs `confirmLive`. */
+/**
+ * Editing a store: credentials are only replaced when sent; switching to Live needs `confirmLive`. The Product ID
+ * Sync fields: its prefix (null clears it), on/off and its own mode (Live needs `confirmIdLive`).
+ */
 export const listingStoreUpdateSchema = listingStoreCreateSchema.partial().extend({
   mode: z.enum(["PREVIEW", "LIVE"]).optional(),
   confirmLive: z.boolean().optional(),
   channels: channels.optional(),
+  idPrefix: idPrefixSchema.nullable().optional(),
+  idSyncEnabled: z.boolean().optional(),
+  idSyncMode: z.enum(["PREVIEW", "LIVE"]).optional(),
+  confirmIdLive: z.boolean().optional(),
 });
