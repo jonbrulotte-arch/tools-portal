@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   asPercent,
   detectCancelled,
@@ -19,7 +19,7 @@ import {
 import { decideWalmartAlerts, REMINDER_MS, type AlertState } from "@/lib/walmart-comms/notify";
 import { activeSources, dueSources } from "@/lib/walmart-comms/runner";
 import { walmartSettingsSchema } from "@/lib/walmart-comms/schemas";
-import { describeWalmartError, walmartDate } from "@/lib/walmart-comms/client";
+import { clearWalmartTokenCache, describeWalmartError, walmartDate, walmartPaged } from "@/lib/walmart-comms/client";
 import { PERFORMANCE_METRICS, WALMART_EVENT_TYPES } from "@/lib/walmart-comms/types";
 import { walmartEventsEmail } from "@/lib/email-templates";
 import { normalizeWalmartComms, SETTING_DEFAULTS, type WalmartCommsSettings } from "@/lib/settings";
@@ -263,5 +263,32 @@ describe("the notification email", () => {
     expect(r.subject).toBe("[Test] Walmart daily summary, Dec 9: Order line cancelled (2), Return started (1)");
     expect(r.html).toContain("&lt;script&gt;");
     expect(r.html).not.toContain("<script>x");
+  });
+});
+
+describe("paging", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearWalmartTokenCache();
+  });
+
+  it("keeps our filters when Walmart's next cursor leaves them out", async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/v3/token") return Response.json({ access_token: "t", expires_in: 900 });
+        urls.push(url);
+        const page2 = url.searchParams.get("offset") === "200";
+        // Walmart's returns cursor carries only the seller, limit and offset
+        return Response.json({ meta: { totalCount: 2, limit: 200, nextCursor: page2 ? "" : "?sellerId=1&limit=200&offset=200" }, returnOrders: [{ returnOrderId: page2 ? "R2" : "R1", returnOrderLines: [] }] });
+      }),
+    );
+    const since = "2026-12-08T18:00:00.000Z";
+    const r = await walmartPaged({ clientId: "id", clientSecret: "secret" }, "/v3/returns", { status: "INITIATED", returnLastModifiedStartDate: since, limit: 200 }, pickReturns);
+    expect(r.rows.map((x) => x.id)).toEqual(["R1", "R2"]);
+    expect(urls).toHaveLength(2);
+    expect(Object.fromEntries(urls[1].searchParams)).toEqual({ status: "INITIATED", returnLastModifiedStartDate: since, limit: "200", sellerId: "1", offset: "200" });
   });
 });

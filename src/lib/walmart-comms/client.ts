@@ -134,7 +134,9 @@ export async function walmartPaged<R>(c: WalmartCreds, path: string, params: Rec
     const p = pick(await walmartRequest(c, "GET", url));
     rows.push(...p.rows);
     if (!p.next || !p.rows.length) return { rows, truncated: false };
-    url = p.next.startsWith("?") ? `${path}${p.next}` : `${path}${qs({ ...params, nextCursor: p.next })}`;
+    // A query-string cursor wins, but our filters it leaves out are kept: the returns cursor is only
+    // "?sellerId=…&limit=…&offset=…", and Walmart rejects page 2 without the date filter.
+    url = p.next.startsWith("?") ? `${path}${qs({ ...params, ...Object.fromEntries(new URLSearchParams(p.next)) })}` : `${path}${qs({ ...params, nextCursor: p.next })}`;
   }
   return { rows, truncated: true };
 }
