@@ -983,3 +983,108 @@ model WalmartCheck {
   state            Json?
   updatedAt        DateTime  @updatedAt
 }
+
+// ─── Walmart MP Comms Manager: Product ID Sync ────────────────
+
+/// A Shopify store whose product and variant IDs are written to Salsify as "<prefix>|<id>". Its own credentials.
+model ProductIdStore {
+  id                   String            @id @default(cuid())
+  name                 String
+  shopDomain           String            @unique
+  authType             ShopifyAuthType
+  encAccessToken       String?
+  clientId             String?
+  encClientSecret      String?
+  encCachedToken       String?
+  cachedTokenExpiresAt DateTime?
+  apiVersion           String            @default("2026-10")
+  enabled              Boolean           @default(true)
+  /// Written before the ID, e.g. "SpyderProducts.com" → "SpyderProducts.com|8123456789".
+  prefix               String            @unique
+  /// Preview reads and records what would be written; Live writes to Salsify.
+  mode                 ListingMode       @default(PREVIEW)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  runs                 ProductIdRun[]
+  changes              ProductIdChange[]
+  synced               ProductIdSync[]
+}
+
+model ProductIdRun {
+  id              String            @id @default(cuid())
+  storeId         String
+  store           ProductIdStore    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  status          ListingRunStatus  @default(RUNNING)
+  mode            ListingMode
+  trigger         String
+  /// Every record read from Salsify, not only new or changed ones.
+  full            Boolean           @default(false)
+  startedById     String?
+  startedBy       String?
+  products        Int               @default(0)
+  records         Int               @default(0)
+  written         Int               @default(0)
+  unchanged       Int               @default(0)
+  missing         Int               @default(0)
+  conflicts       Int               @default(0)
+  failed          Int               @default(0)
+  error           String?
+  phase           String?
+  progress        String?
+  stopRequestedBy String?
+  createdAt       DateTime          @default(now())
+  /// Touched whenever the run makes progress; a running run untouched for 30 minutes has stopped responding.
+  updatedAt       DateTime          @default(now()) @updatedAt
+  finishedAt      DateTime?
+  changes         ProductIdChange[]
+
+  @@index([storeId, createdAt])
+}
+
+enum ProductIdChangeStatus {
+  PREVIEW
+  DONE
+  FAILED
+  MISSING
+  CONFLICT
+}
+
+/// A Salsify record a run wrote (or would write, or couldn't): its values of the property before, and the store's new value.
+model ProductIdChange {
+  id        String                @id @default(cuid())
+  runId     String?
+  run       ProductIdRun?         @relation(fields: [runId], references: [id], onDelete: SetNull)
+  storeId   String
+  store     ProductIdStore        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// The Salsify record (a SKU, or a parent record).
+  record    String
+  /// standalone, parent or variant
+  kind      String
+  productId String
+  variantId String?
+  title     String
+  before    String[]              @default([])
+  after     String?
+  status    ProductIdChangeStatus
+  detail    String?
+  createdAt DateTime              @default(now())
+
+  @@index([runId])
+  @@index([storeId, createdAt])
+}
+
+/// The store's value on a Salsify record as of the last run that wrote or confirmed it, so later runs only read
+/// records whose value has changed.
+model ProductIdSync {
+  id       String         @id @default(cuid())
+  storeId  String
+  store    ProductIdStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  record   String
+  kind     String
+  value    String
+  /// The record's Parent ID in Salsify when it was read (variants).
+  parentId String?
+  syncedAt DateTime       @default(now()) @updatedAt
+
+  @@unique([storeId, record])
+}

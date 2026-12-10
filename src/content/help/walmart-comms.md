@@ -56,6 +56,28 @@ With the *check now & resend* permission, **Check now** reads Walmart straight a
 
 An email that couldn't be sent shows **Email failed** with the reason; it's tried again at every check for a week.
 
+## Product ID Sync
+
+The **Product ID Sync** tab writes each Shopify store's IDs to Salsify, so every product record shows where it's listed. It connects to several Shopify stores, each with its own prefix, and stores values like `SpyderProducts.com|8123456789` in one Salsify property (*Shopify Product ID* by default). Each store has its own value next to the others.
+
+Shopify products are matched to Salsify by variant SKU:
+
+| Salsify record | Gets |
+|---|---|
+| A standalone product (one variant, no Parent ID in Salsify) | the Shopify **product** ID |
+| A variant (a product with several variants, or a SKU with a Parent ID) | its Shopify **variant** ID |
+| The variant's parent record (Parent ID + suffix, e.g. `IMPC3AM-70P`) | the Shopify **product** ID |
+
+A sync replaces only its own store's value on each record, so another store's value is never touched. It only reads and writes records whose value is new or changed since the last sync. Turn on **Check every record** to read them all again, for example after values were edited in Salsify by hand.
+
+- **Preview** shows what a sync would write, without writing anything. A new store stays in preview until someone switches it to Live.
+- **Sync now** writes to Salsify for stores set to Live. Your own Salsify key (My Profile) is used.
+- **Records** lists, for the chosen sync, each record written (or that would be), with its values before. It also lists:
+  - **Not in Salsify**: a Shopify SKU with no Salsify record;
+  - **Conflict**: a SKU on two Shopify products, or one family's variants spread over several Shopify products. These are left for someone to fix in Shopify.
+
+A product deleted from Shopify keeps its value in Salsify: the sync doesn't remove values.
+
 ## What's stored
 
 Only what's needed to act on an event: PO and customer order numbers, return order numbers, SKUs, product names, quantities, reasons, dates, prices and performance rates. **Customer names, addresses, phone numbers and emails are never read, stored or emailed**, although Walmart's order data contains them. Events are deleted after 180 days (Settings).

@@ -17,5 +17,7 @@ export async function register() {
     await markInterruptedPackagingJobs().catch((err) => console.error("[packaging] couldn't mark interrupted jobs", err));
     const { markInterruptedListingRuns } = await import("@/lib/shopify-listings/runner");
     await markInterruptedListingRuns().catch((err) => console.error("[shopify-listings] couldn't mark interrupted runs", err));
+    const { markInterruptedProductIdRuns } = await import("@/lib/walmart-comms/product-ids/runner");
+    await markInterruptedProductIdRuns().catch((err) => console.error("[product-id-sync] couldn't mark interrupted runs", err));
   }
 }

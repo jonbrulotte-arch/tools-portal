@@ -263,6 +263,21 @@ export type WalmartCommsSettings = {
   retentionDays: number;
 };
 
+/** Walmart MP Comms Manager → Product ID Sync: where Shopify product and variant IDs go in Salsify, and when. */
+export type ProductIdSyncSettings = {
+  salsify: {
+    orgId: string;
+    /** Whose Salsify key scheduled runs use (a person's own key is used when they start a run). */
+    keyUserId: string | null;
+    /** A multi-value property: one "<store prefix>|<id>" value per store. */
+    property: string;
+    /** A variant's parent family; its parent record is this value + `parentSuffix`. */
+    parentIdProperty: string;
+    parentSuffix: string;
+  };
+  schedule: JobSchedule;
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -274,6 +289,7 @@ type SettingsMap = {
   packagingConfigurator: PackagingSettings;
   shopifyListings: ShopifyListingsSettings;
   walmartComms: WalmartCommsSettings;
+  productIdSync: ProductIdSyncSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -409,6 +425,11 @@ export const SETTING_DEFAULTS: SettingsMap = {
     alerts: { enabled: false, to: [] },
     retentionDays: 180,
   },
+  productIdSync: {
+    salsify: { orgId: "", keyUserId: null, property: "Shopify Product ID", parentIdProperty: "Parent ID", parentSuffix: "P" },
+    // off until a store is set up; daily at 4 AM once on
+    schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 4, timezone: "America/Los_Angeles" },
+  },
 };
 
 /** Fills nested Walmart settings (and notification types) added after a value was first saved. */
@@ -432,6 +453,11 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
   if (key === "packagingConfigurator") return withPackagingDefaults(merged as PackagingSettings) as SettingsMap[K];
   if (key === "walmartComms") return normalizeWalmartComms(merged as WalmartCommsSettings) as SettingsMap[K];
   if (key === "shopifyListings") return withListingDefaults(merged as ShopifyListingsSettings) as SettingsMap[K];
+  if (key === "productIdSync") {
+    const d = SETTING_DEFAULTS.productIdSync;
+    const m = merged as ProductIdSyncSettings;
+    return { salsify: { ...d.salsify, ...m.salsify }, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
+  }
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }
 

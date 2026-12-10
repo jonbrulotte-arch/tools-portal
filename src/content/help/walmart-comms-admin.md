@@ -45,6 +45,21 @@ Turn on **Email when a check fails** and enter who should hear about it (for exa
 
 Alerts are sent from the platform's email when it's set up, so they still arrive when the tool's own sender is the problem. **Send test alert** sends an example.
 
+## 6. Product ID Sync
+
+On the **Product ID Sync** tab (settings managers only):
+
+1. **Shopify stores → Add store**: name, shop domain, the **prefix** for its values (e.g. `SpyderProducts.com`; no `|`), and the credentials of a Shopify app with the `read_products` scope. Click **Test**.
+2. **Salsify and schedule**:
+   - the organization ID;
+   - the property for the IDs, which must be **multi-valued** in Salsify (a sync stops with an error otherwise);
+   - the Parent ID property and parent suffix (as in the Listing Manager);
+   - whose Salsify key scheduled syncs use (that person needs edit rights);
+   - the schedule (daily by default, off until turned on).
+3. Run a **Preview** and check its records. Then switch the store to **Live** (the Mode switch) and click **Sync now**.
+
+Changing a store's prefix makes the next sync write the new value to every record. The old prefix's values stay in Salsify.
+
 ## Troubleshooting
 
 | Error | What to do |
