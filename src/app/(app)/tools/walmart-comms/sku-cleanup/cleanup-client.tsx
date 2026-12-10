@@ -13,19 +13,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyRow, TableWrap, Td, Th, Tr } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
-import { toCsv } from "@/lib/csv";
+import { ITEM_STATUS_LABEL as STATUS_LABEL, type CleanupItemStatus as ItemStatus } from "@/lib/walmart-comms/sku-cleanup/plan";
 import { formatDateTime } from "@/lib/utils";
 
 const API = "/api/tools/walmart-comms/sku-cleanup";
 const ALL = "__all";
 
 type Counts = { active: number; checked: number; found: number; retired: number; failed: number; missing: number; pending: number };
-type ItemStatus = "FOUND" | "RETIRING" | "RETIRED" | "FAILED" | "SKIPPED" | "PENDING" | "MISSING";
 export type RunRow = { id: string; status: "WAITING_REPORT" | "RUNNING" | "DONE" | "FAILED"; mode: "REVIEW" | "LIVE"; source: string; fileName: string | null; trigger: string; startedBy: string | null; createdAt: string; phase: string | null; progress: string | null; error: string | null; counts: Counts };
 export type ItemRow = { id: string; sku: string; title: string; publishStatus: string; salsifyStatus: string | null; status: ItemStatus; detail: string | null; retiredAt: string | null; retiredBy: string | null };
 type Notice = { type: "success" | "error" | "warning" | "info"; text: string } | null;
 
-const STATUS_LABEL: Record<ItemStatus, string> = { FOUND: "To retire", RETIRING: "Retiring", RETIRED: "Retired", FAILED: "Failed", SKIPPED: "Skipped", PENDING: "Retirement pending", MISSING: "Not in Salsify" };
 const STATUS_BADGE: Record<ItemStatus, "default" | "success" | "destructive" | "warning" | "secondary"> = { FOUND: "warning", RETIRING: "default", RETIRED: "success", FAILED: "destructive", SKIPPED: "secondary", PENDING: "secondary", MISSING: "secondary" };
 
 function summary(r: RunRow) {
@@ -145,18 +143,6 @@ export function CleanupClient({
     router.push(`?${q}`);
   };
 
-  function exportCsv() {
-    const csv = toCsv(
-      ["sku", "product_name", "publish_status", "salsify_status", "result", "detail", "retired_at", "retired_by"],
-      items.map((i) => [i.sku, i.title, i.publishStatus, i.salsifyStatus, STATUS_LABEL[i.status], i.detail, i.retiredAt, i.retiredBy]),
-    );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `sku-clean-up-${selected?.createdAt.slice(0, 10) ?? "run"}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
   const toggle = (sku: string, on: boolean) => {
     const next = new Set(picked);
     if (on) next.add(sku);
@@ -272,9 +258,17 @@ export function CleanupClient({
                   </SelectContent>
                 </Select>
               </div>
-              <Button variant="outline" onClick={exportCsv} disabled={!items.length}>
-                <Download className="h-4 w-4" /> Export CSV
-              </Button>
+              {itemCount > 0 ? (
+                <Button variant="outline" asChild>
+                  <a href={`${API}/runs/${selected.id}/export${status ? `?status=${status}` : ""}`}>
+                    <Download className="h-4 w-4" /> Export CSV
+                  </a>
+                </Button>
+              ) : (
+                <Button variant="outline" disabled>
+                  <Download className="h-4 w-4" /> Export CSV
+                </Button>
+              )}
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -293,7 +287,7 @@ export function CleanupClient({
                 <tr>
                   {canPick && (
                     <Th className="w-10">
-                      <Checkbox checked={allPicked} disabled={!found.length} onCheckedChange={(v) => setPicked(v ? new Set(found.map((i) => i.sku)) : new Set())} aria-label="Select all to retire" />
+                      <Checkbox checked={allPicked} disabled={!found.length} onCheckedChange={(v) => setPicked(v ? new Set(found.map((i) => i.sku)) : new Set())} aria-label="Select all shown" />
                     </Th>
                   )}
                   <Th>SKU</Th>
@@ -330,7 +324,7 @@ export function CleanupClient({
             </TableWrap>
             {itemCount > items.length && (
               <p className="text-xs text-gray-500">
-                Showing the first {maxItems.toLocaleString("en-US")} of {itemCount.toLocaleString("en-US")}. Pick a result above to narrow the list.
+                Showing the first {maxItems.toLocaleString("en-US")} of {itemCount.toLocaleString("en-US")}. Export CSV and Retire all cover every one; pick a result above to narrow the list.
               </p>
             )}
           </CardContent>

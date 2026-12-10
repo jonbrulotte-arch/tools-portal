@@ -117,6 +117,21 @@ describe.skipIf(!enabled)("SKU Clean Up (database)", async () => {
     await settings({ mode: "REVIEW", maxPerRun: 50 });
   });
 
+  it("exports every SKU of a run, past the page's 1,000, following the filter", async () => {
+    const { cleanupCsv } = await import("@/lib/walmart-comms/sku-cleanup/export");
+    const run = await prisma.walmartCleanupRun.create({ data: { mode: "REVIEW", trigger: "manual", source: "upload", status: "DONE" } });
+    await prisma.walmartCleanupItem.createMany({ data: Array.from({ length: 1353 }, (_, i) => ({ runId: run.id, sku: `SKU-${String(i).padStart(4, "0")}`, title: `Item, ${i}`, publishStatus: "PUBLISHED", salsifyStatus: "Discontinued", status: i < 1300 ? ("FOUND" as const) : ("MISSING" as const) })) });
+    const all = (await cleanupCsv(run.id, null))!;
+    const lines = all.csv.trim().split(/\r?\n/);
+    expect(all.rows).toBe(1353);
+    expect(lines).toHaveLength(1354);
+    expect(lines[0]).toBe("sku,product_name,publish_status,salsify_status,result,detail,retired_at,retired_by");
+    expect(lines[1]).toBe('SKU-0000,"Item, 0",PUBLISHED,Discontinued,To retire,,,');
+    expect((await cleanupCsv(run.id, "MISSING"))!.rows).toBe(53);
+    expect(await cleanupCsv("no-such-run", null)).toBeNull();
+    await prisma.walmartCleanupRun.delete({ where: { id: run.id } });
+  });
+
   it("stops retiring when asked", async () => {
     await prisma.walmartCleanupRun.deleteMany({});
     const r = await scan();

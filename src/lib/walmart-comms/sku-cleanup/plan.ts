@@ -22,3 +22,8 @@ export const overLimit = (found: number, max: number) => found > max;
 export function overLimitMessage(found: number, max: number) {
   return `Found ${found.toLocaleString("en-US")} discontinued SKUs, more than the Live limit of ${max.toLocaleString("en-US")}, so none were retired. Review this run's list and retire them from it, or raise the limit in Settings.`;
 }
+
+export const ITEM_STATUSES = ["FOUND", "RETIRING", "RETIRED", "FAILED", "SKIPPED", "PENDING", "MISSING"] as const;
+export type CleanupItemStatus = (typeof ITEM_STATUSES)[number];
+/** How each result reads on the page and in the CSV. */
+export const ITEM_STATUS_LABEL: Record<CleanupItemStatus, string> = { FOUND: "To retire", RETIRING: "Retiring", RETIRED: "Retired", FAILED: "Failed", SKIPPED: "Skipped", PENDING: "Retirement pending", MISSING: "Not in Salsify" };

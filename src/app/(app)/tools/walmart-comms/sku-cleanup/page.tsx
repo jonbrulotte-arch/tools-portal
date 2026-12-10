@@ -3,13 +3,12 @@ import { requireTool } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { WALMART_COMMS_RUN, WALMART_COMMS_SETTINGS, WALMART_COMMS_TOOL } from "@/lib/walmart-comms/access";
+import { isItemStatus } from "@/lib/walmart-comms/sku-cleanup/export";
 import { CleanupClient, type ItemRow, type RunRow } from "./cleanup-client";
 import { CleanupSettings } from "./cleanup-settings";
 
 export const metadata: Metadata = { title: "SKU Clean Up" };
 
-const STATUSES = ["FOUND", "RETIRING", "RETIRED", "FAILED", "SKIPPED", "PENDING", "MISSING"] as const;
-type Status = (typeof STATUSES)[number];
 const MAX_ITEMS = 1000;
 
 export default async function SkuCleanupPage({ searchParams }: { searchParams: Promise<{ run?: string; status?: string }> }) {
@@ -19,7 +18,7 @@ export default async function SkuCleanupPage({ searchParams }: { searchParams: P
   const [runs, settings, sync] = await Promise.all([prisma.walmartCleanupRun.findMany({ orderBy: { createdAt: "desc" }, take: 15 }), getSetting("walmartSkuCleanup"), getSetting("walmartItemSync")]);
   const runId = sp.run && runs.some((r) => r.id === sp.run) ? sp.run : (runs[0]?.id ?? null);
   // found SKUs first: they're the ones to act on
-  const status = STATUSES.includes(sp.status as Status) ? (sp.status as Status) : null;
+  const status = isItemStatus(sp.status) ? sp.status : null;
   const where = runId ? { runId, ...(status ? { status } : {}) } : null;
   const [items, itemCount, byStatus] = where
     ? await Promise.all([

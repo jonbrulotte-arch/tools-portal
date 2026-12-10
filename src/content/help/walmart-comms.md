@@ -85,7 +85,7 @@ An email that couldn't be sent shows **Email failed** with the reason; it's trie
 - In **Live** mode, a scan (also a scheduled one) retires what it finds itself, unless it finds more than the **Live limit** (50 by default). Then it retires none and says so, and someone reviews the list and retires from it.
 - Each SKU is checked in Salsify again just before it's retired. One that's no longer Discontinued is **Skipped**.
 - A listing that isn't in Salsify is listed as **Not in Salsify** and never retired. A SKU retired in the last 7 days shows as **Retirement pending** (Walmart can still list it as active for up to 48 hours).
-- **Export CSV** downloads the list shown. Every SKU retired is in the Access log (*walmart_comms.sku_cleanup.retired*), with who retired it and Walmart's reply.
+- **Export CSV** downloads every SKU in the run (following the **Show** filter), even when the page shows only the first 1,000. The tick box in the header selects the rows shown; **Retire all** covers every SKU to retire. Every SKU retired is in the Access log (*walmart_comms.sku_cleanup.retired*), with who retired it and Walmart's reply.
 
 ## What's stored
 
