@@ -24,6 +24,8 @@ export type ChoicePackage = {
   shipRef: string | null;
   destCompany: string | null;
   destState: string | null;
+  /** The USPS zone to the destination from USPS's zone chart, when the report had the destination ZIP. */
+  uspsZone?: number | null;
   /** What the customer paid for expedited shipping, when over $0: they chose the service, so it's never flagged. */
   customerFreight?: number | null;
 };
@@ -69,7 +71,9 @@ export function priceChoices(packages: ChoicePackage[], chart: ChartCell[], mix:
       const blend = res != null && com != null ? s * res + (1 - s) * com : (res ?? com);
       upsQuote = blend == null ? null : blend * uplift(p.origin, w);
     }
-    const uspsQuote = price("GROUND_ADVANTAGE", p.origin, p.zone, p.carrier === "USPS" ? p.billedWeight : uspsTier(lb));
+    // USPS at the package's real USPS zone when known (USPS-zone quotes), else at its zone column's quote ZIP
+    const uspsLb = p.carrier === "USPS" ? p.billedWeight : uspsTier(lb);
+    const uspsQuote = (p.uspsZone != null ? price("GROUND_ADVANTAGE_UZ", p.origin, p.uspsZone, uspsLb) : null) ?? price("GROUND_ADVANTAGE", p.origin, p.zone, uspsLb);
     const both = upsQuote != null && uspsQuote != null;
     const expedited = (p.customerFreight ?? 0) > 0;
     const used = p.carrier === "UPS" ? upsQuote : uspsQuote, other = p.carrier === "UPS" ? uspsQuote : upsQuote;

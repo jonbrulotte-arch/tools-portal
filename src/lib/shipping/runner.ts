@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getSetting, type ShippingRatesSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
 import { getQuoteWithRetry, type QuoteRequest, type ThrottleGate } from "@/lib/shipping/carriers";
-import { representativeZips, type ZoneBands } from "@/lib/shipping/geo";
+import { representativeZips, zipInPrefix, type ZoneBands } from "@/lib/shipping/geo";
+import { loadZoneChart, prefixesByZone, type ZoneChart } from "@/lib/shipping/usps-zones";
 import type { ReportSummary } from "@/lib/shipping/report";
 import { upsQuoteWeights, uspsQuoteWeights, ZONES } from "@/lib/shipping/weights";
 
@@ -13,13 +14,45 @@ import { upsQuoteWeights, uspsQuoteWeights, ZONES } from "@/lib/shipping/weights
 
 const LIVE_CONCURRENCY = 4;
 
-export type ZipSuggestions = { fromReport: Record<string, Record<number, string>>; bands: Record<string, ZoneBands | null> };
+export type ZipSuggestions = {
+  fromReport: Record<string, Record<number, string>>;
+  bands: Record<string, ZoneBands | null>;
+  /** Per warehouse and USPS zone 2–8, the ZIP USPS is quoted to at that USPS zone (only with a USPS zone chart). */
+  uspsZoneZips?: Record<string, Record<number, string>>;
+};
+
+/**
+ * With USPS's zone chart: a destination ZIP for each warehouse and USPS zone 2–8, in the prefix we ship USPS to most
+ * in that zone (latest cost report), else the zone's first prefix that has a ZIP. USPS prices by zone and weight, so
+ * any ZIP in the zone gives that zone's price. Pure.
+ */
+export function uspsZoneZips(origins: { code: string; zip: string }[], chart: ZoneChart | null, fromReport: Record<string, Record<number, string>> = {}): Record<string, Record<number, string>> {
+  if (!chart) return {};
+  return Object.fromEntries(
+    origins.map((o) => {
+      const byZone = prefixesByZone(chart, o.zip);
+      const zips: Record<number, string> = {};
+      for (const z of ZONES) {
+        const tried = [fromReport[o.code]?.[z], ...(byZone[z] ?? [])].filter((p): p is string => !!p && (byZone[z] ?? []).includes(p));
+        for (const p of tried) {
+          const zip = zipInPrefix(p);
+          if (zip) {
+            zips[z] = zip;
+            break;
+          }
+        }
+      }
+      return [o.code, zips];
+    }),
+  );
+}
 
 /** Suggestions learned from the latest processed cost report (most-shipped city per zone, learned zone bands). */
 export async function latestZipSuggestions(): Promise<ZipSuggestions> {
   const r = await prisma.shippingReport.findFirst({ where: { status: "READY" }, orderBy: { createdAt: "desc" }, select: { summary: true } });
   const sum = r?.summary as Partial<ReportSummary> | null;
-  return { fromReport: sum?.suggestedQuoteZips ?? {}, bands: sum?.zoneBands ?? {} };
+  const [chart, s] = await Promise.all([loadZoneChart().catch(() => null), getSetting("shippingRates")]);
+  return { fromReport: sum?.suggestedQuoteZips ?? {}, bands: sum?.zoneBands ?? {}, uspsZoneZips: uspsZoneZips(s.origins, chart, sum?.uspsZonePrefixes ?? {}) };
 }
 
 /** Automatic quote ZIP per origin/zone: the report's most-shipped city in that zone, else a ZIP mid-zone by distance. */
@@ -51,6 +84,10 @@ export function buildQuoteGrid(s: ShippingRatesSettings, sug: ZipSuggestions): Q
         out.push({ carrier: "UPS", service: "GROUND_RES", origin: o.code, originZip: o.zip, destZip, zone, weight });
       }
     }
+    // USPS at each real USPS zone (with the zone chart), for pricing USPS labels at the zone USPS charged them
+    for (const [z, destZip] of Object.entries(sug.uspsZoneZips?.[o.code] ?? {})) {
+      for (const weight of uspsQuoteWeights(s.uspsMaxLb)) out.push({ carrier: "USPS", service: "GROUND_ADVANTAGE_UZ", origin: o.code, originZip: o.zip, destZip, zone: Number(z), weight });
+    }
   }
   return out;
 }
@@ -71,7 +108,7 @@ export async function startQuoteRun(actor: Actor) {
       startedById: actor.id,
       startedBy: actor.email,
       total: grid.length,
-      config: { origins: s.origins, quoteZips: quoteZipsFor(s, sug), uspsMaxLb: s.uspsMaxLb, upsMaxLb: s.upsMaxLb, upsApiVersion: s.ups.apiVersion, upsEnvironment: s.ups.environment } as Prisma.InputJsonValue,
+      config: { origins: s.origins, quoteZips: quoteZipsFor(s, sug), uspsZoneZips: sug.uspsZoneZips ?? {}, uspsMaxLb: s.uspsMaxLb, upsMaxLb: s.upsMaxLb, upsApiVersion: s.ups.apiVersion, upsEnvironment: s.ups.environment } as Prisma.InputJsonValue,
     },
   });
   const finished = executeRun(run.id, s, grid, actor);

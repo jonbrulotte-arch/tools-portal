@@ -23,6 +23,7 @@ import { ChannelChecklist, ChannelPicker } from "@/components/shipping/channel-p
 import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
 import { buildTimeline, JOB_NAMES, type JobKey } from "@/lib/shipping/schedule-timeline";
 import { duration } from "@/lib/format-duration";
+import { UspsZoneChartCard, type ZoneChartInfo } from "@/components/shipping/usps-zone-chart-card";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -157,7 +158,7 @@ function Choice({ checked, onClick, label, hint }: { checked: boolean; onClick: 
   );
 }
 
-export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations }: { initial: Initial; autoZips: Record<string, Record<number, string>>; keyUsers: { id: string; name: string; email: string }[]; durations: Record<JobKey, number | null> }) {
+export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, keyUsers, durations }: { initial: Initial; autoZips: Record<string, Record<number, string>>; zoneChart?: ZoneChartInfo; keyUsers: { id: string; name: string; email: string }[]; durations: Record<JobKey, number | null> }) {
   const router = useRouter();
   const [origins, setOrigins] = useState(initial.origins);
   const [accounts, setAccounts] = useState(Object.entries(initial.upsAccounts).map(([account, origin]) => ({ account, origin })));
@@ -1037,6 +1038,8 @@ export function ShippingSettingsClient({ initial, autoZips, keyUsers, durations 
           </div>
         </CardContent>
       </Card>
+
+      <UspsZoneChartCard chart={zoneChart} />
 
       <Card>
         <CardHeader>

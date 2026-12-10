@@ -28,6 +28,7 @@ export const TABLE_ORDER = [
   "ShippingOrderItem",
   "ShippingQuoteRun",
   "ShippingQuote",
+  "UspsZoneChart",
   "ProductRateRun",
   "ProductRateItem",
   "ProductRateQuote",

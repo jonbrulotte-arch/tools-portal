@@ -8,12 +8,19 @@ import { upsTier, uspsTier } from "@/lib/shipping/weights";
 import { normChannel, packageChannel } from "@/lib/shipping/channel-filter";
 import { bandIndex, clearMixCache, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { mergeItems, orderRefFrom, parseItemsArray, type OrderItem } from "@/lib/shipping/order-items";
+import { loadZoneChart, uspsZone, zip3, type ZoneChart } from "@/lib/shipping/usps-zones";
 
 // Turns the "Ship Cost History" export (UPS invoice lines + USPS labels) into per-package
 // costs, then into totals by carrier / service / origin / zone / weight tier.
 // Names and addresses are read only to place each package; nothing personal is stored.
 
 const REQUIRED = ["shipsource", "trackingnumber", "zone", "transactionamount", "billedweight", "weight", "destinationcity", "destinationstate", "originzip", "ups_chargeclasscode", "ups_chargedescription"];
+
+/**
+ * Optional destination-ZIP columns, the first with a value wins. Only the first 3 digits are kept: they place a
+ * package in a zone (USPS's zone chart and UPS's zones both go by 3-digit prefix) without storing an address.
+ */
+const DEST_ZIP_COLUMNS = ["destinationzip", "destinationzipcode", "destinationpostalcode", "shiptozip", "shiptopostalcode", "usps_adjustedtozip"];
 
 /** UPS Ground freight lines. Third-party/collect ones are excluded from the analysis (not our prepaid shipping)
  *  but still teach us each destination city's real zone, used to place USPS labels. */
@@ -80,10 +87,11 @@ const noRefs = (): OrderRefs => ({ po: null, so: null, marketplace: null, channe
 /** A package's UPS charges in the surcharge ratio's buckets (null on USPS labels). */
 export type PackageCharges = { freight: number | null; fuel: number | null; residential: number | null; weightHandling: number | null; other: number | null };
 const NO_PACKAGE_CHARGES: PackageCharges = { freight: null, fuel: null, residential: null, weightHandling: null, other: null };
-export type PackageRow = OrderRefs & PackageCharges & { tracking: string; carrier: "UPS" | "USPS"; service: string; origin: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; shippedAt: Date | null; destState: string | null };
+export type PackageRow = OrderRefs &
+  PackageCharges & { tracking: string; carrier: "UPS" | "USPS"; service: string; origin: string; zone: number; actualWeight: number | null; billedWeight: number; cost: number; shippedAt: Date | null; destState: string | null; destZip3: string | null; uspsZone: number | null };
 
-type UpsPkg = { refs: OrderRefs; actual?: number; cost: number; charges: Record<LineKind, number>; weight?: number; zone?: number; service?: "GROUND_COM" | "GROUND_RES"; billedToOthers?: boolean; account: string; originZip: string; city: string; state: string; date?: Date };
-type UspsPkg = { refs: OrderRefs; tracking: string; cost: number; weight: number; originZip: string; city: string; state: string; date?: Date };
+type UpsPkg = { refs: OrderRefs; actual?: number; cost: number; charges: Record<LineKind, number>; weight?: number; zone?: number; service?: "GROUND_COM" | "GROUND_RES"; billedToOthers?: boolean; account: string; originZip: string; city: string; state: string; destZip3?: string | null; date?: Date };
+type UspsPkg = { refs: OrderRefs; tracking: string; cost: number; weight: number; originZip: string; city: string; state: string; destZip3: string | null; date?: Date };
 
 export type ReportSummary = {
   rows: number;
@@ -99,6 +107,13 @@ export type ReportSummary = {
   upsCharges?: Record<string, UpsCharges>;
   /** Per origin and zone, a ZIP in the city we ship to most in that zone (prepaid UPS) — used as the quote destination. */
   suggestedQuoteZips: Record<string, Record<number, string>>;
+  /**
+   * USPS labels zoned with USPS's own zone chart (Settings → USPS zone chart): how many got a USPS zone, how many had
+   * no destination ZIP in the report, and the chart's effective date (null: no chart uploaded). Missing on older reports.
+   */
+  uspsZones?: { zoned: number; noZip: number; chart: string | null; hasZipColumn: boolean };
+  /** Per origin and USPS zone, the destination 3-digit prefix we ship to most (USPS labels), for the USPS-zone quotes. */
+  uspsZonePrefixes?: Record<string, Record<number, string>>;
   /** Orders whose items came from Mango's order search (the export didn't carry them); set after processing. */
   orderSearch?: { missing: number; looked: number; found: number; failed: number; error?: string };
 };
@@ -128,11 +143,12 @@ const date = (v: ExcelJS.CellValue) => {
 
 export async function processReport(reportId: string, file: Buffer) {
   const settings = await getSetting("shippingRates");
+  const chart = await loadZoneChart().catch(() => null);
   await prisma.shippingReport.update({ where: { id: reportId }, data: { status: "RUNNING" } });
   try {
     const { summary, aggregates, dateFrom, dateTo, shipmentOrigins, packages, orderItems } = await parseReport(file, settings, async (rows) => {
       await prisma.shippingReport.update({ where: { id: reportId }, data: { progress: rows } });
-    });
+    }, chart);
     // the packages and order items first: the report turns READY only once everything that reads it is in place
     // (otherwise the blended cost could build, and cache, its mix from a part-saved report)
     await savePackages(reportId, packages);
@@ -181,7 +197,7 @@ export async function saveShipmentOrigins(rows: ShipmentOriginRow[]) {
   await prisma.shipmentOrigin.deleteMany({ where: { OR: [{ shippedAt: { lt: new Date(Date.now() - ORIGIN_RETENTION_DAYS * 86_400_000) } }, { shippedAt: null, createdAt: { lt: new Date(Date.now() - ORIGIN_RETENTION_DAYS * 86_400_000) } }] } });
 }
 
-export async function parseReport(file: Buffer, settings: ShippingRatesSettings, onProgress?: (rows: number) => Promise<void>) {
+export async function parseReport(file: Buffer, settings: ShippingRatesSettings, onProgress?: (rows: number) => Promise<void>, chart: ZoneChart | null = null) {
   const originByZip = new Map(settings.origins.map((o) => [o.zip.slice(0, 5), o.code]));
   const zipByOrigin = new Map(settings.origins.map((o) => [o.code, o.zip.slice(0, 5)]));
   const ups = new Map<string, UpsPkg>();
@@ -210,6 +226,14 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
         continue;
       }
       const get = (k: string) => values[col![k]];
+      /** The destination's 3-digit ZIP prefix, from the first ZIP column with a value. */
+      const destZip3 = () => {
+        for (const c of DEST_ZIP_COLUMNS) if (c in col!) {
+          const z = zip3(text(get(c)));
+          if (z) return z;
+        }
+        return null;
+      };
       /** Fills the order references still empty from this line (the first line with a value wins). */
       const fillRefs = (refs: OrderRefs) => {
         for (const [k, c] of Object.entries(REF_COLUMNS) as [Exclude<keyof OrderRefs, "customerFreight" | "orderRef" | "warranty">, string][]) if (!refs[k] && c in col!) refs[k] = text(get(c)).slice(0, 120) || null;
@@ -255,6 +279,7 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
         const desc = text(get("ups_chargedescription"));
         p.charges[upsChargeKind(cls, desc)] += amount;
         fillRefs(p.refs);
+        if (!p.destZip3) p.destZip3 = destZip3();
         if (cls === "FRT" && UPS_GROUND.test(desc) && p.weight === undefined) {
           p.weight = num(get("billedweight"));
           p.actual = num(get("weight")) || undefined;
@@ -276,6 +301,7 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
           originZip: text(get("originzip")).slice(0, 5),
           city: text(get("destinationcity")),
           state: text(get("destinationstate")).toUpperCase(),
+          destZip3: destZip3(),
           date: date(get("transactiondate")),
         });
       } else {
@@ -307,6 +333,8 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
 
   // UPS packages; also learn each destination city's real zone from each origin.
   const learned = new Map<string, Map<number, number>>();
+  /** origin|3-digit prefix → UPS zones seen (UPS zones are set by 3-digit prefix, so this beats the city). */
+  const learnedZip3 = new Map<string, Map<number, number>>();
   const bandSamples: Record<string, { miles: number; zone: number }[]> = {};
   const topCities = new Map<string, number>(); // "origin|zone|CITY|ST" -> prepaid UPS packages
   const cityKey = (origin: string, city: string, state: string) => `${origin}|${city.trim().toUpperCase()}|${state.trim().toUpperCase()}`;
@@ -339,6 +367,14 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       const m = learned.get(k) ?? new Map<number, number>();
       m.set(p.zone, (m.get(p.zone) ?? 0) + 1);
       learned.set(k, m);
+    }
+    if (p.destZip3) {
+      const k = `${origin}|${p.destZip3}`;
+      const m = learnedZip3.get(k) ?? new Map<number, number>();
+      m.set(p.zone, (m.get(p.zone) ?? 0) + 1);
+      learnedZip3.set(k, m);
+    }
+    if (p.city && p.state) {
       const loc = cityPoint(p.city, p.state);
       const o = zipPoint(zipByOrigin.get(origin) ?? "");
       if (loc?.precision === "city" && o) (bandSamples[origin] ??= []).push({ miles: distanceMiles(o, loc.point), zone: p.zone });
@@ -357,7 +393,7 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     const band = c.bands![bandIndex(upsTier(p.weight))];
     const charges = packageCharges(p.charges, p.weight);
     // the destination company is kept only for channels ticked as business (Settings): elsewhere it's often a person
-    packages.push({ ...p.refs, ...charges, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
+    packages.push({ ...p.refs, ...charges, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking, carrier: "UPS", service: p.service, origin, zone: p.zone, actualWeight: p.actual ?? null, billedWeight: upsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null, destZip3: p.destZip3 ?? null, uspsZone: uspsZone(chart, p.originZip || (zipByOrigin.get(origin) ?? ""), p.destZip3) });
     for (const t of [c, band]) {
       t.packages++;
       for (const k of CHARGE_KINDS) t[k] += charges[k];
@@ -384,7 +420,12 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     if (zip) (suggestedQuoteZips[origin] ??= {})[Number(zone)] = zip;
   }
 
-  // USPS labels: zone from UPS history to the same city when known, else estimated by distance.
+  // USPS labels. Their real USPS zone comes from USPS's zone chart when the report has the destination ZIP. The
+  // blend's zone columns are UPS zones, so each label is also placed in one: the UPS zone of the same 3-digit prefix
+  // from our UPS invoices, else of the same city, else estimated by distance (else its USPS zone, else the state).
+  const uspsZones = { zoned: 0, noZip: 0, chart: chart?.effectiveDate ?? (chart ? "unknown" : null), hasZipColumn: false };
+  const prefixCounts = new Map<string, number>(); // origin|uspsZone|prefix → labels
+  const top = (m: Map<number, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
   for (const p of usps) {
     uspsCost += p.cost;
     const origin = originByZip.get(p.originZip);
@@ -400,17 +441,35 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       skip("USPS label with no cost or weight (refunded/voided)");
       continue;
     }
+    const real = uspsZone(chart, p.originZip, p.destZip3);
+    if (p.destZip3) uspsZones.hasZipColumn = true;
+    else uspsZones.noZip++;
+    if (real != null) {
+      uspsZones.zoned++;
+      const k = `${origin}|${real}|${p.destZip3}`;
+      prefixCounts.set(k, (prefixCounts.get(k) ?? 0) + 1);
+    }
     let zone: number | undefined;
     let source = "";
+    const byPrefix = p.destZip3 ? learnedZip3.get(`${origin}|${p.destZip3}`) : undefined;
     const seen = learned.get(cityKey(origin, p.city, p.state));
-    if (seen) {
-      zone = [...seen.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    if (byPrefix) {
+      zone = top(byPrefix);
+      source = "ups-zip3";
+    } else if (seen) {
+      zone = top(seen);
       source = "ups-city";
     } else {
       const est = estimateZone(zipByOrigin.get(origin)!, p.city, p.state, zoneBands[origin] ?? undefined);
-      if (est) {
+      if (est?.precision === "city") {
         zone = est.zone;
-        source = est.precision === "city" ? "distance" : "distance-state";
+        source = "distance";
+      } else if (real != null && real <= 8) {
+        zone = real;
+        source = "usps-chart";
+      } else if (est) {
+        zone = est.zone;
+        source = "distance-state";
       }
     }
     if (!zone) {
@@ -420,7 +479,16 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     add("USPS", "GROUND_ADVANTAGE", origin, zone, source, uspsTier(p.weight), p.cost, p.date);
     uspsUsed++;
     // USPS labels don't say home or business, and their company column is usually the person: never kept
-    packages.push({ ...p.refs, ...NO_PACKAGE_CHARGES, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null });
+    packages.push({ ...p.refs, ...NO_PACKAGE_CHARGES, destCompany: business(p.refs) ? p.refs.destCompany : null, tracking: p.tracking.replace(/\s/g, ""), carrier: "USPS", service: "GROUND_ADVANTAGE", origin, zone, actualWeight: p.weight, billedWeight: uspsTier(p.weight), cost: Math.round(p.cost * 100) / 100, shippedAt: p.date ?? null, destState: p.state || null, destZip3: p.destZip3, uspsZone: real });
+  }
+  const uspsZonePrefixes: Record<string, Record<number, string>> = {};
+  const bestPrefix = new Map<string, number>();
+  for (const [k, n] of prefixCounts) {
+    const [origin, z, prefix] = k.split("|");
+    if ((bestPrefix.get(`${origin}|${z}`) ?? 0) < n) {
+      bestPrefix.set(`${origin}|${z}`, n);
+      (uspsZonePrefixes[origin] ??= {})[Number(z)] = prefix;
+    }
   }
 
   const aggregates = [...agg.values()].map((a) => ({
@@ -446,6 +514,8 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
     zoneSources,
     zoneBands,
     suggestedQuoteZips,
+    uspsZones,
+    uspsZonePrefixes,
     upsCharges: Object.fromEntries(Object.entries(upsCharges).map(([o, c]) => [o, { ...roundCharges(c), bands: c.bands!.map(roundCharges) }])),
     zoneUsage: [...usage.values()].sort((a, b) => a.carrier.localeCompare(b.carrier) || a.origin.localeCompare(b.origin) || a.zone - b.zone),
   };

@@ -11,7 +11,8 @@ import { outcomeFor, recordApiCall, type ApiCall, type ApiSource } from "@/lib/s
 
 export type QuoteRequest = {
   carrier: "UPS" | "USPS";
-  service: "GROUND_COM" | "GROUND_RES" | "GROUND_ADVANTAGE";
+  /** GROUND_ADVANTAGE_UZ: USPS Ground Advantage quoted at a USPS zone (zone = the USPS zone), not a UPS zone column. */
+  service: "GROUND_COM" | "GROUND_RES" | "GROUND_ADVANTAGE" | "GROUND_ADVANTAGE_UZ";
   origin: string;
   originZip: string;
   destZip: string;

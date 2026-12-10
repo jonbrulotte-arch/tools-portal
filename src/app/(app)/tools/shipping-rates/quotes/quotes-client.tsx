@@ -22,6 +22,7 @@ const SERVICES = [
   { key: "GROUND_ADVANTAGE", label: "USPS Ground Advantage" },
   { key: "GROUND_COM", label: "UPS Ground — commercial" },
   { key: "GROUND_RES", label: "UPS Ground — residential" },
+  { key: "GROUND_ADVANTAGE_UZ", label: "USPS by USPS zone" },
 ];
 
 export function ModeBadge({ mode }: { mode: string }) {

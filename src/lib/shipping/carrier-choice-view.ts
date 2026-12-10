@@ -137,15 +137,15 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
 
   const p = sheet(
     "Packages",
-    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Ship to", "State", "No order link", "Customer paid freight ($)"],
-    [22, 11, 12, 8, 12, 6, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10],
+    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "USPS zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Ship to", "State", "No order link", "Customer paid freight ($)"],
+    [22, 11, 12, 8, 12, 6, 8, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10],
   );
   const service = (s: string) => (s === "GROUND_RES" ? "Residential" : s === "GROUND_COM" ? "Commercial" : "Ground Advantage");
   for (const r of rows) {
-    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, customerLabel(r), r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
+    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.uspsZone ?? null, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, customerLabel(r), r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
   }
   p.getColumn(2).numFmt = "yyyy-mm-dd";
-  for (const c of [9, 10, 11, 13, 23]) p.getColumn(c).numFmt = MONEY;
+  for (const c of [10, 11, 12, 14, 24]) p.getColumn(c).numFmt = MONEY;
 
   const g = sheet("By channel", ["Channel or marketplace", "Packages", "On the more expensive carrier", "Paid ($)", "Extra ($)"], [28, 10, 14, 14, 14]);
   for (const c of sum.byChannel) g.addRow([c.label, c.packages, c.moreExpensive, c.paid, c.extra]);
@@ -158,7 +158,8 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
       "How this report is worked out",
       "One row per prepaid package counted in the cost report (UPS Ground and USPS Ground Advantage we paid for, zones 2–8).",
       "UPS quote: the quote for the package's warehouse, zone and weight, raised by that warehouse's UPS surcharge ratio for the weight band (as on the Products page). A UPS package uses its own service (residential or commercial) and the weight UPS billed; a USPS package uses the warehouse's residential/commercial blend at its actual weight.",
-      "USPS quote: Ground Advantage for the warehouse and zone at the package's actual weight tier (4/8/12/15.99 oz, then whole pounds). USPS zones on labels may be estimated from the city.",
+      "Zone: the UPS zone (the blended cost's zone columns). A USPS label's is from our UPS shipments to the same ZIP prefix or city, else estimated by distance. USPS zone: the zone USPS charges, from USPS's zone chart (Settings → USPS zone chart), when the cost report has the destination ZIP.",
+      "USPS quote: Ground Advantage at the package's actual weight tier (4/8/12/15.99 oz, then whole pounds): at its USPS zone when known (the quote run's USPS-zone quotes), else at the zone column's quote ZIP.",
       "Extra on the carrier used = the quote on the carrier used − the quote on the other carrier, when that's more. It compares quotes, not what was paid, so both carriers are priced the same way.",
       "Not every package could have gone the other way: retailer routing guides may require UPS, and large boxes are billed by size at USPS above one cubic foot (not modelled here). Use the list to find patterns worth a closer look.",
       "The reality check's figure works from weight-band and zone averages; this report prices each package at its own zone and weight, so the totals differ somewhat.",

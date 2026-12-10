@@ -263,6 +263,16 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
                       </li>
                     ))}
                   </ul>
+                  {detail.summary.uspsZones && (
+                    <p className="mt-3 text-xs text-gray-500">
+                      {detail.summary.uspsZones.chart == null
+                        ? "No USPS zone chart was uploaded when this report was processed (Settings → USPS zone chart), so USPS labels have no USPS zone of their own."
+                        : !detail.summary.uspsZones.hasZipColumn
+                          ? "The report has no destination ZIP column, so the USPS zone chart couldn't be used."
+                          : `${detail.summary.uspsZones.zoned.toLocaleString()} USPS labels got their real USPS zone from the zone chart${detail.summary.uspsZones.noZip ? `; ${detail.summary.uspsZones.noZip.toLocaleString()} had no destination ZIP` : ""}.`}{" "}
+                      The zone columns above stay UPS zones, used by the blended cost.
+                    </p>
+                  )}
                 </div>
               </div>
             </>
@@ -275,7 +285,9 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
 
 const ZONE_SOURCE: Record<string, string> = {
   "UPS actual": "UPS: zone from the UPS invoice",
+  "USPS ups-zip3": "USPS: UPS zone of our UPS shipments to the same 3-digit ZIP",
   "USPS ups-city": "USPS: zone from our UPS shipments to the same city",
+  "USPS usps-chart": "USPS: its USPS zone (city not found, no UPS shipments there)",
   "USPS distance": "USPS: estimated from distance to the destination city",
   "USPS distance-state": "USPS: estimated from distance to the destination state (city not found)",
 };

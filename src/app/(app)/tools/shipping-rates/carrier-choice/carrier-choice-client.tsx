@@ -326,7 +326,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               <Th>Tracking</Th>
               <Th>Shipped</Th>
               <Th>Warehouse</Th>
-              <Th className="text-right">Zone</Th>
+              <Th className="text-right" title="UPS zone (the blended cost's zone columns); below it, the zone USPS charges, from USPS's zone chart, when known">
+                Zone
+              </Th>
               <Th className="text-right" title="Actual / billed weight">
                 Lb
               </Th>
@@ -352,7 +354,10 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 <Td className="whitespace-nowrap font-mono text-xs">{r.tracking}</Td>
                 <Td className="whitespace-nowrap">{r.shippedAt ? day(r.shippedAt) : "—"}</Td>
                 <Td className="whitespace-nowrap">{name(r.origin)}</Td>
-                <Td className="text-right tabular-nums">{r.zone}</Td>
+                <Td className="text-right tabular-nums">
+                  {r.zone}
+                  {r.uspsZone != null && r.uspsZone !== r.zone && <span className="block text-xs text-gray-500">USPS {r.uspsZone}</span>}
+                </Td>
                 <Td className="whitespace-nowrap text-right tabular-nums">
                   {r.actualWeight ?? "?"} / {r.billedWeight}
                 </Td>

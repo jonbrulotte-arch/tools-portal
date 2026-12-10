@@ -9,6 +9,7 @@ import { SHIPPING_SETTINGS_PERMISSION, SHIPPING_TOOL } from "@/lib/shipping/acce
 import { automaticZips, latestZipSuggestions } from "@/lib/shipping/runner";
 import { ShippingSettingsClient } from "./settings-client";
 import { MANGO_ACTOR } from "@/lib/shipping/mango-import";
+import { zoneChartInfo } from "@/lib/shipping/usps-zones";
 
 export const metadata: Metadata = { title: "Shipping rates settings" };
 
@@ -30,12 +31,14 @@ export default async function ShippingSettingsPage() {
     prisma.salsifyPushRun.findFirst(ready),
   ]);
   const durations = { products: ms(lastProducts), quoteRun: ms(lastQuote), costImport: ms(lastImport), inventory: ms(lastInventory), push: ms(lastPush) };
+  const zoneChart = await zoneChartInfo();
   const autoZips = automaticZips(s, await latestZipSuggestions());
   // users with a saved Salsify key (candidates for whose key scheduled Products runs use)
   const keyUsers = (await prisma.userCredential.findMany({ where: { provider: "salsify", user: { status: "ACTIVE" } }, select: { user: { select: { id: true, name: true, email: true } } } })).map((c) => c.user);
   return (
     <ShippingSettingsClient
       autoZips={autoZips}
+      zoneChart={zoneChart}
       keyUsers={keyUsers}
       durations={durations}
       initial={{

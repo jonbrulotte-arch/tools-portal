@@ -7,7 +7,7 @@ import { toCsv } from "@/lib/csv";
 import { weightLabel } from "@/lib/shipping/weights";
 import { SHIPPING_TOOL } from "@/lib/shipping/access";
 
-const SERVICE: Record<string, string> = { GROUND_COM: "UPS Ground (commercial)", GROUND_RES: "UPS Ground (residential)", GROUND_ADVANTAGE: "USPS Ground Advantage" };
+const SERVICE: Record<string, string> = { GROUND_COM: "UPS Ground (commercial)", GROUND_RES: "UPS Ground (residential)", GROUND_ADVANTAGE: "USPS Ground Advantage", GROUND_ADVANTAGE_UZ: "USPS Ground Advantage (by USPS zone)" };
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await guard({ tool: SHIPPING_TOOL });

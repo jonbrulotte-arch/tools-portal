@@ -8,7 +8,7 @@ import { getSetting } from "@/lib/settings";
 import { SHIPPING_TOOL } from "@/lib/shipping/access";
 import { blendedCsv } from "@/lib/shipping/blended-export";
 
-const SERVICE: Record<string, string> = { GROUND_COM: "UPS Ground (commercial)", GROUND_RES: "UPS Ground (residential)", GROUND_ADVANTAGE: "USPS Ground Advantage" };
+const SERVICE: Record<string, string> = { GROUND_COM: "UPS Ground (commercial)", GROUND_RES: "UPS Ground (residential)", GROUND_ADVANTAGE: "USPS Ground Advantage", GROUND_ADVANTAGE_UZ: "USPS Ground Advantage (by USPS zone)" };
 const n = (d: unknown) => (d == null ? "" : String(d));
 
 // One row per product × warehouse × zone × service (products without data get one row with the reason).

@@ -283,6 +283,18 @@ model ShippingHistoryAgg {
   @@index([reportId, carrier, origin, zone])
 }
 
+/// USPS's National Zone Charts Matrix, uploaded in Shipping Rates Settings (the newest is used).
+model UspsZoneChart {
+  id            String    @id @default(cuid())
+  fileName      String
+  effectiveDate DateTime?
+  /// origin 3-digit prefix → 999 zone characters (destination prefix NNN at index NNN − 1)
+  origins       Json
+  uploadedById  String?
+  uploadedBy    String
+  createdAt     DateTime  @default(now())
+}
+
 model ShippingQuoteRun {
   id          String            @id @default(cuid())
   mode        String // live | simulated
@@ -760,6 +772,10 @@ model ShippingPackage {
   shipRef         String?
   destCompany     String?
   destState       String?
+  /// The destination ZIP's first 3 digits (never the full ZIP), when the cost report carries it
+  destZip3        String?
+  /// The USPS zone to the destination from USPS's zone chart (Settings → USPS zone chart), when known
+  uspsZone        Int?
   /// UPS charges in the surcharge ratio's buckets (null on USPS labels and on reports processed before they were kept)
   freight         Float?
   fuel            Float?

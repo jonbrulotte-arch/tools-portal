@@ -49,6 +49,12 @@ Switch to **Live** only once every quoting UPS account and Endicia test successf
 - **Warehouses**: the origins quotes are pulled from, and the groups history is reported by.
 - **UPS accounts → warehouse**: the UPS invoice rarely shows the origin, so each package is placed by its shipper account (the 6 characters after `1Z` in the tracking number). Add each account and its warehouse. Tick **Quote with** on the account each warehouse's live quotes should use, so negotiated rates match what that warehouse pays.
 - **Quote destinations**: carriers price by ZIP, not zone, so each zone is quoted to one ZIP. Leave a box empty to use the automatic choice (a ZIP in the city we ship to most in that zone).
+- **USPS zone chart**: upload USPS's *National Zone Charts Matrix* zip from USPS PostalPro (postalpro.usps.com) as it is. It gives the USPS zone between any two 3-digit ZIP prefixes. With it:
+  - cost reports that carry the destination ZIP (a `DestinationZip` column; only its first 3 digits are kept) give every USPS label its real USPS zone, and place it in a UPS zone by the same prefix;
+  - quote runs also quote USPS Ground Advantage at each USPS zone 2–8 (about 20% more quotes), shown as *USPS by USPS zone* on the Quotes tab;
+  - the Carrier choice report prices USPS labels at their USPS zone.
+
+  Process the cost report again after uploading a chart. A chart over a year old is flagged: USPS updates the matrix, so upload the newest.
 - **USPS / UPS quotes up to (lb)**: the heaviest weight quoted per carrier.
 
 ![UPS accounts, each with its own API credentials](images/ups-accounts.jpg)

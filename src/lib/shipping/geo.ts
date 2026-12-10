@@ -130,3 +130,10 @@ export function representativeZips(originZip: string, bands: ZoneBands = DEFAULT
   }
   return Object.fromEntries(Object.entries(best).map(([z, v]) => [Number(z), v.zip]));
 }
+
+/** A real ZIP with this 3-digit prefix (the lowest one the table has), for quoting a prefix; null when none. */
+export function zipInPrefix(prefix: string): string | null {
+  let best: string | null = null;
+  for (const zip of Object.keys(data.zips)) if (zip.startsWith(prefix) && (!best || zip < best)) best = zip;
+  return best;
+}
