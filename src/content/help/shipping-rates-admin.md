@@ -54,7 +54,9 @@ Switch to **Live** only once every quoting UPS account and Endicia test successf
   - quote runs also quote USPS Ground Advantage at each USPS zone 2–8 (about 20% more quotes), shown as *USPS by USPS zone* on the Quotes tab;
   - the Carrier choice report prices USPS labels at their USPS zone.
 
-  Process the cost report again after uploading a chart. A chart over a year old is flagged: USPS updates the matrix, so upload the newest.
+  **Refresh from USPS** fetches our warehouses' rows of the current chart from USPS's online Domestic Zone Chart (postcalc.usps.com), with no file needed. It keeps the rest of an uploaded matrix and reports, per warehouse, how many destination prefixes changed zone. It also runs on its own once a month (from the 2nd). A warehouse USPS can't answer for keeps its previous row. The server needs outbound HTTPS access to postcalc.usps.com.
+
+  Process the cost report again after uploading or refreshing a chart if zones changed. A chart not refreshed or updated for over a year is flagged.
 - **USPS / UPS quotes up to (lb)**: the heaviest weight quoted per carrier.
 
 ![UPS accounts, each with its own API credentials](images/ups-accounts.jpg)

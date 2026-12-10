@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deflateRawSync } from "node:zlib";
 import ExcelJS from "exceljs";
+import * as lookup from "@/lib/shipping/usps-zones";
 import { parseZoneChart, prefixesByZone, readZip, uspsZone, zip3, type ZoneChart } from "@/lib/shipping/usps-zones";
 import { parseReport } from "@/lib/shipping/report";
 import { uspsZoneZips, buildQuoteGrid } from "@/lib/shipping/runner";
@@ -168,5 +169,43 @@ describe("USPS-zone quotes", () => {
     expect(priceChoices([pkg], chartCells, mix)[0].uspsQuote).toBe(8);
     expect(priceChoices([{ ...pkg, uspsZone: null }], chartCells, mix)[0].uspsQuote).toBe(10);
     expect(priceChoices([{ ...pkg, uspsZone: 7 }], chartCells, mix)[0].uspsQuote).toBe(10); // no USPS-zone quote there
+  });
+});
+
+describe("USPS's online zone chart", () => {
+  const { parseLookupChart, changedPrefixes } = lookup;
+  const response = {
+    ZIPCodeError: "",
+    ShippingDateError: "",
+    PageError: "",
+    EffectiveDate: "December 1, 2026",
+    Column0: [{ ZipCodes: "005---089", Zone: "8" }, { ZipCodes: "090---099", Zone: "8+" }, { ZipCodes: "100---288", Zone: "8" }, { ZipCodes: "289", Zone: "7*" }],
+    Column1: [{ ZipCodes: "290---899", Zone: "5" }],
+    Column2: [{ ZipCodes: "900---966", Zone: "3" }, { ZipCodes: "96700", Zone: "8" }, { ZipCodes: "967---994", Zone: "4" }],
+    Column3: [{ ZipCodes: "995---998", Zone: "8" }, { ZipCodes: "999", Zone: "7" }],
+  };
+
+  it("turns the lookup into a zone row", () => {
+    const r = parseLookupChart(response);
+    expect(r.effectiveDate).toBe("2026-12-01");
+    expect(r.row).toHaveLength(999);
+    const at = (p: string) => r.row[Number(p) - 1];
+    expect([at("005"), at("095"), at("289"), at("500"), at("900"), at("980")]).toEqual(["8", "8", "7", "5", "3", "4"]);
+    // offshore prefixes stay out of zones 2–8, as in the matrix file
+    expect([at("006"), at("968"), at("999")]).toEqual(["A", "A", "A"]);
+    expect(at("001")).toBe("0"); // not listed
+  });
+
+  it("refuses errors and short answers", () => {
+    expect(() => parseLookupChart({ ...response, ZIPCodeError: "Invalid ZIP Code" })).toThrow("Invalid ZIP Code");
+    expect(() => parseLookupChart({ ...response, Column1: [] })).toThrow("only");
+  });
+
+  it("counts destination prefixes that changed zone", () => {
+    const before = "5".repeat(999);
+    const after = "6" + "5".repeat(997) + "A";
+    expect(changedPrefixes(before, after)).toBe(2);
+    expect(changedPrefixes(before, before)).toBe(0);
+    expect(changedPrefixes(undefined, after)).toBe(0);
   });
 });

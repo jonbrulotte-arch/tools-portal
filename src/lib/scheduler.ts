@@ -12,6 +12,7 @@ import { runScheduledAutoEmails } from "@/lib/auto-emails/runner";
 import { runScheduledPackaging } from "@/lib/packaging/jobs";
 import { runScheduledShopifyListings } from "@/lib/shopify-listings/runner";
 import { runScheduledWalmartComms } from "@/lib/walmart-comms/runner";
+import { runScheduledZoneRefresh } from "@/lib/shipping/usps-zones";
 import { zonedParts } from "@/lib/timezone";
 
 // Runs every hour on the hour and checks the backup, quote-run, Mango-import and Products schedules in settings,
@@ -30,6 +31,7 @@ export function startScheduler() {
     void runScheduledSalsifyPush().catch((err) => console.error("[scheduler] Salsify push:", errorMessage(err)));
     void runScheduledPackaging().catch((err) => console.error("[scheduler] Packaging Configurator:", errorMessage(err)));
     void runScheduledShopifyListings().catch((err) => console.error("[scheduler] Shopify Listing Manager:", errorMessage(err)));
+    void runScheduledZoneRefresh().catch((err) => console.error("[scheduler] USPS zone chart refresh:", errorMessage(err)));
     try {
       const s = await getSetting("backup");
       const now = zonedParts(new Date(), s.timezone);

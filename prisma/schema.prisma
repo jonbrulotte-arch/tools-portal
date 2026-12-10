@@ -293,6 +293,9 @@ model UspsZoneChart {
   uploadedById  String?
   uploadedBy    String
   createdAt     DateTime  @default(now())
+  /// Last refresh of our warehouses' rows from USPS's online zone chart, and its result per warehouse
+  refreshedAt   DateTime?
+  refreshResult Json?
 }
 
 model ShippingQuoteRun {
