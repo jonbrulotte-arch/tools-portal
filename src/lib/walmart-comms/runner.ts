@@ -112,11 +112,25 @@ async function checkOrders(c: WalmartCreds, s: WalmartCommsSettings, since: Date
   return events;
 }
 
+/** Walmart's own example format, 2020-03-16T10:30:15Z (no milliseconds). */
+const isoSeconds = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** GET /v3/returns filters for one stage: modified from the last success (less the overlap) up to now, both ends given. */
+export function returnsQuery(stage: ReturnStage, since: Date, now: Date) {
+  return { status: RETURN_STATUS[stage], returnLastModifiedStartDate: isoSeconds(new Date(since.getTime() - OVERLAP_MS)), returnLastModifiedEndDate: isoSeconds(now), limit: 200 };
+}
+
 async function checkReturns(c: WalmartCreds, s: WalmartCommsSettings, since: Date | null, now: Date): Promise<NewEvent[]> {
   if (!since) return [];
   const events: NewEvent[] = [];
   for (const stage of Object.keys(RETURN_STATUS) as ReturnStage[]) {
-    const r = await walmartPaged(c, "/v3/returns", { status: RETURN_STATUS[stage], returnLastModifiedStartDate: iso(new Date(since.getTime() - OVERLAP_MS)), limit: 200 }, pickReturns);
+    const params = returnsQuery(stage, since, now);
+    const r = await walmartPaged(c, "/v3/returns", params, pickReturns).catch((err: Error & { status?: number }) => {
+      // a rejected request: say what was sent (names and the date format, not the values, so the error stays the
+      // same from one check to the next and the failure alert isn't sent again)
+      if (err.status !== 400) throw err;
+      throw Object.assign(new Error(`${err.message} Sent: ${Object.keys(params).join(", ")}; dates like ${params.returnLastModifiedEndDate.replace(/\d/g, "0")}.`), { status: err.status });
+    });
     events.push(...detectReturns(r.rows, stage, now, s.schedule.timezone));
   }
   return events;

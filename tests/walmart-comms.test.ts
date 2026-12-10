@@ -17,7 +17,7 @@ import {
   weeklyScorecard,
 } from "@/lib/walmart-comms/detect";
 import { decideWalmartAlerts, REMINDER_MS, type AlertState } from "@/lib/walmart-comms/notify";
-import { activeSources, dueSources } from "@/lib/walmart-comms/runner";
+import { activeSources, dueSources, returnsQuery } from "@/lib/walmart-comms/runner";
 import { walmartSettingsSchema } from "@/lib/walmart-comms/schemas";
 import { clearWalmartTokenCache, describeWalmartError, walmartDate, walmartPaged } from "@/lib/walmart-comms/client";
 import { PERFORMANCE_METRICS, WALMART_EVENT_TYPES } from "@/lib/walmart-comms/types";
@@ -290,5 +290,16 @@ describe("paging", () => {
     expect(r.rows.map((x) => x.id)).toEqual(["R1", "R2"]);
     expect(urls).toHaveLength(2);
     expect(Object.fromEntries(urls[1].searchParams)).toEqual({ status: "INITIATED", returnLastModifiedStartDate: since, limit: "200", sellerId: "1", offset: "200" });
+  });
+});
+
+describe("returns query", () => {
+  it("sends the modified-date window with both ends, in Walmart's example format", () => {
+    expect(returnsQuery("DELIVERED", new Date("2026-12-08T18:52:10.123Z"), new Date("2026-12-10T17:44:00.456Z"))).toEqual({
+      status: "DELIVERED",
+      returnLastModifiedStartDate: "2026-12-08T18:22:10Z",
+      returnLastModifiedEndDate: "2026-12-10T17:44:00Z",
+      limit: 200,
+    });
   });
 });
