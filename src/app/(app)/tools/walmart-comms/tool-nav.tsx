@@ -11,6 +11,7 @@ export function WalmartCommsNav({ canManage }: { canManage: boolean }) {
   const items = [
     { href: BASE, label: "Overview", active: pathname === BASE },
     { href: `${BASE}/events`, label: "Events", active: pathname.startsWith(`${BASE}/events`) },
+    { href: `${BASE}/item-sync`, label: "Item ID Sync", active: pathname.startsWith(`${BASE}/item-sync`) },
     ...(canManage ? [{ href: `${BASE}/settings`, label: "Settings", active: pathname.startsWith(`${BASE}/settings`) }] : []),
   ];
   return (

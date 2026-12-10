@@ -45,6 +45,17 @@ Turn on **Email when a check fails** and enter who should hear about it (for exa
 
 Alerts are sent from the platform's email when it's set up, so they still arrive when the tool's own sender is the problem. **Send test alert** sends an example.
 
+## 6. Item ID Sync
+
+On the **Item ID Sync** tab, the **Settings** card (with the manage-settings permission):
+- **Salsify organization ID**, and whose **Salsify key** scheduled runs use (someone who runs it themselves uses their own key from My Profile).
+- The four **properties** written (*WM.com MP Item ID*, *Item Name*, *Status*, *Category* by default). Changing one makes the next run check every product.
+- **Item report version** asked for from Walmart (v6).
+- **Live**: switching it on needs confirming. Run in preview first and check the products listed.
+- **Schedule**: off by default; daily or weekly at a set hour. Walmart then takes 15 to 45 minutes to produce the report.
+
+It uses the Walmart API keys above; the key needs access to **Reports** (On-Request Reports). Walmart allows 20 report status checks an hour; a run checks every 5 minutes and gives up after 2 hours. If the server restarts while a run waits for its report, it carries on waiting for the same report.
+
 ## Troubleshooting
 
 | Error | What to do |
@@ -54,5 +65,8 @@ Alerts are sent from the platform's email when it's set up, so they still arrive
 | *(429)* | Walmart's rate limit. The tool waits and retries; if it keeps happening, check less often. |
 | *No recipients* on an event | Add recipients to the type, or default recipients. Events waiting less than a week are then sent at the next check. |
 | *No email sender is set up* | Set up the Email sender, or the platform's email. |
+| Item ID Sync: *lacks the column …* | Walmart's report doesn't have that column in this version. Try another **Item report version**, or upload a report from Seller Center. |
+| Item ID Sync: *wasn't ready after 2 hours* or *couldn't generate* | Walmart is slow or failed. Run again later, or upload a report from Seller Center. |
+| Item ID Sync: many *Not in Salsify* | Those Walmart SKUs aren't Salsify product IDs. |
 
-Every settings change, test, check now, resend, export and email sent is in the Access log (actions starting *walmart_comms.*).
+Every settings change, test, check now, resend, export, email sent and Item ID Sync run is in the Access log (actions starting *walmart_comms.*).

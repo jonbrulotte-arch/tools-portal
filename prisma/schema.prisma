@@ -1074,3 +1074,74 @@ model ProductIdSync {
 
   @@unique([storeId, record])
 }
+
+// Walmart MP Comms Manager → Item ID Sync: Walmart's Item report written to four Salsify properties.
+
+enum WalmartItemRunStatus {
+  WAITING_REPORT
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum WalmartItemChangeStatus {
+  PREVIEW
+  DONE
+  FAILED
+  MISSING
+}
+
+model WalmartItemRun {
+  id              String                @id @default(cuid())
+  status          WalmartItemRunStatus  @default(RUNNING)
+  mode            ListingMode
+  trigger         String
+  /// "report" (requested from Walmart) or "upload" (a file someone uploaded).
+  source          String
+  /// Walmart's report request, kept so a restart can carry on waiting for it.
+  reportRequestId String?
+  fileName        String?
+  /// Every product read from Salsify, not only new or changed ones.
+  full            Boolean               @default(false)
+  startedById     String?
+  startedBy       String?
+  rows            Int                   @default(0)
+  changed         Int                   @default(0)
+  unchanged       Int                   @default(0)
+  missing         Int                   @default(0)
+  failed          Int                   @default(0)
+  error           String?
+  phase           String?
+  progress        String?
+  stopRequestedBy String?
+  createdAt       DateTime              @default(now())
+  /// Touched whenever the run makes progress (also while it waits for the report).
+  updatedAt       DateTime              @default(now()) @updatedAt
+  finishedAt      DateTime?
+  changes         WalmartItemChange[]
+
+  @@index([createdAt])
+}
+
+model WalmartItemChange {
+  id        String                  @id @default(cuid())
+  runId     String
+  run       WalmartItemRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sku       String
+  title     String
+  status    WalmartItemChangeStatus
+  /// The four values in Salsify before, and the values from Walmart.
+  before    Json
+  after     Json
+  detail    String?
+  createdAt DateTime                @default(now())
+
+  @@index([runId, status])
+}
+
+/// The values last confirmed in Salsify for a SKU, so an unchanged item isn't read again.
+model WalmartItemSync {
+  sku      String   @id
+  hash     String
+  syncedAt DateTime @default(now()) @updatedAt
+}

@@ -56,6 +56,25 @@ With the *check now & resend* permission, **Check now** reads Walmart straight a
 
 An email that couldn't be sent shows **Email failed** with the reason; it's tried again at every check for a week.
 
+## Item ID Sync
+
+**Item ID Sync** copies each Walmart item into Salsify, matched by SKU (the Walmart SKU is the Salsify product ID):
+
+| Salsify property | From Walmart's Item report |
+|---|---|
+| WM.com MP Item ID | Item ID |
+| WM.com MP Item Name | Product Name |
+| WM.com MP Status | Lifecycle Status - Publish Status, e.g. *ACTIVE - PUBLISHED* |
+| WM.com MP Category | Lagtime Category |
+
+- **Run now** asks Walmart for the Item report. Walmart takes **15 to 45 minutes** to produce it; the run shows *Waiting for Walmart's Item report* and carries on by itself, so you can leave the page. A report Walmart made in the last 6 hours is used straight away.
+- **Upload report…** runs from an Item report you downloaded from Seller Center (the .csv, or the .zip holding it) without waiting. The file is read and not kept.
+- In **Preview** (the badge next to the title), nothing is written: the run lists what it would change. In **Live**, the changed values are written.
+- Only values that differ from Salsify's are written. A blank value in the report (for example no Lagtime Category) leaves the Salsify value as it is.
+- An item whose values are the same as when they were last confirmed in Salsify isn't read again. Turn on **Check every product** to re-read them all.
+- Click a run to see each product's changes (before → after), and items that **aren't in Salsify**.
+- **Stop** ends a run; values written before then stay written.
+
 ## What's stored
 
 Only what's needed to act on an event: PO and customer order numbers, return order numbers, SKUs, product names, quantities, reasons, dates, prices and performance rates. **Customer names, addresses, phone numbers and emails are never read, stored or emailed**, although Walmart's order data contains them. Events are deleted after 180 days (Settings).

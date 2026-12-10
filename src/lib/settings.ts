@@ -273,6 +273,21 @@ export type ProductIdSyncSettings = {
   schedule: JobSchedule;
 };
 
+/**
+ * Walmart MP Comms Manager → Item ID Sync: Walmart's Item report written to four Salsify properties (matched by
+ * SKU = Salsify product ID). Its own key: the `walmartComms` PATCH rebuilds that object whole.
+ */
+export type WalmartItemSyncSettings = {
+  orgId: string;
+  /** Whose Salsify key scheduled runs use (a person starting a run uses their own when they have one). */
+  keyUserId: string | null;
+  properties: { itemId: string; itemName: string; status: string; category: string };
+  /** The Item report version requested from Walmart. */
+  reportVersion: string;
+  mode: "PREVIEW" | "LIVE";
+  schedule: JobSchedule;
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -285,6 +300,7 @@ type SettingsMap = {
   shopifyListings: ShopifyListingsSettings;
   walmartComms: WalmartCommsSettings;
   productIdSync: ProductIdSyncSettings;
+  walmartItemSync: WalmartItemSyncSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -425,6 +441,15 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // off until a store is set up; daily at 4 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 4, timezone: "America/Los_Angeles" },
   },
+  walmartItemSync: {
+    orgId: "",
+    keyUserId: null,
+    properties: { itemId: "WM.com MP Item ID", itemName: "WM.com MP Item Name", status: "WM.com MP Status", category: "WM.com MP Category" },
+    reportVersion: "v6",
+    mode: "PREVIEW",
+    // off until set up; daily at 5 AM once on
+    schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
+  },
 };
 
 /** Fills nested Walmart settings (and notification types) added after a value was first saved. */
@@ -452,6 +477,11 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
     const d = SETTING_DEFAULTS.productIdSync;
     const m = merged as ProductIdSyncSettings;
     return { property: m.property || d.property, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
+  }
+  if (key === "walmartItemSync") {
+    const d = SETTING_DEFAULTS.walmartItemSync;
+    const m = merged as WalmartItemSyncSettings;
+    return { ...m, reportVersion: m.reportVersion || d.reportVersion, properties: { ...d.properties, ...m.properties }, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
   }
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }
