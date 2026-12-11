@@ -1,3 +1,4 @@
+import { USPS_NONSTANDARD_DEFAULTS, uspsNonstandardFee } from "@/lib/shipping/dims";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
@@ -23,6 +24,10 @@ export const blendShipmentsQuery = z.object({
   part: z.string().trim().min(1).max(100),
   ups: z.coerce.number().positive().max(1000).optional(),
   usps: z.coerce.number().positive().max(1000).optional(),
+  // the product's box: Mango's USPS costs don't include the USPS nonstandard fee, so it's added from this
+  length: z.coerce.number().positive().max(1000).optional(),
+  width: z.coerce.number().positive().max(1000).optional(),
+  height: z.coerce.number().positive().max(1000).optional(),
   origins: z
     .string()
     .max(200)
@@ -38,8 +43,10 @@ export type ProductShipment = ShipmentRecord & {
   counted: "ours" | "collect" | "pending" | "not-placed" | "other-channel" | "not-in-report";
   /** Its channel: the cost report's (UPS reference 5, else marketplace) for its tracking number, else Mango's marketplace. */
   channel: string | null;
-  /** From the newest cost report with this tracking number (prepaid packages only). */
+  /** From the newest cost report with this tracking number (prepaid packages only), plus `uspsFee` for USPS. */
   paid: number | null;
+  /** The USPS nonstandard fee added to a USPS shipment's cost: Mango's label cost doesn't include it. */
+  uspsFee: number | null;
   zone: number | null;
   billedWeight: number | null;
   actualWeight: number | null;
@@ -116,7 +123,7 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
   const known = list.length
     ? await prisma.shippingPackage.findMany({
         where: { tracking: { in: list.map((x) => x.tracking.toUpperCase()) } },
-        select: { tracking: true, cost: true, zone: true, billedWeight: true, actualWeight: true, service: true, channel: true, marketplace: true, customerFreight: true, report: { select: { createdAt: true } } },
+        select: { tracking: true, carrier: true, cost: true, zone: true, billedWeight: true, actualWeight: true, service: true, channel: true, marketplace: true, customerFreight: true, report: { select: { createdAt: true } } },
       })
     : [];
   const newest = new Map<string, (typeof known)[number]>();
@@ -125,6 +132,8 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
     if (!had || had.report.createdAt < k.report.createdAt) newest.set(t, k);
   }
   const set = mix?.filter?.applied ? includedChannels(s.blend.channels) : null;
+  const box = q.length && q.width && q.height ? { length: q.length, width: q.width, height: q.height } : null;
+  const fee = uspsNonstandardFee(box, { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend.uspsNonstandard }).total;
   const byMarketplace = await marketplaceChannels();
   const shipments: ProductShipment[] = list.map((x) => {
     const k = newest.get(x.tracking.toUpperCase());
@@ -138,7 +147,9 @@ export async function loadBlendShipments(q: BlendShipmentsQuery): Promise<BlendS
           : x.kind === "UPS pending"
             ? "pending"
             : "ours";
-    return { ...x, channel, counted, paid: k ? r2(k.cost) : null, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null, customerFreight: (k?.customerFreight ?? 0) > 0 ? k!.customerFreight : null };
+    // only when the order holds just this product: with other items, which box went in this package isn't known
+    const addFee = k?.carrier === "USPS" && fee > 0 && !x.otherItems?.length ? fee : null;
+    return { ...x, channel, counted, paid: k ? r2(k.cost + (addFee ?? 0)) : null, uspsFee: addFee, zone: k?.zone ?? null, billedWeight: k?.billedWeight ?? null, actualWeight: k?.actualWeight ?? null, service: k?.service ?? null, customerFreight: (k?.customerFreight ?? 0) > 0 ? k!.customerFreight : null };
   });
 
   // 2. each warehouse's packages in the product's weight band

@@ -505,7 +505,8 @@ function shareOf(inv: ItemInventory | null | undefined, mix: Pick<MixData, "orig
 
 // ─── The blend ───────────────────────────────────────────────────────────────
 
-export type ProductRate = { origin: string; zone: number; service: string; amount: number | null };
+/** `fromChart`: the rate chart's price, used when the live quote is missing (it has no box size, so no USPS nonstandard fee). */
+export type ProductRate = { origin: string; zone: number; service: string; amount: number | null; fromChart?: boolean };
 export type BlendCell = { origin: string; zone: number; weight: number; cost: number | null };
 export type BlendedCost = {
   cost: number | null;
@@ -528,8 +529,10 @@ export type BlendedCost = {
    */
   cheapest: { carrier: "USPS" | "UPS"; usps: number; ups: number } | null;
   cells: BlendCell[];
-  /** USPS nonstandard fees (length/volume) added to every USPS price for this product's box; 0 when none or off. */
+  /** USPS nonstandard fee (length/volume) for this product's box; 0 when none or off. Live USPS quotes already include it. */
   uspsFee: number;
+  /** How many USPS prices the fee was added to: those from the rate chart (no live quote). */
+  uspsFeeAddedTo: number;
   /** The carrier cost before what customers paid to expedite is taken off (equals `cost` unless the method is "net"). */
   gross: number | null;
   /**
@@ -662,9 +665,11 @@ function channelOverall(mix: Pick<MixData, "channelPaid">, channel: string): num
   return n ? paid / n : null;
 }
 
-/** `uspsFee`: USPS nonstandard fees for the product's box (`uspsNonstandardFee`), added to every USPS price. */
+/** `uspsFee`: the USPS nonstandard fee for the product's box (`uspsNonstandardFee`), added to USPS prices from the rate chart only (live quotes include it). */
 export function blendedCost(rates: ProductRate[], mix: MixData, share: WarehouseShare, weights?: BilledWeights | null, ownCarriers?: Record<string, number> | null, ownPaid?: OwnCustomerPaid | null, uspsFee = 0): BlendedCost {
   const price = new Map(rates.map((r) => [`${r.origin}|${r.zone}|${r.service}`, r.amount]));
+  const chartPriced = new Set(rates.filter((r) => r.fromChart).map((r) => `${r.origin}|${r.zone}|${r.service}`));
+  let feeAdded = 0;
   const cells: BlendCell[] = [];
   let weighted = 0, covered = 0, totalWeight = 0;
   let best: number | null = null, worst: number | null = null;
@@ -683,7 +688,9 @@ export function blendedCost(rates: ProductRate[], mix: MixData, share: Warehouse
       if (w <= 0) continue;
       const get = (svc: string) => price.get(`${origin}|${zone}|${svc}`) ?? null;
       const ga = get("GROUND_ADVANTAGE");
-      const prices = { usps: ga == null ? null : ga + uspsFee, com: get("GROUND_COM"), res: get("GROUND_RES") };
+      const addFee = ga != null && uspsFee > 0 && chartPriced.has(`${origin}|${zone}|GROUND_ADVANTAGE`);
+      if (addFee) feeAdded++;
+      const prices = { usps: ga == null ? null : addFee ? ga + uspsFee : ga, com: get("GROUND_COM"), res: get("GROUND_RES") };
       const cost = cellCost(prices, mix.resShare[origin] ?? 0.5, opts);
       const ups = cellCost(prices, mix.resShare[origin] ?? 0.5, { ...opts, uspsShare: 0 });
       if (prices.usps != null && ups != null && (prices.com != null || prices.res != null)) {
@@ -718,6 +725,7 @@ export function blendedCost(rates: ProductRate[], mix: MixData, share: Warehouse
     cheapest: both ? { carrier: uspsSum <= upsSum ? "USPS" : "UPS", usps: round2(uspsSum / both), ups: round2(upsSum / both) } : null,
     cells,
     uspsFee: round2(uspsFee),
+    uspsFeeAddedTo: feeAdded,
   };
 }
 

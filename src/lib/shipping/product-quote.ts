@@ -4,7 +4,7 @@ import type { ShippingRatesSettings } from "@/lib/settings";
 import { getQuoteWithRetry, type QuoteRequest, type ThrottleGate } from "@/lib/shipping/carriers";
 import { loadQuotes } from "@/lib/shipping/analysis";
 import { latestZipSuggestions, quoteZipsFor } from "@/lib/shipping/runner";
-import { billable, UPS_MAX_LB, USPS_MAX_LB, type Dims } from "@/lib/shipping/dims";
+import { billable, quoteDiffPct, UPS_MAX_LB, USPS_MAX_LB, USPS_NONSTANDARD_DEFAULTS, uspsNonstandardFee, type Dims } from "@/lib/shipping/dims";
 import { upsTier, ZONES } from "@/lib/shipping/weights";
 
 // Quotes one product (real weight and size) from each chosen warehouse to every zone, for USPS
@@ -62,6 +62,8 @@ export async function prepareQuoteContext(s: ShippingRatesSettings, runId?: stri
  */
 export async function quoteProductWith(ctx: QuoteContext, s: ShippingRatesSettings, input: ProductQuoteInput, gate: ThrottleGate = {}, source: ApiSource = "product_quote") {
   const bySize = billable(input.weight, input.dims);
+  // a live USPS quote includes the box's nonstandard fee; the chart doesn't, so Diff compares with chart + fee
+  const uspsFee = uspsNonstandardFee(input.dims, { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend.uspsNonstandard });
   const origins = s.origins.filter((o) => input.origins.includes(o.code));
   const jobs = origins.flatMap((o) => ZONES.flatMap((zone) => PRODUCT_SERVICES.map((sv) => ({ origin: o, zone, destZip: ctx.zips[o.code]?.[String(zone)] ?? "", ...sv }))));
   const chartAt = (service: Service, origin: string, zone: number, weight: number) => ctx.chart.get([service, origin, zone, weight].join("|")) ?? null;
@@ -89,7 +91,7 @@ export async function quoteProductWith(ctx: QuoteContext, s: ShippingRatesSettin
             row.chartWeight = chartWeight;
             row.chart = chartAt(j.service, j.origin.code, j.zone, chartWeight);
           }
-          if (row.chart) row.diffPct = Math.round(((r.amount - row.chart) / row.chart) * 1000) / 10;
+          row.diffPct = quoteDiffPct(r.amount, row.chart, j.carrier === "USPS" ? uspsFee.total : 0);
         } catch (err) {
           row.error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
         }
@@ -98,7 +100,7 @@ export async function quoteProductWith(ctx: QuoteContext, s: ShippingRatesSettin
     }
   };
   await Promise.all(Array.from({ length: s.mode === "live" ? 4 : 16 }, worker));
-  return { billable: billedBy(bySize, rows), rows };
+  return { billable: billedBy(bySize, rows), rows, uspsFee };
 }
 
 /**
@@ -116,12 +118,13 @@ export function billedBy(bySize: ReturnType<typeof billable>, rows: Pick<Product
 
 export async function quoteProduct(s: ShippingRatesSettings, input: ProductQuoteInput) {
   const ctx = await prepareQuoteContext(s, input.runId);
-  const { billable: b, rows } = await quoteProductWith(ctx, s, input).finally(() => flushApiUsage());
+  const { billable: b, rows, uspsFee } = await quoteProductWith(ctx, s, input).finally(() => flushApiUsage());
   return {
     mode: s.mode,
     run: ctx.run ? { id: ctx.run.id, mode: ctx.run.mode, createdAt: ctx.run.createdAt.toISOString() } : null,
     billable: b,
     rows,
+    uspsFee,
   };
 }
 

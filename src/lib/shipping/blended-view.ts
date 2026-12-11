@@ -27,6 +27,8 @@ export type BlendSummary = {
   cheapest: BlendedCost["cheapest"];
   /** USPS nonstandard fees for the product's box, added to its USPS prices (Settings → Blended cost method). */
   uspsFee?: UspsFee;
+  /** How many USPS prices got the fee: those from the rate chart. Live USPS quotes already include it. */
+  uspsFeeAddedTo?: number;
   stock: Record<string, { onHand: number; allocated: number }>;
   shipments: Record<string, number>;
   /** Shipments per carrier (see CARRIER_LABELS), and those billed collect or to a third party per warehouse. */
@@ -48,7 +50,7 @@ export type BlendSummary = {
   period?: string;
 };
 /** What the drill-down needs to load the shipments behind a blended cost. */
-export type BlendDrill = { partNumber: string | null; weights: BilledWeights | null };
+export type BlendDrill = { partNumber: string | null; weights: BilledWeights | null; dims?: Dims | null };
 export type BlendDetail = BlendSummary & { cells: BlendCell[]; mixFrom: { dateFrom: string | null; dateTo: string | null }; drill: BlendDrill };
 
 export type BlendContext = { mix: MixData | null; origins: { code: string; name: string }[]; inventory: Map<string, ItemInventory> };
@@ -106,7 +108,7 @@ export async function withChannelFilter(inventory: ItemInventory[], blend: Pick<
 }
 
 /** A product's rate per warehouse/zone/service: the live quote, else the rate chart's price. */
-export const rateOf = (q: { origin: string; zone: number; service: string; live: number | null; chart: number | null }): ProductRate => ({ origin: q.origin, zone: q.zone, service: q.service, amount: q.live ?? q.chart });
+export const rateOf = (q: { origin: string; zone: number; service: string; live: number | null; chart: number | null }): ProductRate => ({ origin: q.origin, zone: q.zone, service: q.service, amount: q.live ?? q.chart, fromChart: q.live == null && q.chart != null });
 
 /**
  * `weights`: the product's billable weight per carrier, which pick the weight bands for the carrier mix and UPS surcharges.
@@ -132,6 +134,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     carrier: b.carrier,
     cheapest: b.cheapest,
     uspsFee: fee,
+    uspsFeeAddedTo: b.uspsFeeAddedTo,
     stock: item?.stock ?? {},
     shipments: item?.shipments ?? {},
     shipmentCarriers: item?.shipmentCarriers ?? {},
@@ -148,7 +151,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     inventoryError: item?.error ?? null,
     cells: b.cells,
     mixFrom: { dateFrom: ctx.mix.dateFrom, dateTo: ctx.mix.dateTo },
-    drill: { partNumber, weights },
+    drill: { partNumber, weights, dims: dims ?? null },
   };
 }
 

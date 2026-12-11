@@ -66,3 +66,20 @@ export function storedDims(i: { length: Num; width: Num; height: Num }): Dims | 
   if (i.length == null || i.width == null || i.height == null) return null;
   return { length: Number(i.length), width: Number(i.width), height: Number(i.height) };
 }
+
+/**
+ * How far a live quote is from the rate chart, in %. A live USPS quote includes the box's nonstandard fee and the
+ * chart (no box) doesn't, so for USPS pass the fee and the quote is compared with the chart plus it.
+ */
+export function quoteDiffPct(live: number | null | undefined, chart: number | null | undefined, fee = 0): number | null {
+  if (live == null || chart == null || !(chart > 0)) return null;
+  const base = chart + fee;
+  return Math.round(((live - base) / base) * 1000) / 10;
+}
+
+/** Why a box pays the USPS nonstandard fee, e.g. 'longest side 38" is over 30"'. */
+export function uspsFeeReason(f: UspsFee): string {
+  return f.parts
+    .map((p) => (p.kind === "volume" ? `${Math.round(f.volume ?? 0).toLocaleString()} in³ is over 2 cubic feet` : `longest side ${f.longest}" is over ${p.kind === "length30" ? 30 : 22}"`))
+    .join(", ");
+}

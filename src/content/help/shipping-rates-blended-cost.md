@@ -142,7 +142,7 @@ Rules around it:
 - **Per warehouse and weight band**, because the charges differ: delivery-area charges weigh most on light packages, size-based handling on big boxes. A band with fewer than 20 UPS packages uses the warehouse's overall ratio.
 - **No surcharge from 50 lb up.** The 50–150 lb band matched what we paid with no surcharge (+2.6%) and overshot with one (+16.5% to +29.5%), because a quote at a billed weight over 50 lb already includes handling UPS doesn't always charge.
 - **Capped at 60%**, so one odd report can't run away with the cost.
-- **USPS nonstandard fees:** USPS gets no surcharge ratio. Instead, its nonstandard fees are added to every USPS price from the product's box size, when they're on (Settings → Blended cost method):
+- **USPS nonstandard fees:** USPS gets no surcharge ratio. Its nonstandard fees come from the product's box size, when they're on (Settings → Blended cost method):
 
   | Box | Fee |
   | --- | --- |
@@ -150,7 +150,11 @@ Rules around it:
   | Longest side over 30" | +$10.00 (instead of the one above) |
   | Over 2 cubic feet (3,456 in³, length × width × height) | +$21.00 (as well as a length fee) |
 
-  The fee is added before the carriers are compared, so a long box can tip a zone to UPS. The product's panel shows the fee and why; the blended CSV has a `usps_nonstandard_fee_usd` column, and the workbook works it out in Inputs, part 4. A product with no box size gets no fee. Mango's cost report has no USPS fee lines yet: its USPS label costs already include whatever USPS charged, and once the report lists the fees they can be checked against these amounts.
+  - **Live quotes already include it.** Endicia prices the box: a 38 × 6 × 6 in. part's live USPS quotes ran exactly $10.00 over the rate chart in every zone. So the fee isn't added to them, and the quote table's Diff compares a USPS quote with the chart plus the fee.
+  - **Rate-chart prices get it.** The chart has no box size, so when a live USPS quote is missing and the chart's price is used, the fee is added, before the carriers are compared.
+  - **Mango's USPS costs get it.** Mango's export has no USPS sizes and no fee lines, so what we paid for a long box shows without it. The fee is added to the product's own USPS shipments ("Show the shipments behind this cost") and, in the Carrier choice report, to packages whose order holds that one product. Orders with several products get none, since which box went where isn't known. When Mango's report lists the fee, the real charge should replace this estimate.
+
+  The product's panel says whether the fee was already in the live quotes or added to rate-chart prices. The blended CSV has `usps_nonstandard_fee_usd` and `usps_fee_added_to_chart_prices` columns, and the workbook works it out in Inputs, part 4. A product with no box size gets no fee.
 
 The band for the ratio is the product's **UPS** billable weight, the weight UPS actually charges at.
 

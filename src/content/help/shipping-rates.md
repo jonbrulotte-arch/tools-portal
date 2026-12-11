@@ -113,6 +113,8 @@ Use the filters (warehouse, carrier used, weight band, channel or marketplace, o
 
 **Expedited packages are never flagged.** When the customer paid for expedited shipping (the cost report's *freight* column), they chose the service: the package's Extra is 0 and it isn't counted, so it only appears under **Show every package**, marked *Expedited, customer paid*. The export has a *Customer paid freight* column.
 
+**USPS nonstandard fee.** Mango's USPS costs and the rate chart leave out USPS's fee for long or large boxes (longest side over 22" or 30", or over 2 cubic feet). When a package's order holds **one product** with such a box (its size from the Products run), the fee is added to what we **paid** on a USPS package and to every **USPS quote**, marked *incl. fee*. Packages of orders with several products get none, since which box went where isn't known; the page says how many. Managers can turn it off in Settings → Blended cost method. The export has a *USPS nonstandard fee* column.
+
 **Presets:**
 - **Everything on the more expensive carrier.**
 - **Light UPS, no order link:** UPS packages billed at 3 lb or less with no customer PO or marketplace order (often manual, replacement or return labels). This is the light-UPS report.

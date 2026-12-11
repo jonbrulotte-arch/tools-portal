@@ -197,7 +197,7 @@ So bands from 50 lb up get no surcharge, whatever the cost report shows. If the 
 
 - **Products that ship from one warehouse** (rules 2 and 3) ship every order from there, including customers the other warehouse would normally serve. The estimate uses that warehouse's usual zone mix, which leans toward its nearby zones, so the cost **may be low**. These are flagged *may understate*.
 - **A month of orders** is thin for slow movers; they fall back to stock.
-- **UPS surcharges** are added as one ratio per warehouse and weight band, except 50–150 lb, which gets none (see above). Within a band, a big box pays more handling than a small one, and an address in a delivery area pays more than one in a city. USPS nonstandard fees (longest side over 22" or 30", over 2 cubic feet) are added to USPS prices from the product's box size when they're on in Settings; they apply to the blended cost, not the zone rate chart, which has no box size.
+- **UPS surcharges** are added as one ratio per warehouse and weight band, except 50–150 lb, which gets none (see above). Within a band, a big box pays more handling than a small one, and an address in a delivery area pays more than one in a city. USPS nonstandard fees (longest side over 22" or 30", over 2 cubic feet) are already in live USPS quotes, which are priced with the box. They're added from the product's box size only where they're missing: rate-chart prices (no box) and Mango's USPS costs.
 - **The carrier mix** is a warehouse's habit at a weight, not this product's. A product sold mostly through a retailer that requires UPS will cost more than shown.
 - **USPS cubic pricing** for small, dense parcels isn't modelled.
 
@@ -264,6 +264,7 @@ The **Carrier choice** tab prices each package of the newest cost report on both
 - **USPS quote:** Ground Advantage at the package's actual weight tier (4/8/12/15.99 oz, then whole pounds). For a USPS package, that's the tier it was labelled at.
 - **Extra** = the quote on the carrier used − the quote on the other carrier, when that's more; otherwise 0. A package with no quote on either carrier (a weight over the quoted range, or a zone without a quote) isn't priced and isn't counted.
 - **Expedited:** a package whose customer paid for expedited shipping (the cost report's *freight* column over $0) is never counted: its Extra is 0, because the customer chose the service.
+- **USPS nonstandard fee:** when the package's order holds one product whose box pays the fee, it's added to the USPS quote and, for a USPS package, to what we paid. Neither Mango's USPS cost nor the rate chart includes it.
 - The weight band is the package's actual weight (else billed).
 
 Example: a 0.6 lb UPS residential package from Las Vegas to zone 5. UPS 1 lb residential quote $10 × (1 + 20% surcharge ratio under 1 lb) = $12; USPS 12 oz quote $6. Extra = $6.

@@ -28,6 +28,11 @@ export type ChoicePackage = {
   uspsZone?: number | null;
   /** What the customer paid for expedited shipping, when over $0: they chose the service, so it's never flagged. */
   customerFreight?: number | null;
+  /**
+   * The USPS nonstandard fee for the package's box (its order's one product), when it has one. Mango's USPS cost and
+   * the rate chart (no box) both leave it out, so it's added to a USPS package's cost and to every USPS quote.
+   */
+  uspsFee?: number | null;
 };
 
 export type ChoiceRow = ChoicePackage & {
@@ -73,12 +78,15 @@ export function priceChoices(packages: ChoicePackage[], chart: ChartCell[], mix:
     }
     // USPS at the package's real USPS zone when known (USPS-zone quotes), else at its zone column's quote ZIP
     const uspsLb = p.carrier === "USPS" ? p.billedWeight : uspsTier(lb);
-    const uspsQuote = (p.uspsZone != null ? price("GROUND_ADVANTAGE_UZ", p.origin, p.uspsZone, uspsLb) : null) ?? price("GROUND_ADVANTAGE", p.origin, p.zone, uspsLb);
+    const fee = p.uspsFee ?? 0;
+    const chartUsps = (p.uspsZone != null ? price("GROUND_ADVANTAGE_UZ", p.origin, p.uspsZone, uspsLb) : null) ?? price("GROUND_ADVANTAGE", p.origin, p.zone, uspsLb);
+    const uspsQuote = chartUsps == null ? null : chartUsps + fee;
     const both = upsQuote != null && uspsQuote != null;
     const expedited = (p.customerFreight ?? 0) > 0;
     const used = p.carrier === "UPS" ? upsQuote : uspsQuote, other = p.carrier === "UPS" ? uspsQuote : upsQuote;
     return {
       ...p,
+      cost: p.carrier === "USPS" && fee > 0 ? round2(p.cost + fee) : p.cost,
       band: bandIndex(lb),
       upsQuote: upsQuote == null ? null : round2(upsQuote),
       uspsQuote: uspsQuote == null ? null : round2(uspsQuote),
@@ -162,3 +170,28 @@ export function summarizeChoices(rows: ChoiceRow[], originName: (code: string) =
   };
 }
 export type ChoiceSummary = ReturnType<typeof summarizeChoices>;
+
+/**
+ * The USPS nonstandard fee per package (by tracking number): a package whose order holds one product with a known box
+ * gets that box's fee. Orders with several products are left out (which box went in which package isn't known);
+ * `mixed` counts their packages that hold a product with a fee.
+ */
+export function packageUspsFees(
+  packages: { tracking: string; orderRef: string | null }[],
+  orderParts: Map<string, Set<string>>,
+  feeOf: (partNumber: string) => number,
+): { fees: Map<string, number>; mixed: number } {
+  const fees = new Map<string, number>();
+  let mixed = 0;
+  for (const p of packages) {
+    const parts = p.orderRef ? orderParts.get(p.orderRef) : undefined;
+    if (!parts?.size) continue;
+    if (parts.size > 1) {
+      if ([...parts].some((x) => feeOf(x) > 0)) mixed++;
+      continue;
+    }
+    const fee = feeOf([...parts][0]);
+    if (fee > 0) fees.set(p.tracking, fee);
+  }
+  return { fees, mixed };
+}

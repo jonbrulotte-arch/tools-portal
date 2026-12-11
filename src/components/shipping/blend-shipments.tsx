@@ -115,7 +115,10 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
                   <Td className="text-right tabular-nums">{s.qty ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.zone ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{s.billedWeight ?? "—"}</Td>
-                  <Td className="text-right tabular-nums">{money(s.paid)}</Td>
+                  <Td className="text-right tabular-nums" title={s.uspsFee ? `Mango's cost ${money((s.paid ?? 0) - s.uspsFee)} plus the ${money(s.uspsFee)} USPS nonstandard fee, which isn't in Mango's cost` : undefined}>
+                    {money(s.paid)}
+                    {s.uspsFee ? <span className="block whitespace-nowrap text-xs text-gray-500">incl. {money(s.uspsFee)} fee</span> : null}
+                  </Td>
                   <Td className="max-w-[12rem] truncate text-xs text-gray-500" title={s.otherItems.join(", ")}>
                     {s.otherItems.length ? s.otherItems.join(", ") : "—"}
                   </Td>
@@ -269,6 +272,7 @@ export function BlendShipmentsDrill({ drill, origins, shares, productSplit }: { 
       const q = new URLSearchParams({ part: drill.partNumber!, origins: used.join(",") });
       if (drill.weights?.ups) q.set("ups", String(drill.weights.ups));
       if (drill.weights?.usps) q.set("usps", String(drill.weights.usps));
+      if (drill.dims) for (const k of ["length", "width", "height"] as const) q.set(k, String(drill.dims[k]));
       setData(await apiFetch<BlendShipments>(`/api/tools/shipping-rates/blended-shipments?${q}`));
     } catch (err) {
       setError((err as Error).message);

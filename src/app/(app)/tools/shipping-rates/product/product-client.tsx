@@ -19,7 +19,7 @@ import type { SalsifyProduct } from "@/lib/salsify";
 import type { ProductQuoteResult } from "@/lib/shipping/product-quote";
 import { ModeBadge } from "../quotes/quotes-client";
 import { ProductRatesTable } from "@/components/shipping/product-rates-table";
-import { BlendedPanel } from "@/components/shipping/blended-cost";
+import { BlendedPanel, UspsFeeQuoteNote } from "@/components/shipping/blended-cost";
 
 type Origin = { code: string; name: string; zip: string };
 const SERVICES = [
@@ -297,6 +297,7 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
+            <UspsFeeQuoteNote fee={result.uspsFee} />
             <ProductRatesTable rows={result.rows} originName={originName} />
             <p className="text-xs text-gray-500">
               Quotes include the package size, so the carrier applies dimensional weight. The chart is read at the billable weight: UPS {result.billable.ups} lb

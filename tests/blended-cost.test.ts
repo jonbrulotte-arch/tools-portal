@@ -108,19 +108,33 @@ describe("blended cost", () => {
     expect(blendedCost([], mix, { shares: { GV: 1 }, basis: "stock-one", label: "", understates: true })).toMatchObject({ cost: null, best: null, coverage: 0 });
   });
 
-  it("adds the USPS nonstandard fee to every USPS price before comparing carriers", () => {
+  it("leaves live USPS quotes alone: they already include the nonstandard fee", () => {
     const share = { shares: { LV: 0.4, GV: 0.6 }, basis: "company" as const, label: "", understates: false };
     const plain = blendedCost(rates, mix, share);
-    const fee = blendedCost(rates, mix, share, null, null, null, 4.5);
+    const live = blendedCost(rates, mix, share, null, null, null, 10);
+    expect(live.cost).toBe(plain.cost);
+    expect(live).toMatchObject({ uspsFee: 10, uspsFeeAddedTo: 0 });
+    // one USPS price from the rate chart (no live quote): only that cell gets the fee
+    const one = blendedCost(rates.map((r) => (r.origin === "LV" && r.zone === 4 && r.service === "GROUND_ADVANTAGE" ? { ...r, fromChart: true } : r)), mix, share, null, null, null, 10);
+    expect(one.uspsFeeAddedTo).toBe(1);
+    expect(one.cells.find((c) => c.origin === "LV" && c.zone === 4)?.cost).toBe(20);
+    expect(one.cells.find((c) => c.origin === "LV" && c.zone === 8)?.cost).toBe(plain.cells.find((c) => c.origin === "LV" && c.zone === 8)?.cost);
+  });
+
+  it("adds the USPS nonstandard fee to rate-chart USPS prices before comparing carriers", () => {
+    const share = { shares: { LV: 0.4, GV: 0.6 }, basis: "company" as const, label: "", understates: false };
+    const chartRates = rates.map((r) => ({ ...r, fromChart: true }));
+    const plain = blendedCost(chartRates, mix, share);
+    const fee = blendedCost(chartRates, mix, share, null, null, null, 4.5);
     expect(plain.uspsFee).toBe(0);
-    expect(fee.uspsFee).toBe(4.5);
+    expect(fee).toMatchObject({ uspsFee: 4.5, uspsFeeAddedTo: 3 });
     // LV zone 4 is USPS only: +4.50. GV zone 4: USPS 16.50 loses to UPS at home (11) and business (9), as before.
     const gv4 = 0.25 * 11 + 0.75 * 9;
     // LV zone 8: USPS 24.50 still beats UPS (30 business, 33 home)
     expect(fee.cost).toBeCloseTo(0.4 * 0.75 * 24.5 + 0.4 * 0.25 * 14.5 + 0.6 * gv4, 2);
     expect(fee.cheapest?.usps).toBeCloseTo((0.3 * 24.5 + 0.6 * 16.5) / 0.9, 2);
     // a big enough fee tips LV zone 8 to UPS
-    const big = blendedCost(rates, mix, share, null, null, null, 21);
+    const big = blendedCost(chartRates, mix, share, null, null, null, 21);
     const lv8 = mix.resShare.LV * 33 + (1 - mix.resShare.LV) * 30;
     expect(big.cells.find((c) => c.origin === "LV" && c.zone === 8)?.cost).toBeCloseTo(lv8, 2);
   });
@@ -215,8 +229,8 @@ describe("carrier mix and UPS surcharges", () => {
     expect(b.carrier.method).toBe("actual-mix");
     expect(b.carrier.uspsShare).toEqual({ LV: 0.75 });
     expect(b.carrier.upsUplift.LV).toBeCloseTo(0.3);
-    // with the actual carrier mix, the USPS share pays the nonstandard fee
-    expect(blendedCost(rates, m, share, { ups: 2, usps: 2 }, null, null, 10).cost).toBeCloseTo(0.75 * 20 + 0.25 * (res * 12 * 1.3 + (1 - res) * 8 * 1.3), 2);
+    // with the actual carrier mix, the USPS share pays the nonstandard fee on a rate-chart price
+    expect(blendedCost(rates.map((r) => ({ ...r, fromChart: true })), m, share, { ups: 2, usps: 2 }, null, null, 10).cost).toBeCloseTo(0.75 * 20 + 0.25 * (res * 12 * 1.3 + (1 - res) * 8 * 1.3), 2);
     // no weight: cheapest carrier and the warehouse's overall ratio
     // a light part UPS bills at 2 lb (box rounded up) but USPS at 0.3 lb: carrier split from the under-1 lb band
     // (no shipments there in this mix: cheapest carrier), surcharge from UPS's 1–5 lb band

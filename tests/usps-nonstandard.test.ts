@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { storedDims, USPS_NONSTANDARD_DEFAULTS, uspsNonstandardFee } from "@/lib/shipping/dims";
+import { quoteDiffPct, storedDims, USPS_NONSTANDARD_DEFAULTS, uspsFeeReason, uspsNonstandardFee } from "@/lib/shipping/dims";
+import { packageUspsFees, priceChoices, type ChoicePackage } from "@/lib/shipping/carrier-choice";
 import { shippingSettingsSchema } from "@/lib/shipping/settings-schema";
 import { SETTING_DEFAULTS } from "@/lib/settings";
 
@@ -46,5 +47,61 @@ describe("USPS nonstandard settings", () => {
     if (ok.success) expect(ok.data.blend.uspsNonstandard).toEqual({ enabled: false, length22: 5.01, length30: 12, volume: 22 });
     const bad = shippingSettingsSchema.safeParse({ ...base, blend: { ...base.blend, uspsNonstandard: { enabled: true, length22: -1, length30: 10, volume: 21 } } });
     expect(bad.success).toBe(false);
+  });
+});
+
+describe("live quotes vs the rate chart with a nonstandard fee", () => {
+  it("compares a USPS quote with the chart plus the fee", () => {
+    // 301111-KH, 38 × 6 × 6 in.: live $16.03 vs chart $6.03 is the $10 fee, not a 166% gap
+    expect(quoteDiffPct(16.03, 6.03, 10)).toBe(0);
+    expect(quoteDiffPct(20, 10, 10)).toBe(0);
+    expect(quoteDiffPct(16.03, 6.03)).toBe(165.8);
+    expect(quoteDiffPct(null, 6.03, 10)).toBeNull();
+    expect(quoteDiffPct(5, null)).toBeNull();
+  });
+  it("explains why a box pays it", () => {
+    expect(uspsFeeReason(fee(38, 6, 6))).toBe('longest side 38" is over 30"');
+    expect(uspsFeeReason(fee(20, 20, 12))).toBe("4,800 in³ is over 2 cubic feet");
+  });
+});
+
+describe("USPS nonstandard fee on Mango's packages (Carrier choice)", () => {
+  const base: ChoicePackage = { tracking: "T1", carrier: "USPS", service: "GROUND_ADVANTAGE", origin: "LV", zone: 5, actualWeight: 1.78, billedWeight: 2, cost: 8, shippedAt: null, po: null, so: null, marketplace: null, channel: null, reference: null, shipRef: null, destCompany: null, destState: null };
+  const chart = [
+    { service: "GROUND_ADVANTAGE", origin: "LV", zone: 5, weight: 2, amount: 7.53 },
+    { service: "GROUND_COM", origin: "LV", zone: 5, weight: 2, amount: 11.23 },
+    { service: "GROUND_RES", origin: "LV", zone: 5, weight: 2, amount: 15.64 },
+  ];
+  const mix = { resShare: { LV: 0.5 }, upsUplift: {}, upsUpliftByBand: {} };
+
+  it("adds the fee to a USPS package's cost and to the USPS quote", () => {
+    const [plain] = priceChoices([base], chart, mix);
+    const [withFee] = priceChoices([{ ...base, uspsFee: 10 }], chart, mix);
+    expect(plain).toMatchObject({ cost: 8, uspsQuote: 7.53, cheaper: "USPS" });
+    expect(withFee).toMatchObject({ cost: 18, uspsQuote: 17.53, uspsFee: 10, cheaper: "UPS" });
+  });
+
+  it("raises the USPS alternative of a UPS package of the same box", () => {
+    const ups = { ...base, tracking: "T2", carrier: "UPS" as const, service: "GROUND_COM", cost: 11.23 };
+    const [plain] = priceChoices([ups], chart, mix);
+    const [withFee] = priceChoices([{ ...ups, uspsFee: 10 }], chart, mix);
+    expect(plain).toMatchObject({ cost: 11.23, uspsQuote: 7.53, extra: 3.7 });
+    expect(withFee).toMatchObject({ cost: 11.23, uspsQuote: 17.53, extra: 0 });
+  });
+
+  it("only fees packages whose order holds one product with a qualifying box", () => {
+    const orders = new Map([
+      ["SO1", new Set(["LONG"])],
+      ["SO2", new Set(["LONG", "SMALL"])],
+      ["SO3", new Set(["SMALL"])],
+    ]);
+    const feeOf = (p: string) => (p === "LONG" ? 10 : 0);
+    const { fees, mixed } = packageUspsFees(
+      [{ tracking: "A", orderRef: "SO1" }, { tracking: "B", orderRef: "SO2" }, { tracking: "C", orderRef: "SO3" }, { tracking: "D", orderRef: null }, { tracking: "E", orderRef: "SO9" }],
+      orders,
+      feeOf,
+    );
+    expect([...fees]).toEqual([["A", 10]]);
+    expect(mixed).toBe(1);
   });
 });

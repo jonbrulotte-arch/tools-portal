@@ -23,12 +23,13 @@ import type { BlendDetail } from "@/lib/shipping/blended-view";
 import type { InventoryStatus } from "@/lib/shipping/mango-inventory";
 import type { SalsifyPushStatus } from "@/lib/shipping/salsify-push";
 import type { RealityCheckView } from "@/lib/shipping/blended-view";
-import { BlendedCell, BlendedPanel } from "@/components/shipping/blended-cost";
+import type { UspsFee } from "@/lib/shipping/dims";
+import { BlendedCell, BlendedPanel, UspsFeeQuoteNote } from "@/components/shipping/blended-cost";
 import { ModeBadge } from "../quotes/quotes-client";
 
 type Run = { id: string; mode: string; status: "PENDING" | "RUNNING" | "READY" | "FAILED" | "CANCELLED"; listId: string; total: number; done: number; failed: number; error: string | null; startedBy: string | null; createdAt: string; startedAt: string; finishedAt: string | null };
 type Item = ProductPage["items"][number];
-type Detail = { partNumber: string; name: string | null; status: string; error: string | null; weight: number | null; dims: { length: number; width: number; height: number } | null; sizeSource: string | null; upsBillable: number | null; uspsBillable: number | null; mode: string; quotedAt: string; rows: RateRow[]; blended: BlendDetail | null };
+type Detail = { partNumber: string; name: string | null; status: string; error: string | null; weight: number | null; dims: { length: number; width: number; height: number } | null; sizeSource: string | null; upsBillable: number | null; uspsBillable: number | null; mode: string; quotedAt: string; rows: RateRow[]; blended: BlendDetail | null; uspsFee?: UspsFee };
 
 /** When UPS billed at a weight other than the standard ÷139 size rule gives (a contract divisor), says so. */
 function upsRuleNote(d: Pick<Detail, "weight" | "dims" | "upsBillable">) {
@@ -444,6 +445,7 @@ export function ProductsClient(props: {
                   <BlendedPanel b={detail.data.blended} origins={props.origins} />
                 </div>
               )}
+              <UspsFeeQuoteNote fee={detail.data.uspsFee} />
               <ProductRatesTable rows={detail.data.rows} originName={originName} />
             </div>
           )}

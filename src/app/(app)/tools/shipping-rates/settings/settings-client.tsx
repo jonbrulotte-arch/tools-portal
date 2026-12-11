@@ -762,7 +762,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             Add USPS nonstandard fees to USPS prices
           </label>
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
-            USPS Ground Advantage charges extra for long or large boxes. From each product&apos;s box size (Salsify), one length fee is added (longest side over 22&quot; up to 30&quot;, or over 30&quot;), plus a volume fee over 2 cubic feet (3,456 in³). It&apos;s added to every USPS price before the carriers are compared. Takes effect on existing Products runs without re-quoting.
+            USPS Ground Advantage charges extra for long or large boxes: one length fee (longest side over 22&quot; up to 30&quot;, or over 30&quot;), plus a volume fee over 2 cubic feet (3,456 in³). Live Endicia quotes already include it, since they&apos;re priced with the box. It&apos;s added, from the product&apos;s box size (Salsify), where it&apos;s missing: rate-chart prices used when a live quote is missing, and Mango&apos;s USPS costs (a product&apos;s own shipments and the Carrier choice report). Takes effect without re-quoting.
           </p>
           <div className="grid max-w-2xl gap-3 sm:grid-cols-3">
             {(

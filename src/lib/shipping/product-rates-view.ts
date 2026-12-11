@@ -1,4 +1,4 @@
-import { storedDims } from "@/lib/shipping/dims";
+import { quoteDiffPct, storedDims, USPS_NONSTANDARD_DEFAULTS, uspsNonstandardFee } from "@/lib/shipping/dims";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { zoneUsage } from "@/lib/shipping/analysis";
@@ -105,6 +105,8 @@ export async function loadProductItem(id: string) {
     return n < 0 ? 99 : n;
   };
   i.quotes.sort((a, b) => order(a.origin) - order(b.origin) || a.zone - b.zone);
+  // live USPS quotes include the box's nonstandard fee and the chart doesn't: Diff compares them with chart + fee (also for older runs)
+  const uspsFee = uspsNonstandardFee(storedDims(i), { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend.uspsNonstandard });
   return {
     id: i.id,
     partNumber: i.partNumber,
@@ -118,7 +120,8 @@ export async function loadProductItem(id: string) {
     uspsBillable: num(i.uspsBillable),
     mode: i.run.mode,
     quotedAt: i.createdAt.toISOString(),
-    rows: i.quotes.map((q) => ({ origin: q.origin, zone: q.zone, destZip: q.destZip, service: q.service, live: num(q.amount), chart: num(q.chart), diffPct: num(q.diffPct), error: q.error })),
+    uspsFee,
+    rows: i.quotes.map((q) => ({ origin: q.origin, zone: q.zone, destZip: q.destZip, service: q.service, live: num(q.amount), chart: num(q.chart), diffPct: q.carrier === "USPS" && uspsFee.total > 0 ? quoteDiffPct(num(q.amount), num(q.chart), uspsFee.total) : num(q.diffPct), error: q.error })),
     blended: i.status === "OK" ? blendFor(ctx, i.partNumber, i.quotes.map((q) => rateOf({ origin: q.origin, zone: q.zone, service: q.service, live: num(q.amount), chart: num(q.chart) })), { ups: num(i.upsBillable), usps: num(i.uspsBillable) }, undefined, storedDims(i)) : null,
   };
 }

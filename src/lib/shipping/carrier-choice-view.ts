@@ -1,11 +1,12 @@
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
-import { getSetting } from "@/lib/settings";
+import { getSetting, type UspsNonstandardSettings } from "@/lib/settings";
+import { storedDims, USPS_NONSTANDARD_DEFAULTS, uspsNonstandardFee } from "@/lib/shipping/dims";
 import { loadQuotes } from "@/lib/shipping/analysis";
 import { loadMix, realityCheck, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { counts as countsChannel, includedChannels, packageChannel } from "@/lib/shipping/channel-filter";
 import { realityHistory } from "@/lib/shipping/blended-view";
-import { channelOf, customerLabel, filterChoices, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
+import { channelOf, customerLabel, filterChoices, packageUspsFees, priceChoices, summarizeChoices, type ChoiceFilter, type ChoiceRow } from "@/lib/shipping/carrier-choice";
 
 // Server-side reads for the Carrier choice report (page and Excel export).
 
@@ -23,6 +24,29 @@ export function choiceFilterFrom(sp: Record<string, string | undefined>): Choice
     q: sp.q?.slice(0, 100) || undefined,
     all: sp.show === "all",
   };
+}
+
+/**
+ * USPS nonstandard fees for a report's packages: each one-product order's box from the product's newest Products run
+ * quote. Mango's USPS costs don't include the fee (its export has no USPS sizes).
+ */
+async function uspsFeesFor(reportId: string, packages: { tracking: string; orderRef: string | null }[], cfg: Partial<UspsNonstandardSettings> | undefined) {
+  const settings = { ...USPS_NONSTANDARD_DEFAULTS, ...cfg };
+  if (!settings.enabled) return { fees: new Map<string, number>(), mixed: 0 };
+  const items = await prisma.shippingOrderItem.findMany({ where: { reportId }, select: { orderRef: true, partNumber: true } });
+  const orderParts = new Map<string, Set<string>>();
+  for (const i of items) orderParts.set(i.orderRef, (orderParts.get(i.orderRef) ?? new Set()).add(i.partNumber));
+  const parts = [...new Set(items.map((i) => i.partNumber))];
+  const boxes = parts.length
+    ? await prisma.productRateItem.findMany({
+        where: { partNumber: { in: parts }, length: { not: null }, width: { not: null }, height: { not: null } },
+        orderBy: [{ partNumber: "asc" }, { createdAt: "desc" }],
+        distinct: ["partNumber"],
+        select: { partNumber: true, length: true, width: true, height: true },
+      })
+    : [];
+  const feeByPart = new Map(boxes.map((b) => [b.partNumber, uspsNonstandardFee(storedDims(b), settings).total]));
+  return packageUspsFees(packages, orderParts, (part) => feeByPart.get(part) ?? 0);
 }
 
 /** Every package of the newest processed cost report, priced on both carriers, or why it can't be. */
@@ -50,13 +74,15 @@ export async function loadCarrierChoice() {
   // with the channel filter on, only the counted channels' packages (the same ones the blended cost uses)
   const packages = all.filter((p) => countsChannel(set, packageChannel(p)));
   const chart = quotes.map((q) => ({ service: q.service, origin: q.origin, zone: q.zone, weight: q.weight, amount: q.amount }));
+  const { fees, mixed } = await uspsFeesFor(report.id, packages, s.blend.uspsNonstandard);
   const rows = priceChoices(
-    packages.map((p) => ({ ...p, carrier: p.carrier === "USPS" ? ("USPS" as const) : ("UPS" as const), shippedAt: p.shippedAt?.toISOString() ?? null })),
+    packages.map((p) => ({ ...p, carrier: p.carrier === "USPS" ? ("USPS" as const) : ("UPS" as const), shippedAt: p.shippedAt?.toISOString() ?? null, uspsFee: fees.get(p.tracking) ?? null })),
     chart,
     mix,
   );
   const modelTotal = realityCheck(history, chart, mix).carrierChoice;
-  return { ...base, problem: null, rows, modelTotal, channels: set ? { include: s.blend.channels?.include ?? [], kept: packages.length, total: all.length } : null };
+  const uspsFees = { on: { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend.uspsNonstandard }.enabled, packages: fees.size, mixed };
+  return { ...base, problem: null, rows, modelTotal, uspsFees, channels: set ? { include: s.blend.channels?.include ?? [], kept: packages.length, total: all.length } : null };
 }
 
 export const TABLE_LIMIT = 500;
@@ -75,6 +101,8 @@ export async function carrierChoiceView(filter: ChoiceFilter) {
     modelTotal: data.modelTotal,
     /** The channel filter (Settings), when on: which channels count and how many packages it kept. */
     channelFilter: data.channels,
+    /** USPS nonstandard fees added to packages (one-product orders with a long or large box), and packages of mixed orders left without. */
+    uspsFees: "uspsFees" in data ? data.uspsFees : null,
     /** All packages that went on the more expensive carrier, before the filter. */
     overall: overall.totals,
     summary: summarizeChoices(shown, (c) => name.get(c) ?? c),
@@ -137,12 +165,12 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
 
   const p = sheet(
     "Packages",
-    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "USPS zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Ship to", "State", "No order link", "Customer paid freight ($)"],
-    [22, 11, 12, 8, 12, 6, 8, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10],
+    ["Tracking number", "Ship date", "Warehouse", "Carrier", "Service", "Zone", "USPS zone", "Actual lb", "Billed lb", "Paid ($)", "UPS quote ($)", "USPS quote ($)", "Cheaper carrier", "Extra on the carrier used ($)", "Customer PO", "SO", "Marketplace", "Channel (UPS ref 5)", "Reference 1", "Ship ref 1", "Ship to", "State", "No order link", "Customer paid freight ($)", "USPS nonstandard fee ($)"],
+    [22, 11, 12, 8, 12, 6, 8, 9, 9, 10, 12, 12, 10, 14, 18, 14, 16, 18, 20, 16, 30, 6, 10, 12],
   );
   const service = (s: string) => (s === "GROUND_RES" ? "Residential" : s === "GROUND_COM" ? "Commercial" : "Ground Advantage");
   for (const r of rows) {
-    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.uspsZone ?? null, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, customerLabel(r), r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null]);
+    p.addRow([r.tracking, r.shippedAt ? new Date(r.shippedAt) : null, name.get(r.origin) ?? r.origin, r.carrier, service(r.service), r.zone, r.uspsZone ?? null, r.actualWeight, r.billedWeight, r.cost, r.upsQuote, r.uspsQuote, r.cheaper ?? "", r.extra, r.po, r.so, r.marketplace, r.channel, r.reference, r.shipRef, customerLabel(r), r.destState, r.noOrderLink ? "Yes" : "", r.customerFreight ?? null, r.uspsFee ?? null]);
   }
   p.getColumn(2).numFmt = "yyyy-mm-dd";
   for (const c of [10, 11, 12, 14, 24]) p.getColumn(c).numFmt = MONEY;
@@ -165,6 +193,7 @@ export async function carrierChoiceWorkbook(filter: ChoiceFilter): Promise<{ buf
       "The reality check's figure works from weight-band and zone averages; this report prices each package at its own zone and weight, so the totals differ somewhat.",
       "No order link: neither a customer PO nor a marketplace order is on the package in the cost report (often manual, replacement or return labels).",
       "Customer paid freight: what the customer paid for expedited shipping (the export's freight column). They chose the service, so these packages are never counted as on the more expensive carrier (Extra 0), and they're left out of the carrier mix the blended cost uses.",
+      "USPS nonstandard fee: USPS Ground Advantage charges extra for a box whose longest side is over 22\" or 30\", or over 2 cubic feet (Settings → Blended cost method). Mango's USPS costs and the rate chart leave it out, so when a package's order holds one product with such a box (from its Products run size), the fee is added to a USPS package's Paid and to every USPS quote. Packages of orders with several products get none: which box went where isn't known.",
     ].map((t) => [t]),
   );
   n.getRow(1).font = { ...font, bold: true };

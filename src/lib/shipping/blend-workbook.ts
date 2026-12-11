@@ -57,7 +57,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   const upsLb = item.upsBillable ?? item.uspsBillable ?? 0;
   const iBand = bandIndex(carrierLb), jBand = bandIndex(upsLb);
   const method = expeditedMethod(mix.blend);
-  const drill = await loadBlendShipments({ part: item.partNumber, ups: item.upsBillable ?? undefined, usps: item.uspsBillable ?? undefined, origins: used });
+  const drill = await loadBlendShipments({ part: item.partNumber, ups: item.upsBillable ?? undefined, usps: item.uspsBillable ?? undefined, ...(item.dims ?? {}), origins: used });
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "Tools Portal";
@@ -115,11 +115,12 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   title(q, "Quotes: the price of each warehouse, zone and service", `Live quotes from the ${item.mode} run of ${item.quotedAt.slice(0, 10)}, for this product's weight and box. "Used" is the live quote, else the rate chart's price (as the app does).`);
   q.columns = [{ width: 18 }, { width: 7 }, { width: 11 }, { width: 26 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 50 }];
   header(q, 4, ["Warehouse", "Zone", "Sent to ZIP", "Service", "Live quote ($)", "Rate chart ($)", "Used ($)", "Note"]);
-  const quoteAt = new Map<string, string>();
+  const quoteAt = new Map<string, string>(), liveAt = new Map<string, string>();
   let r = 5;
   for (const row of item.rows) {
     put(q, r, [name(row.origin), row.zone, row.destZip ?? "", SERVICE[row.service] ?? row.service, row.live ?? undefined, row.chart ?? undefined, f(`IF(ISNUMBER(E${r}),E${r},IF(ISNUMBER(F${r}),F${r},""))`), row.error ?? ""], [undefined, undefined, undefined, undefined, MONEY, MONEY, MONEY], ["text", "text", "text", "text", "in", "in", "calc", "text"]);
     quoteAt.set(`${row.origin}|${row.zone}|${row.service}`, ref("Quotes", `G${r}`));
+    liveAt.set(`${row.origin}|${row.zone}|${row.service}`, ref("Quotes", `E${r}`));
     r++;
   }
   q.views = [{ state: "frozen", ySplit: 4, showGridLines: false }];
@@ -318,7 +319,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   r++;
 
   // USPS nonstandard fees: one length fee (over 22" up to 30", or over 30") plus a volume fee over 2 cubic feet
-  section(ip, r++, "4. USPS nonstandard fees, added to every USPS price (Settings → Blended cost method)", 11);
+  section(ip, r++, "4. USPS nonstandard fees: in live USPS quotes already, added to rate-chart prices (Settings → Blended cost method)", 11);
   const fees = { ...USPS_NONSTANDARD_DEFAULTS, ...mix.blend.uspsNonstandard };
   const box = uspsNonstandardFee(item.dims, { ...fees, enabled: true });
   const feeRow = (label: string, v: ExcelJS.CellValue | F, fmt: string, how: string) => {
@@ -336,9 +337,11 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
     "USPS nonstandard fee ($)",
     f(`IF(AND(B${onRow}=1,ISNUMBER(B${longRow})),IF(B${longRow}>${USPS_NONSTANDARD_LONG_IN},B${l30Row},IF(B${longRow}>${USPS_NONSTANDARD_LENGTH_IN},B${l22Row},0))+IF(B${volRow}>${USPS_NONSTANDARD_VOLUME_CUBIC_IN},B${volFeeRow},0),0)`),
     MONEY,
-    "Added to each USPS price on the Calculation tab. No box size means no fee.",
+    "Live USPS quotes already include it (Endicia prices the box); it's added on the Calculation tab only to USPS prices from the rate chart. No box size means no fee.",
   );
   const uspsFeeAt = ref("Inputs", `B${feeTotalRow}`);
+  // live USPS quotes already include the fee (Endicia prices the box); only a rate-chart price gets it added
+  const uspsWithFee = (k: string) => `IF(ISNUMBER(${liveAt.get(k)}),${quoteAt.get(k)},IF(ISNUMBER(${quoteAt.get(k)}),${quoteAt.get(k)}+${uspsFeeAt},""))`;
 
   // ── Calculation ──
   const ca = ws.Calculation;
@@ -381,7 +384,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
         f(shareAt.get(c.origin)!),
         f(zoneAt.get(`${c.origin}|${c.zone}`) ?? "0"),
         f(`C${r}*D${r}`),
-        quoteAt.has(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`) ? f(`${quoteAt.get(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`)}+${uspsFeeAt}`) : undefined,
+        quoteAt.has(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`) ? f(uspsWithFee(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`)) : undefined,
         p("GROUND_COM"),
         p("GROUND_RES"),
         f(upliftAt.get(c.origin)!),
@@ -525,7 +528,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   line("Box (in.)", item.dims ? `${item.dims.length} × ${item.dims.width} × ${item.dims.height}` : "", undefined, item.sizeSource === "fallback" ? "From the UPC values (no packaged dimensions)." : "");
   line("UPS billable weight (lb)", item.upsBillable ?? "", "0.00", "Each side rounded up to a whole inch, whole pounds, dimensional weight if larger. Picks the UPS surcharge band.");
   line("USPS billable weight (lb)", item.uspsBillable ?? "", "0.00", "Picks the carrier-mix band (the package's real weight class).");
-  line("USPS nonstandard fee", f(uspsFeeAt), MONEY, "Longest side over 22\" or 30\", or over 2 cubic feet. Added to every USPS price (Inputs, part 4).");
+  line("USPS nonstandard fee", f(uspsFeeAt), MONEY, "Longest side over 22\" or 30\", or over 2 cubic feet. Already in live USPS quotes; added only to rate-chart prices (Inputs, part 4).");
   r++;
   section(su, r++, "Settings used", 3);
   line("Carrier choice", mix.blend.carrierMethod === "actual-mix" ? "Our actual carrier mix" : "Cheapest carrier", undefined, "");
@@ -565,6 +568,8 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
     put(sh, r++, [x.shipDate?.slice(0, 10) || x.orderDate?.slice(0, 10) || "", x.channel ?? "", x.po ?? "", x.so ?? "", x.tracking, x.origin ? name(x.origin) : "", x.kind?.startsWith("UPS") ? "UPS" : (x.kind ?? x.carrier ?? ""), COUNTED[x.counted], x.qty ?? undefined, x.zone ?? undefined, x.billedWeight ?? undefined, x.paid ?? undefined, x.customerFreight ?? undefined, x.otherItems.join(", "), SOURCE[x.source ?? "inventory"]], [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, INT, undefined, "0.00", MONEY, MONEY], Array(15).fill("text"));
   }
   if (!drill.product.shipments.length) note(sh, 5, "No shipments last month.");
+  const withFee = drill.product.shipments.filter((x) => x.uspsFee);
+  if (withFee.length) note(sh, r + 1, `Paid on USPS shipments includes the $${withFee[0].uspsFee!.toFixed(2)} USPS nonstandard fee for this box: Mango's label cost doesn't include it.`);
   sh.views = [{ state: "frozen", ySplit: 4, showGridLines: false }];
 
   // ── Packages by channel ──

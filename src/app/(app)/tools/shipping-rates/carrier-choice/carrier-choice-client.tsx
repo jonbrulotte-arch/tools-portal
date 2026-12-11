@@ -161,6 +161,12 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 Channel filter on: counting only {view.channelFilter.include.join(", ")} ({view.channelFilter.kept.toLocaleString()} of {view.channelFilter.total.toLocaleString()} packages).
               </span>
             )}
+            {view.uspsFees?.on && (view.uspsFees.packages > 0 || view.uspsFees.mixed > 0) && (
+              <span className="mt-1 block">
+                USPS nonstandard fee added to {view.uspsFees.packages.toLocaleString()} package{view.uspsFees.packages === 1 ? "" : "s"} (Paid on USPS and every USPS quote): their order holds one product whose box is over 22&quot; long or 2 cubic feet, a fee Mango&apos;s USPS costs and the rate chart leave out.
+                {view.uspsFees.mixed > 0 && ` ${view.uspsFees.mixed.toLocaleString()} package${view.uspsFees.mixed === 1 ? "" : "s"} of orders with several products got none (which box went where isn't known).`}
+              </span>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -365,9 +371,15 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                   <CarrierBadge carrier={r.carrier} />
                   {r.carrier === "UPS" && <span className="ml-1 text-xs text-gray-500">{r.service === "GROUND_RES" ? "Res" : "Com"}</span>}
                 </Td>
-                <Td className="text-right tabular-nums">{money(r.cost)}</Td>
+                <Td className="text-right tabular-nums" title={r.uspsFee && r.carrier === "USPS" ? `Mango's cost plus the ${money(r.uspsFee)} USPS nonstandard fee` : undefined}>
+                  {money(r.cost)}
+                  {r.uspsFee && r.carrier === "USPS" ? <span className="block whitespace-nowrap text-xs text-gray-500">incl. {money(r.uspsFee)} fee</span> : null}
+                </Td>
                 <Td className={cn("text-right tabular-nums", r.cheaper === "UPS" && "font-medium text-green-700")}>{money(r.upsQuote)}</Td>
-                <Td className={cn("text-right tabular-nums", r.cheaper === "USPS" && "font-medium text-green-700")}>{money(r.uspsQuote)}</Td>
+                <Td className={cn("text-right tabular-nums", r.cheaper === "USPS" && "font-medium text-green-700")} title={r.uspsFee ? `Includes the ${money(r.uspsFee)} USPS nonstandard fee` : undefined}>
+                  {money(r.uspsQuote)}
+                  {r.uspsFee ? <span className="block whitespace-nowrap text-xs text-gray-500">incl. {money(r.uspsFee)} fee</span> : null}
+                </Td>
                 <Td className="text-right tabular-nums font-medium">
                   {r.expedited ? (
                     <Badge variant="secondary" className="whitespace-nowrap" title={`The customer paid ${money(r.customerFreight ?? null)} for expedited shipping, so they chose the service: never counted as the more expensive carrier`}>
