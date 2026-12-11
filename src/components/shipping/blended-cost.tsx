@@ -9,6 +9,8 @@ import type { BlendDetail, BlendSummary } from "@/lib/shipping/blended-view";
 import { uspsFeeReason, type UspsFee } from "@/lib/shipping/dims";
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
 import { BlendShipmentsDrill } from "@/components/shipping/blend-shipments";
+import { InfoTip } from "@/components/ui/info-tip";
+import { BLEND_HELP, RATES_HELP } from "@/components/shipping/help-text";
 
 const money = (v: number | null) => (v == null ? "—" : `$${v.toFixed(2)}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -19,6 +21,7 @@ export function UspsFeeQuoteNote({ fee }: { fee: UspsFee | null | undefined }) {
     <p className="text-sm text-gray-600">
       <Info className="inline h-4 w-4 mr-1 text-blue-600 -mt-0.5" />
       USPS quotes include the {money(fee.total)} nonstandard fee ({uspsFeeReason(fee)}); Diff compares them with the chart plus that fee.
+      <InfoTip label="USPS nonstandard fee in the quotes">{RATES_HELP.feeNote}</InfoTip>
     </p>
   );
 }
@@ -64,7 +67,10 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
         <div>
-          <p className="text-sm text-gray-500">Blended shipping cost per unit</p>
+          <p className="text-sm text-gray-500">
+            Blended shipping cost per unit
+            <InfoTip label="Blended shipping cost per unit">{BLEND_HELP.cost}</InfoTip>
+          </p>
           <p className={cn("text-3xl font-bold tabular-nums", b.incomplete ? "text-amber-700" : "text-gray-900")}>{money(b.cost)}</p>
           {b.expedited?.method === "net" && (b.expedited.credit > 0 || b.expedited.source === "channels") && (
             <p className="text-xs text-gray-500" title="Settings → Blended cost method → Shipments the customer paid to expedite">
@@ -74,18 +80,25 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
                 : b.expedited.source === "channels"
                   ? ` (from its channels ${b.period ? `in ${b.period}` : "last month"}: ${(b.expedited.channels ?? []).map((c) => `${c.name} ${c.shipments} at ${c.rate == null ? "the warehouse rate" : money(c.rate)}`).join(", ")})`
                   : " (from its warehouses' packages at this weight)"}
+              <InfoTip label="Less what customers paid to expedite">{BLEND_HELP.netOfExpedited}</InfoTip>
             </p>
           )}
         </div>
         <div>
-          <p className="text-sm text-gray-500">Range</p>
+          <p className="text-sm text-gray-500">
+            Range
+            <InfoTip label="Range">{BLEND_HELP.range}</InfoTip>
+          </p>
           <p className="text-lg tabular-nums text-gray-900">
             {money(b.best)} – {money(b.worst)}
           </p>
           <p className="text-xs text-gray-500">nearest zone – furthest zone</p>
         </div>
         <div>
-          <p className="text-sm text-gray-500">Warehouse split</p>
+          <p className="text-sm text-gray-500">
+            Warehouse split
+            <InfoTip label="Warehouse split">{BLEND_HELP.split}</InfoTip>
+          </p>
           <p className="text-lg text-gray-900">
             {origins
               .filter((o) => (b.shares[o.code] ?? 0) > 0)
@@ -97,6 +110,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
       <p className="text-sm text-gray-700">
         <Info className="inline h-4 w-4 mr-1 text-blue-600 -mt-0.5" />
         {b.label}.
+        <InfoTip label="How the warehouse split was decided">{BLEND_HELP.basis}</InfoTip>
       </p>
       <p className="text-sm text-gray-700">
         Carrier:{" "}
@@ -115,6 +129,8 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
             .map(([o, v]) => `+${Math.round(v * 1000) / 10}% ${name(o)}`)
             .join(", ")}`}
         .
+        <InfoTip label="Carrier">{BLEND_HELP.carrier}</InfoTip>
+        {Object.values(b.carrier.upsUplift).some((v) => v > 0) && <InfoTip label="UPS surcharges">{BLEND_HELP.surcharges}</InfoTip>}
       </p>
       {b.uspsFee && b.uspsFee.total > 0 && (
         <p className="text-sm text-gray-700">
@@ -122,6 +138,7 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
           {b.uspsFeeAddedTo
             ? `already in the live USPS quotes; added to ${b.uspsFeeAddedTo} USPS price${b.uspsFeeAddedTo === 1 ? "" : "s"} from the rate chart (no live quote).`
             : "already in the live USPS quotes."}
+          <InfoTip label="USPS nonstandard fee">{BLEND_HELP.uspsFee}</InfoTip>
         </p>
       )}
       {b.understates && (
@@ -135,15 +152,18 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
           <div key={o.code} className="rounded-lg border border-gray-200 p-3 text-sm">
             <p className="font-medium text-gray-900">{o.name}</p>
             <p className="text-gray-600">
+              <InfoTip label="Stock" className="ml-0 mr-1">{BLEND_HELP.stock}</InfoTip>
               Stock: {b.stock[o.code] ? `${b.stock[o.code].onHand.toLocaleString()} on hand${b.stock[o.code].allocated ? ` (${b.stock[o.code].allocated.toLocaleString()} allocated)` : ""}` : "—"}
             </p>
             <p className="text-gray-600">
+              <InfoTip label="Shipments" className="ml-0 mr-1">{BLEND_HELP.shipments}</InfoTip>
               Shipments {b.period ? `in ${b.period}` : "last month"} (UPS and USPS): {(b.shipments[o.code] ?? 0).toLocaleString()}
             </p>
           </div>
         ))}
       </div>
       <p className="text-xs text-gray-500">
+        <InfoTip label="About this data" className="ml-0 mr-1">{BLEND_HELP.footnote}</InfoTip>
         {b.inventoryAsOf ? `Mango inventory read ${formatDateTime(b.inventoryAsOf)}` : "No Mango inventory read yet"}
         {b.otherShipments ? `; ${b.otherShipments} other shipment${b.otherShipments === 1 ? "" : "s"} not placed in a warehouse (FedEx, freight, or not in an imported cost report yet)` : ""}
         {collect > 0 && `. Not counted: ${collect} UPS collect/third-party shipment${collect === 1 ? "" : "s"} (shipped on the customer's account)`}
@@ -166,10 +186,16 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
         <TableWrap>
           <thead>
             <tr>
-              <Th>Warehouse</Th>
+              <Th>
+                Warehouse
+                <InfoTip label="Cost per warehouse and zone">{BLEND_HELP.zoneTable}</InfoTip>
+              </Th>
               {zones.map((z) => (
                 <Th key={z} className="text-right">
                   Zone {z}
+                  <InfoTip label={`Zone ${z}`}>
+                    {BLEND_HELP.zone} The small figure under each cost: {BLEND_HELP.ofOrders.charAt(0).toLowerCase() + BLEND_HELP.ofOrders.slice(1)}
+                  </InfoTip>
                 </Th>
               ))}
             </tr>

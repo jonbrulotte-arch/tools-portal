@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { ZONES } from "@/lib/shipping/weights";
+import { InfoTip } from "@/components/ui/info-tip";
+import { RATES_HELP } from "@/components/shipping/help-text";
 
 // A product's live quotes per warehouse: zones 2–8 × USPS Ground Advantage / UPS Ground commercial /
 // UPS Ground residential, each with the rate-chart price and difference, and the cheaper carrier for
@@ -57,22 +59,36 @@ export function ProductRatesTable({ rows, originName }: { rows: RateRow[]; origi
           <TableWrap>
             <thead>
               <tr>
-                <Th rowSpan={2}>Zone</Th>
+                <Th rowSpan={2}>
+                  Zone
+                  <InfoTip label="Zone">{RATES_HELP.zone}</InfoTip>
+                </Th>
                 {RATE_SERVICES.map((s) => (
                   <Th key={s.key} colSpan={3} className="text-center border-l border-gray-200">
                     {s.label}
+                    <InfoTip label={s.label}>{s.key === "GROUND_ADVANTAGE" ? RATES_HELP.usps : s.key === "GROUND_COM" ? RATES_HELP.com : RATES_HELP.res}</InfoTip>
                   </Th>
                 ))}
                 <Th rowSpan={2} className="text-center border-l border-gray-200">
                   Cheapest
+                  <InfoTip label="Cheapest">{RATES_HELP.cheapest}</InfoTip>
                 </Th>
               </tr>
               <tr>
                 {RATE_SERVICES.map((s) => (
                   <Fragment key={s.key}>
-                    <Th className="text-right border-l border-gray-200">Quote</Th>
-                    <Th className="text-right">Chart</Th>
-                    <Th className="text-right">Diff</Th>
+                    <Th className="text-right border-l border-gray-200">
+                      Quote
+                      <InfoTip label="Quote">{RATES_HELP.quote}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Chart
+                      <InfoTip label="Chart">{RATES_HELP.chart}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Diff
+                      <InfoTip label="Diff">{RATES_HELP.diff}</InfoTip>
+                    </Th>
                   </Fragment>
                 ))}
               </tr>

@@ -26,6 +26,8 @@ Quote one product from both warehouses to every zone.
 3. Choose the warehouses and a rate chart (quote run) to compare with, then click **Get quotes**.
 4. The result shows each zone's live quote, the chart price and the difference. **Export CSV** saves it.
 
+Click the ⓘ next to any label or column heading to see what it means. The same explanations appear in the product dialog on the **Products** tab.
+
 ## SKU walk-through
 
 Use **SKU walk-through** to see exactly how a product's blended cost is worked out. It's for checking the method, not for quoting in bulk.

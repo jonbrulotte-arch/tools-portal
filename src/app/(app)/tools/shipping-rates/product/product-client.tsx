@@ -20,6 +20,8 @@ import type { ProductQuoteResult } from "@/lib/shipping/product-quote";
 import { ModeBadge } from "../quotes/quotes-client";
 import { ProductRatesTable } from "@/components/shipping/product-rates-table";
 import { BlendedPanel, UspsFeeQuoteNote } from "@/components/shipping/blended-cost";
+import { InfoTip } from "@/components/ui/info-tip";
+import { BLEND_HELP, FORM_HELP, RATES_HELP } from "@/components/shipping/help-text";
 
 type Origin = { code: string; name: string; zip: string };
 const SERVICES = [
@@ -172,12 +174,18 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
 
           <form onSubmit={lookup} className="flex flex-wrap items-end gap-3">
             <div className="w-72">
-              <Label htmlFor="part">Part number</Label>
+              <Label htmlFor="part" className="inline-flex items-center">
+                Part number
+                <InfoTip label="Part number">{FORM_HELP.part}</InfoTip>
+              </Label>
               <Input id="part" value={part} onChange={(e) => setPart(e.target.value)} placeholder="e.g. 00028-S" autoComplete="off" />
             </div>
             <Button type="submit" disabled={!part.trim() || blocked || busy !== null}>
               <Search className="h-4 w-4" /> {busy === "lookup" ? "Looking up…" : "Look up in Salsify"}
             </Button>
+            <span className="self-center">
+              <InfoTip label="Look up in Salsify" className="ml-0">{FORM_HELP.lookup}</InfoTip>
+            </span>
           </form>
 
           {product && (
@@ -190,10 +198,16 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
                   UPC weight &amp; size
                 </Badge>
               )}
+              {product.source === "fallback" && (
+                <InfoTip label="UPC weight & size">{FORM_HELP.upcFallback}</InfoTip>
+              )}
               {product.source === "mixed" && (
                 <Badge variant="warning" className="ml-2">
                   Partly UPC values
                 </Badge>
+              )}
+              {product.source === "mixed" && (
+                <InfoTip label="Partly UPC values">{FORM_HELP.upcMixed}</InfoTip>
               )}
             </div>
           )}
@@ -208,7 +222,10 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
               ] as const
             ).map(([k, label]) => (
               <div key={k}>
-                <Label htmlFor={`f-${k}`}>{label}</Label>
+                <Label htmlFor={`f-${k}`} className="inline-flex items-center">
+                  {label}
+                  <InfoTip label={label}>{FORM_HELP[k]}</InfoTip>
+                </Label>
                 <Input id={`f-${k}`} type="number" min={0} step="0.01" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
               </div>
             ))}
@@ -220,12 +237,16 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
               {bill.upsDim != null && bill.upsDim > Math.ceil(weight!) ? ` (dimensional ${bill.upsDim} lb)` : ""} ·{" "}
               <span className="font-medium text-gray-900">USPS {weightLabel(bill.uspsTier)}</span>
               {bill.uspsDim != null && bill.uspsDim > weight! ? ` (dimensional ${bill.uspsDim} lb, over 1 cu ft)` : ""}. The rate chart is read at these weights, or for UPS at the weight UPS says it billed (its rules for our account can differ).
+              <InfoTip label="Billable weight">{FORM_HELP.billable}</InfoTip>
             </p>
           )}
 
           <div className="flex flex-wrap items-end gap-6">
             <div>
-              <Label>Warehouses</Label>
+              <Label className="inline-flex items-center">
+                Warehouses
+                <InfoTip label="Warehouses">{FORM_HELP.warehouses}</InfoTip>
+              </Label>
               <div className="flex flex-wrap gap-4 pt-1">
                 {origins.map((o) => (
                   <label key={o.code} className="flex items-center gap-2 text-sm text-gray-700">
@@ -236,7 +257,10 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
               </div>
             </div>
             <div className="w-72">
-              <Label>Compare with rate chart</Label>
+              <Label className="inline-flex items-center">
+                Compare with rate chart
+                <InfoTip label="Compare with rate chart">{FORM_HELP.rateChart}</InfoTip>
+              </Label>
               <Select value={runId} onValueChange={setRunId}>
                 <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                   <SelectValue placeholder="No quote runs yet" />
@@ -263,10 +287,12 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
-              {result.partNumber}: blended shipping cost per unit <ModeBadge mode={result.mode} />
+              {result.partNumber}: blended shipping cost per unit
+              <InfoTip label="Blended shipping cost per unit" className="ml-0">{BLEND_HELP.card}</InfoTip>
+              <ModeBadge mode={result.mode} />
             </CardTitle>
             <CardDescription>
-              Expected cost per unit across both warehouses and every zone, for ROIs: each warehouse&apos;s share of this part&apos;s orders (from Mango) × that warehouse&apos;s usual zone mix × the cheaper carrier for home and business addresses, using the quotes below.
+              Expected cost per unit across both warehouses and every zone, for ROIs: each warehouse&apos;s share of this part&apos;s orders (from Mango) × that warehouse&apos;s usual zone mix × the carrier mix (Settings), using the quotes below.
               {selected.length < origins.length && " Quote every warehouse for a complete blend."}
             </CardDescription>
           </CardHeader>
@@ -283,12 +309,20 @@ export function ProductQuoteClient(props: { mode: string; origins: Origin[]; has
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <CardTitle className="flex flex-wrap items-center gap-2">
-                  {result.partNumber}: quotes vs rate chart <ModeBadge mode={result.mode} />
+                  {result.partNumber}: quotes vs rate chart
+                  <InfoTip label="Quotes vs rate chart" className="ml-0">{RATES_HELP.card}</InfoTip>
+                  <ModeBadge mode={result.mode} />
                 </CardTitle>
                 <CardDescription>
                   {weight} lb{dims ? `, ${dims.length} × ${dims.width} × ${dims.height} in` : ", no size given"}. Each zone is quoted to the same destination ZIP as the rate chart. &quot;Chart&quot; is the chart price at the billable weight
                   {result.run ? "" : " (no rate chart to compare with yet: run quotes first)"}; &quot;Diff&quot; is how far the quote is from it.
-                  {summary?.avgAbs != null && <> Average difference: {summary.avgAbs.toFixed(1)}% across {summary.compared} prices.</>}
+                  {summary?.avgAbs != null && (
+                    <>
+                      {" "}
+                      Average difference: {summary.avgAbs.toFixed(1)}% across {summary.compared} prices.
+                      <InfoTip label="Average difference">{RATES_HELP.avgDiff}</InfoTip>
+                    </>
+                  )}
                 </CardDescription>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={exportCsv}>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { InfoTip } from "@/components/ui/info-tip";
+import { DRILL_HELP } from "@/components/shipping/help-text";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -75,22 +77,23 @@ function ProductShipments({ data, name }: { data: BlendShipments; name: (c: stri
           <TableWrap className="[&_td]:px-2.5 [&_th]:px-2.5 [&_td]:text-xs">
             <thead>
               <tr>
-                <Th>Shipped</Th>
-                <Th title="UPS reference 5, else Customer_Number, from the cost report (for a shipment not in it yet, the channel the report pairs with its marketplace)">Channel</Th>
-                <Th>Customer PO</Th>
-                <Th>SO</Th>
-                <Th>Tracking</Th>
-                <Th>Warehouse</Th>
-                <Th>Carrier</Th>
-                <Th>Counted</Th>
-                <Th>Source</Th>
-                <Th className="text-right" title="Units of this product in the order">
+                <Th>Shipped<InfoTip label="Shipped">{DRILL_HELP.shipped}</InfoTip></Th>
+                <Th>Channel<InfoTip label="Channel">{DRILL_HELP.channel}</InfoTip></Th>
+                <Th>Customer PO<InfoTip label="Customer PO">{DRILL_HELP.po}</InfoTip></Th>
+                <Th>SO<InfoTip label="SO">{DRILL_HELP.so}</InfoTip></Th>
+                <Th>Tracking<InfoTip label="Tracking">{DRILL_HELP.tracking}</InfoTip></Th>
+                <Th>Warehouse<InfoTip label="Warehouse">{DRILL_HELP.warehouse}</InfoTip></Th>
+                <Th>Carrier<InfoTip label="Carrier">{DRILL_HELP.carrier}</InfoTip></Th>
+                <Th>Counted<InfoTip label="Counted">{DRILL_HELP.counted}</InfoTip></Th>
+                <Th>Source<InfoTip label="Source">{DRILL_HELP.source}</InfoTip></Th>
+                <Th className="text-right">
                   Qty
+                  <InfoTip label="Qty">{DRILL_HELP.units}</InfoTip>
                 </Th>
-                <Th className="text-right">Zone</Th>
-                <Th className="text-right">Billed lb</Th>
-                <Th className="text-right">Paid</Th>
-                <Th>Other items in the order</Th>
+                <Th className="text-right">Zone<InfoTip label="Zone">{DRILL_HELP.zone}</InfoTip></Th>
+                <Th className="text-right">Billed lb<InfoTip label="Billed lb">{DRILL_HELP.billed}</InfoTip></Th>
+                <Th className="text-right">Paid<InfoTip label="Paid">{DRILL_HELP.paid}</InfoTip></Th>
+                <Th>Other items in the order<InfoTip label="Other items in the order">{DRILL_HELP.other}</InfoTip></Th>
               </tr>
             </thead>
             <tbody>
@@ -175,13 +178,18 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
           <TableWrap>
             <thead>
               <tr>
-                <Th>Channel or marketplace</Th>
-                <Th className="text-right">USPS</Th>
-                <Th className="text-right">UPS</Th>
-                <Th className="text-right">USPS share</Th>
-                <Th className="text-right">Avg paid USPS</Th>
-                <Th className="text-right">Avg paid UPS</Th>
-                {expedited === "net" && <Th className="text-right" title="What its customers paid to expedite, per package at this weight">Paid to expedite / pkg</Th>}
+                <Th>Channel or marketplace<InfoTip label="Channel or marketplace">{DRILL_HELP.channel}</InfoTip></Th>
+                <Th className="text-right">USPS<InfoTip label="USPS">{DRILL_HELP.chUsps}</InfoTip></Th>
+                <Th className="text-right">UPS<InfoTip label="UPS">{DRILL_HELP.chUps}</InfoTip></Th>
+                <Th className="text-right">USPS share<InfoTip label="USPS share">{DRILL_HELP.chShare}</InfoTip></Th>
+                <Th className="text-right">Avg paid USPS<InfoTip label="Avg paid USPS">{DRILL_HELP.chAvgUsps}</InfoTip></Th>
+                <Th className="text-right">Avg paid UPS<InfoTip label="Avg paid UPS">{DRILL_HELP.chAvgUps}</InfoTip></Th>
+                {expedited === "net" && (
+                  <Th className="text-right">
+                    Paid to expedite / pkg
+                    <InfoTip label="Paid to expedite / pkg">{DRILL_HELP.chExpedite}</InfoTip>
+                  </Th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -215,14 +223,14 @@ function Warehouse({ w, report, packagesKept, productSplit, counting, expedited 
               <TableWrap className="rounded-none border-0 [&_td]:px-2.5 [&_th]:px-2.5 [&_td]:text-xs">
                 <thead>
                   <tr>
-                    <Th>Shipped</Th>
-                    <Th>Tracking</Th>
-                    <Th>Channel</Th>
-                    <Th>Customer PO</Th>
-                    <Th>Carrier</Th>
-                    <Th className="text-right">Zone</Th>
-                    <Th className="text-right">Actual / billed lb</Th>
-                    <Th className="text-right">Paid</Th>
+                    <Th>Shipped<InfoTip label="Shipped">{DRILL_HELP.shipped}</InfoTip></Th>
+                    <Th>Tracking<InfoTip label="Tracking">{DRILL_HELP.tracking}</InfoTip></Th>
+                    <Th>Channel<InfoTip label="Channel">{DRILL_HELP.channel}</InfoTip></Th>
+                    <Th>Customer PO<InfoTip label="Customer PO">{DRILL_HELP.po}</InfoTip></Th>
+                    <Th>Carrier<InfoTip label="Carrier">{DRILL_HELP.carrier}</InfoTip></Th>
+                    <Th className="text-right">Zone<InfoTip label="Zone">{DRILL_HELP.zone}</InfoTip></Th>
+                    <Th className="text-right">Actual / billed lb<InfoTip label="Actual / billed lb">{DRILL_HELP.actualBilled}</InfoTip></Th>
+                    <Th className="text-right">Paid<InfoTip label="Paid">{DRILL_HELP.paid}</InfoTip></Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -283,10 +291,13 @@ export function BlendShipmentsDrill({ drill, origins, shares, productSplit }: { 
 
   return (
     <div className="space-y-4">
-      <Button variant="outline" size="sm" onClick={toggle} aria-expanded={open}>
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-        {open ? "Hide the shipments behind this cost" : "Show the shipments behind this cost"}
-      </Button>
+      <div className="flex items-center gap-1">
+        <Button variant="outline" size="sm" onClick={toggle} aria-expanded={open}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          {open ? "Hide the shipments behind this cost" : "Show the shipments behind this cost"}
+        </Button>
+        <InfoTip label="The shipments behind this cost">{DRILL_HELP.toggle}</InfoTip>
+      </div>
       {open && error && <Alert>{error}</Alert>}
       {open && data && (
         <div className="space-y-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
