@@ -8,7 +8,7 @@ import { upsTier, uspsTier } from "@/lib/shipping/weights";
 import { normChannel, packageChannel } from "@/lib/shipping/channel-filter";
 import { bandIndex, clearMixCache, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
 import { mergeItems, orderRefFrom, parseItemsArray, type OrderItem } from "@/lib/shipping/order-items";
-import { loadZoneChart, uspsZone, zip3, type ZoneChart } from "@/lib/shipping/usps-zones";
+import { loadZoneChart, uspsZone, usZip3, type ZoneChart } from "@/lib/shipping/usps-zones";
 
 // Turns the "Ship Cost History" export (UPS invoice lines + USPS labels) into per-package
 // costs, then into totals by carrier / service / origin / zone / weight tier.
@@ -228,8 +228,10 @@ export async function parseReport(file: Buffer, settings: ShippingRatesSettings,
       const get = (k: string) => values[col![k]];
       /** The destination's 3-digit ZIP prefix, from the first ZIP column with a value. */
       const destZip3 = () => {
+        // a US ZIP only: a foreign postal code's digits aren't a US prefix
+        const country = "destinationcountry" in col! ? text(get("destinationcountry")) : "";
         for (const c of DEST_ZIP_COLUMNS) if (c in col!) {
-          const z = zip3(text(get(c)));
+          const z = usZip3(text(get(c)), country);
           if (z) return z;
         }
         return null;

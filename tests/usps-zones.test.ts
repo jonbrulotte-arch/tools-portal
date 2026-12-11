@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deflateRawSync } from "node:zlib";
 import ExcelJS from "exceljs";
 import * as lookup from "@/lib/shipping/usps-zones";
-import { parseZoneChart, prefixesByZone, readZip, uspsZone, zip3, type ZoneChart } from "@/lib/shipping/usps-zones";
+import { parseZoneChart, prefixesByZone, readZip, uspsZone, usZip3, zip3, type ZoneChart } from "@/lib/shipping/usps-zones";
 import { parseReport } from "@/lib/shipping/report";
 import { uspsZoneZips, buildQuoteGrid } from "@/lib/shipping/runner";
 import { priceChoices, type ChoicePackage } from "@/lib/shipping/carrier-choice";
@@ -93,12 +93,33 @@ describe("USPS zone chart", () => {
   });
 });
 
+describe("US destination ZIP prefixes", () => {
+  it("keeps 3 digits of US ZIPs and rejects foreign postal codes", () => {
+    expect(usZip3("460521374")).toBe("460");
+    expect(usZip3("02134")).toBe("021");
+    expect(usZip3("2134")).toBe("021");
+    expect(usZip3("21341234")).toBe("021");
+    expect(usZip3("28202-1234", "US")).toBe("282");
+    expect(usZip3("85004", "UNITED STATES")).toBe("850");
+    expect(usZip3("85004", "usa")).toBe("850");
+    expect(usZip3("V9N0A9", "CA")).toBeNull();
+    expect(usZip3("264400", "CN")).toBeNull();
+    expect(usZip3("264400")).toBeNull();
+    expect(usZip3("2676BH", "NL")).toBeNull();
+    expect(usZip3("1300", "BE")).toBeNull();
+    expect(usZip3("85004", "MX")).toBeNull();
+    expect(usZip3("")).toBeNull();
+    expect(usZip3(null)).toBeNull();
+    expect(usZip3("00012")).toBeNull();
+  });
+});
+
 describe("cost report with destination ZIPs", () => {
   const chart: ZoneChart = parseZoneChart(Buffer.from(big()));
   async function workbook(rows: Record<string, string | number>[]) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("UPS and USPS");
-    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationcity", "destinationstate", "destinationzip", "ups_chargeclasscode", "ups_chargedescription"];
+    const cols = ["shipsource", "transactiondate", "trackingnumber", "weight", "billedweight", "zone", "transactionamount", "originzip", "destinationcity", "destinationstate", "destinationzip", "destinationcountry", "ups_chargeclasscode", "ups_chargedescription"];
     ws.addRow(cols);
     for (const r of rows) ws.addRow(cols.map((c) => r[c] ?? null));
     return Buffer.from(await wb.xlsx.writeBuffer());
@@ -134,6 +155,27 @@ describe("cost report with destination ZIPs", () => {
     const { packages, aggregates } = await parseReport(file, SETTING_DEFAULTS.shippingRates, undefined, chart);
     expect(packages.find((p) => p.carrier === "USPS")).toMatchObject({ zone: 4, uspsZone: 5 });
     expect(aggregates.find((a) => a.carrier === "USPS")).toMatchObject({ zoneSource: "ups-zip3" });
+  });
+
+  it("ignores foreign postal codes and restores dropped leading zeros", async () => {
+    const ups = rows[0];
+    const file = await workbook([
+      ups,
+      { ...ups, trackingnumber: "1Z7963050000000002", destinationcity: "WAVRE", destinationstate: "", destinationzip: "1300", destinationcountry: "BE" },
+      { ...ups, trackingnumber: "1Z7963050000000003", destinationcity: "WEIFANG", destinationstate: "", destinationzip: "264400", destinationcountry: "CN" },
+      { ...ups, trackingnumber: "1Z7963050000000004", destinationcity: "KATWIJK", destinationstate: "", destinationzip: "2676BH", destinationcountry: "NL" },
+      { ...rows[1], trackingnumber: "9400000000000005", destinationcity: "BOSTON", destinationstate: "MA", destinationzip: "2134", destinationcountry: "UNITED STATES" },
+    ]);
+    const { packages } = await parseReport(file, SETTING_DEFAULTS.shippingRates, undefined, chart);
+    const by = (t: string) => packages.find((p) => p.tracking === t);
+    expect(by("1Z7963050000000001")).toMatchObject({ destZip3: "852" });
+    for (const t of ["1Z7963050000000002", "1Z7963050000000003", "1Z7963050000000004"]) {
+      const p = by(t);
+      if (p) expect(p).toMatchObject({ destZip3: null, uspsZone: null });
+    }
+    expect(by("9400000000000005")).toMatchObject({ destZip3: "021" });
+    expect(packages.every((p) => p.destZip3 === null || /^\d{3}$/.test(p.destZip3))).toBe(true);
+    expect(JSON.stringify(packages)).not.toMatch(/264400|2676BH|85281|02134/);
   });
 
   it("works as before without a chart or a ZIP column", async () => {

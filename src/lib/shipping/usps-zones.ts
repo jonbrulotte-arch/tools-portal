@@ -88,6 +88,23 @@ export const zip3 = (zip: string | null | undefined): string | null => {
   return m && m[1] !== "000" ? m[1] : null;
 };
 
+const US_COUNTRY = new Set(["", "US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"]);
+
+/**
+ * A destination's 3-digit US ZIP prefix, or null: for a US address (blank country counts as US) with a 5- or 9-digit
+ * ZIP. A 4- or 8-digit one lost its leading zero in Excel and is padded. Foreign postal codes (e.g. "2676BH",
+ * "1300", "264400") give null, not a US prefix that happens to share their digits. Pure.
+ */
+export function usZip3(zip: string | null | undefined, country?: string | null): string | null {
+  if (!US_COUNTRY.has(String(country ?? "").trim().toUpperCase())) return null;
+  const raw = String(zip ?? "").trim();
+  if (!/^\d+([- ]\d+)?$/.test(raw)) return null;
+  const digits = raw.replace(/[- ]/g, "");
+  const full = digits.length === 4 || digits.length === 8 ? `0${digits}` : digits;
+  if (full.length !== 5 && full.length !== 9) return null;
+  return zip3(full);
+}
+
 /**
  * The USPS zone from an origin ZIP to a destination ZIP (or prefix): 2–9, zone 1 counted as 2 (this tool's zones
  * start at 2), null for offshore (zone 10), an unused prefix or one the chart doesn't have. Pure.

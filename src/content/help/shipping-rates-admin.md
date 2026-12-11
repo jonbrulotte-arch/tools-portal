@@ -51,6 +51,11 @@ Switch to **Live** only once every quoting UPS account and Endicia test successf
 - **Quote destinations**: carriers price by ZIP, not zone, so each zone is quoted to one ZIP. Leave a box empty to use the automatic choice (a ZIP in the city we ship to most in that zone).
 - **USPS zone chart**: upload USPS's *National Zone Charts Matrix* zip from USPS PostalPro (postalpro.usps.com) as it is. It gives the USPS zone between any two 3-digit ZIP prefixes. With it:
   - cost reports that carry the destination ZIP (a `DestinationZip` column; only its first 3 digits are kept) give every USPS label its real USPS zone, and place it in a UPS zone by the same prefix;
+
+    Mango's Ship Cost History export includes `destinationzip`, so imports from Mango pick it up with no setup. Only US ZIPs are used: a package whose `destinationcountry` is another country (a Canadian, Belgian or Chinese postal code, for example) keeps no prefix. A ZIP that lost its leading zero in Excel (`2134`) is read as `02134`. Names, addresses, phone numbers and emails in the export are never stored.
+
+    Reports imported before Mango added the column have no ZIPs, and uploaded files aren't kept. To give past weeks real USPS zones, re-import that date range with **Import from Mango**.
+
   - quote runs also quote USPS Ground Advantage at each USPS zone 2–8 (about 20% more quotes), shown as *USPS by USPS zone* on the Quotes tab;
   - the Carrier choice report prices USPS labels at their USPS zone.
 
