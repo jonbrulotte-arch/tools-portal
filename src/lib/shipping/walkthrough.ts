@@ -20,6 +20,7 @@ import {
   USPS_NONSTANDARD_LONG_IN,
   USPS_NONSTANDARD_VOLUME_CUBIC_IN,
   uspsFeeReason,
+  uspsNonstandardFee,
   type Dims,
   type UspsFee,
 } from "@/lib/shipping/dims";
@@ -205,7 +206,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
         : "This box is not long or big enough for a USPS nonstandard fee.",
     why: [
       `USPS Ground Advantage charges extra for long or large boxes: ${money(feeCfg.length22)} when the longest side is over ${USPS_NONSTANDARD_LENGTH_IN}" (up to ${USPS_NONSTANDARD_LONG_IN}"), ${money(feeCfg.length30)} over ${USPS_NONSTANDARD_LONG_IN}", and ${money(feeCfg.volume)} more over 2 cubic feet (${num(USPS_NONSTANDARD_VOLUME_CUBIC_IN)} in³). Only one length fee applies.`,
-      "A live USPS quote is priced for this exact box, so it already includes the fee. The rate chart is priced by weight only, so when a USPS price had to come from the chart, the fee is added to it. That way it's counted exactly once.",
+      "A live USPS quote is priced for this exact box, so it already includes the fee. The rate chart is priced by weight only, so when a USPS price had to come from the chart, the fee is added to it. That way it's counted exactly once. Step 5 shows each live quote broken into chart + fee.",
     ],
     figures: [
       { label: "Longest side", value: fee.longest == null ? "—" : `${num(fee.longest)}"` },
@@ -259,32 +260,93 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
   // 5. Quotes
   const failed = quote.rows.filter((r) => r.error);
   const liveN = quote.rows.filter((r) => r.live != null).length;
-  const cellText = (r: ProductQuoteRow | null) => {
+  // what USPS charges this box regardless of our Settings switch (the switch only decides whether we add it to chart prices)
+  const boxFee = uspsNonstandardFee(product.dims, { ...feeCfg, enabled: true });
+  const TOL = 0.05;
+  const uspsLiveRows = uspsRows.filter((r) => r.live != null && r.chart != null);
+  const other = (r: ProductQuoteRow) => round2(r.live! - r.chart! - boxFee.total);
+  const matching = uspsLiveRows.filter((r) => Math.abs(other(r)) <= TOL).length;
+  const feeMissing = boxFee.total > 0 ? uspsLiveRows.filter((r) => Math.abs(r.live! - r.chart!) <= TOL).length : 0;
+  const upsLiveRows = quote.rows.filter((r) => r.carrier === "UPS" && r.live != null && r.chart != null);
+  const avg = (xs: number[]) => (xs.length ? round2(xs.reduce((a, x) => a + x, 0) / xs.length) : null);
+  const signed = (n: number | null) => (n == null ? "—" : `${n > 0 ? "+" : n < 0 ? "−" : ""}${money(Math.abs(n))}`);
+  const usedText = (r: ProductQuoteRow | null) => {
     if (!r) return "—";
-    if (r.live != null) return `${money(r.live)} live`;
-    if (r.chart != null) return `${money(r.chart)} chart${r.carrier === "USPS" && fee.total > 0 ? ` + ${money(fee.total)} fee` : ""}`;
+    if (r.live != null) return `${money(r.live)} (live${r.carrier === "USPS" && boxFee.total > 0 ? ", fee already in it" : ""})`;
+    if (r.chart != null) return r.carrier === "USPS" && fee.total > 0 ? `${money(r.chart + fee.total)} (chart + fee)` : `${money(r.chart)} (chart)`;
     return r.error ? `none (${r.error})` : "none";
   };
+  const feeWhy =
+    boxFee.total > 0
+      ? `Why the Endicia live USPS quote is higher than the USPS chart: Endicia prices this exact box, so its quote includes the USPS nonstandard fee of ${money(boxFee.total)} (${uspsFeeReason(boxFee)}; Step 3). The USPS chart (the quote run) is priced by weight only, for a box with no size, so it never has the fee. Live − chart should therefore be ${money(boxFee.total)}; anything left over ("Other difference") is a real change in USPS's rates since the chart was built. The blend uses the live quote as it is and doesn't add the fee again; the fee is added only when a USPS price had to come from the chart.`
+      : "This box has no USPS nonstandard fee, so the Endicia live quote and the USPS chart should match; any difference is a real change in USPS's rates since the chart was built.";
+  const uspsSummary =
+    boxFee.total > 0 && uspsLiveRows.length
+      ? matching === uspsLiveRows.length
+        ? ` Every live USPS quote is ${money(boxFee.total)} above the USPS chart: that's the USPS nonstandard fee (${uspsFeeReason(boxFee)}), which Endicia includes and the weight-only chart doesn't.`
+        : ` ${matching} of ${uspsLiveRows.length} live USPS quotes match chart + the ${money(boxFee.total)} nonstandard fee within ${money(TOL)}.`
+      : "";
+  const warnings: string[] = [];
+  if (failed.length) warnings.push(`${plural(failed.length, "quote")} failed: ${[...new Set(failed.map((r) => r.error))].slice(0, 3).join("; ")}. Their chart price is used where the chart has one.`);
+  if (feeMissing) warnings.push(`${feeMissing} of ${uspsLiveRows.length} live USPS quotes equal the chart without the ${money(boxFee.total)} nonstandard fee, so the fee may be missing from Endicia's quote. The blend uses the live quote, so it would understate USPS for this box.`);
+  const bigGap = boxFee.total === 0 ? uspsLiveRows.filter((r) => r.chart! > 0 && (r.live! - r.chart!) / r.chart! > 0.25).length : 0;
+  if (bigGap) warnings.push(`${bigGap} live USPS quotes are more than 25% above the chart although this box has no nonstandard fee. Check the box size in Salsify, or whether USPS's rates changed.`);
   add({
     id: "quotes",
     title: "Prices: live quotes, with the rate chart as backup",
-    summary: `${liveN} of ${quote.rows.length} prices are live quotes${failed.length ? `; ${failed.length} failed` : ""}.${quote.mode !== "live" ? " The tool is in simulated mode, so these are placeholder prices." : ""}`,
+    summary: `${liveN} of ${quote.rows.length} prices are live quotes${failed.length ? `; ${failed.length} failed` : ""}.${uspsSummary}${quote.mode !== "live" ? " The tool is in simulated mode, so these are placeholder prices." : ""}`,
     why: [
-      "For every warehouse and zone the tool asks three prices: USPS Ground Advantage, UPS Ground to a business address and UPS Ground to a home address (UPS charges more for homes).",
+      "For every warehouse and zone the tool asks three prices: USPS Ground Advantage (from Endicia), UPS Ground to a business address and UPS Ground to a home address (UPS charges more for homes).",
       "The live quote is used when there is one: it's the real price for this exact weight and box today. When a quote fails, the rate chart's price at the product's billable weight is used instead, so one failed call doesn't leave a hole.",
-      `UPS live quotes are our negotiated rates${mix?.blend.upsQuotesIncludeFuel === false ? "" : " and include the fuel surcharge"}. USPS quotes come from Endicia.`,
+      feeWhy,
+      `UPS live quotes are our negotiated rates${mix?.blend.upsQuotesIncludeFuel === false ? "" : " and include the fuel surcharge"}. The UPS chart is the same kind of quote at the billable weight, so UPS live and chart should match; a difference is a rate change.`,
+      ...(boxFee.total > 0 && !feeCfg.enabled ? ["The nonstandard fee is switched off in Settings: that only stops it being added to chart prices. Endicia's live quotes still include it, because USPS charges it."] : []),
+    ],
+    figures: [
+      ...(boxFee.total > 0 ? [{ label: "USPS nonstandard fee", value: money(boxFee.total), note: uspsFeeReason(boxFee) }] : []),
+      ...(uspsLiveRows.length ? [{ label: boxFee.total > 0 ? "Live USPS = chart + fee" : "Live USPS = chart", value: `${matching} of ${uspsLiveRows.length}`, note: `within ${money(TOL)}` }] : []),
+      { label: "USPS other difference (avg.)", value: signed(avg(uspsLiveRows.map(other))), note: "live − chart − fee" },
+      { label: "UPS live − chart (avg.)", value: signed(avg(upsLiveRows.map((r) => round2(r.live! - r.chart!)))) },
     ],
     tables: input.origins
       .filter((o) => quote.rows.some((r) => r.origin === o.code))
-      .map((o) => ({
-        title: `${o.name} (ships from ${o.zip})`,
-        columns: ["Zone", "USPS", "UPS business", "UPS home", "Chart USPS / UPS bus. / UPS home"],
-        rows: ZONES.map((z) => {
-          const u = row(o.code, z, "GROUND_ADVANTAGE"), c = row(o.code, z, "GROUND_COM"), h = row(o.code, z, "GROUND_RES");
-          return [String(z), cellText(u), cellText(c), cellText(h), [u, c, h].map((r) => money(r?.chart)).join(" / ")];
-        }),
-      })),
-    warnings: failed.length ? [`${plural(failed.length, "quote")} failed: ${[...new Set(failed.map((r) => r.error))].slice(0, 3).join("; ")}. Their chart price is used where the chart has one.`] : undefined,
+      .flatMap((o) => [
+        {
+          title: `${o.name} (ships from ${o.zip}): USPS Ground Advantage`,
+          columns: ["Zone", "Endicia live", "USPS chart", ...(boxFee.total > 0 ? ["Nonstandard fee", "Chart + fee"] : []), "Other difference", "Used in the blend"],
+          rows: ZONES.map((z) => {
+            const u = row(o.code, z, "GROUND_ADVANTAGE");
+            const both = u?.live != null && u.chart != null;
+            return [
+              String(z),
+              u?.live != null ? money(u.live) : u?.error ? `failed (${u.error})` : "—",
+              money(u?.chart),
+              ...(boxFee.total > 0 ? [`+${money(boxFee.total)}`, u?.chart != null ? money(u.chart + boxFee.total) : "—"] : []),
+              both ? signed(other(u!)) : "—",
+              usedText(u),
+            ];
+          }),
+          note: boxFee.total > 0 ? `Endicia live = USPS chart + ${money(boxFee.total)} nonstandard fee + other difference.` : "Endicia live = USPS chart + other difference.",
+        },
+        {
+          title: `${o.name}: UPS Ground`,
+          columns: ["Zone", "Business live", "Business chart", "Home live", "Home chart", "Billed weight", "Used in the blend (business / home)"],
+          rows: ZONES.map((z) => {
+            const c = row(o.code, z, "GROUND_COM"), h = row(o.code, z, "GROUND_RES");
+            const bw = c?.billedWeight ?? h?.billedWeight ?? null;
+            return [
+              String(z),
+              c?.live != null ? money(c.live) : c?.error ? "failed" : "—",
+              money(c?.chart),
+              h?.live != null ? money(h.live) : h?.error ? "failed" : "—",
+              money(h?.chart),
+              bw ? `${num(bw)} lb (UPS)` : weightLabel(bill.upsTier),
+              `${money(used(c))} / ${money(used(h))}`,
+            ];
+          }),
+        },
+      ]),
+    warnings: warnings.length ? warnings : undefined,
   });
 
   if (!b || !mix) {

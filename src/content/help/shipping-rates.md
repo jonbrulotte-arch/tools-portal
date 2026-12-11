@@ -53,6 +53,8 @@ The steps are:
 
 **Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in.
 
+**Live quotes vs the chart (Step 5).** For each zone, the Endicia live USPS quote is broken into the USPS chart price, the USPS nonstandard fee and any other difference. Endicia prices the real box, so its quote includes the fee; the chart is priced by weight only, so it doesn't. A long box (over 30") is therefore $10.00 above the chart in every zone. The blend uses the live quote as it is, and adds the fee only to a chart price used when a live quote failed. UPS live and chart prices are shown side by side the same way.
+
 **Which zones (Step 7).** The zone columns are UPS zones. UPS packages use the zone on their invoice. USPS labels carry no zone, so each one goes in the UPS zone our UPS packages had from the same warehouse to the same 3-digit destination ZIP prefix; only without such a match does it fall back to the city, distance, USPS's own zone or the state. The step counts how many labels each method placed, and how often a label's real USPS zone (from the USPS zone chart) matches its column. Each carrier is still priced at its own zone: the USPS quote is USPS's price to that column's ZIP, and Step 4 shows USPS's zone for each ZIP. See [How USPS labels are placed in zones](/help/shipping-rates-blended-cost) for the method.
 
 Step 12 recalculates every cell with the same formula as the blended cost and warns if any cell differs.

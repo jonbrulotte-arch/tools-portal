@@ -157,6 +157,30 @@ describe("SKU walk-through", () => {
     expect(bare.tables).toBeUndefined();
   });
 
+  it("Step 5 breaks each live USPS quote into chart + nonstandard fee + other difference", () => {
+    const q = buildWalkthrough(input()).steps.find((s) => s.id === "quotes")!;
+    expect(q.summary).toContain("Every live USPS quote is $10.00 above the USPS chart");
+    expect(q.why.join(" ")).toContain("Endicia prices this exact box");
+    const usps = q.tables![0];
+    expect(usps.columns).toEqual(["Zone", "Endicia live", "USPS chart", "Nonstandard fee", "Chart + fee", "Other difference", "Used in the blend"]);
+    expect(usps.rows.find((r) => r[0] === "2")).toEqual(["2", "$20.00", "$10.00", "+$10.00", "$20.00", "$0.00", "$20.00 (live, fee already in it)"]);
+    expect(usps.rows.find((r) => r[0] === "8")!.at(-1)).toBe("$26.00 (chart + fee)"); // the failed quote: chart + fee
+    expect(q.tables![1].title).toContain("UPS Ground");
+    expect(q.warnings!.join(" ")).not.toContain("may be missing");
+  });
+
+  it("Step 5 warns when live USPS quotes look like they lack the fee, and drops the fee columns for a box without one", () => {
+    const base = input();
+    const noFeeInQuote = base.quote.rows.map((r) => (r.carrier === "USPS" && r.live != null ? { ...r, live: r.chart } : r));
+    const q = buildWalkthrough({ ...base, quote: { ...base.quote, rows: noFeeInQuote } }).steps.find((s) => s.id === "quotes")!;
+    expect(q.warnings!.join(" ")).toContain("may be missing from Endicia's quote");
+    const small = { length: 10, width: 6, height: 6 };
+    const plain = buildWalkthrough({ ...base, product: { ...base.product, dims: small }, quote: { ...base.quote, rows: noFeeInQuote, uspsFee: { total: 0, parts: [], longest: 10, volume: 360 } } }).steps.find((s) => s.id === "quotes")!;
+    expect(plain.tables![0].columns).not.toContain("Nonstandard fee");
+    expect(plain.why.join(" ")).toContain("should match");
+    expect(plain.tables![0].rows.find((r) => r[0] === "2")![3]).toBe("$0.00");
+  });
+
   it("names why each quote ZIP was chosen", () => {
     const z = zipSourcesFor(origins, { LV: { "2": "11111", "3": "22222", "4": "33333" } }, { LV: { "2": "11111" } }, { LV: { 3: "22222" } }, false);
     expect(z.LV).toMatchObject({ "2": "settings", "3": "report", "4": "distance", "5": "none" });
