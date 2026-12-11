@@ -41,16 +41,21 @@ The steps are:
 4. the destination ZIP for each zone;
 5. live quotes and the chart backup;
 6. which warehouse ships it;
-7. the zone mix;
-8. homes vs businesses;
-9. which carrier gets each order;
-10. UPS surcharges;
-11. the cost of every warehouse and zone (with a worked example);
-12. the weighted average;
-13. what customers paid to expedite;
-14. the blended cost.
+7. which zones: UPS or USPS;
+8. the zone mix;
+9. homes vs businesses;
+10. which carrier gets each order;
+11. UPS surcharges;
+12. the cost of every warehouse and zone (with a worked example);
+13. the weighted average;
+14. what customers paid to expedite;
+15. the blended cost.
 
-**Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in. Step 11 recalculates every cell with the same formula as the blended cost and warns if any cell differs.
+**Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in.
+
+**Which zones (Step 7).** The zone columns are UPS zones. UPS packages use the zone on their invoice. USPS labels carry no zone, so each one goes in the UPS zone our UPS packages had from the same warehouse to the same 3-digit destination ZIP prefix; only without such a match does it fall back to the city, distance, USPS's own zone or the state. The step counts how many labels each method placed, and how often a label's real USPS zone (from the USPS zone chart) matches its column. Each carrier is still priced at its own zone: the USPS quote is USPS's price to that column's ZIP, and Step 4 shows USPS's zone for each ZIP. See [How USPS labels are placed in zones](/help/shipping-rates-blended-cost) for the method.
+
+Step 12 recalculates every cell with the same formula as the blended cost and warns if any cell differs.
 
 ## Products
 

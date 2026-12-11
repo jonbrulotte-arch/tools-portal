@@ -3,7 +3,7 @@ import { mixFrom } from "@/lib/shipping/blended-cost";
 import { blendFor, rateOf } from "@/lib/shipping/blended-view";
 import { billable, uspsNonstandardFee, USPS_NONSTANDARD_DEFAULTS } from "@/lib/shipping/dims";
 import { billedBy, type ProductQuoteRow } from "@/lib/shipping/product-quote";
-import { buildWalkthrough, zipSourcesFor, type WalkthroughInput } from "@/lib/shipping/walkthrough";
+import { buildWalkthrough, zipSourcesFor, type WalkthroughInput, type ZoneEvidence } from "@/lib/shipping/walkthrough";
 import type { ItemInventory } from "@/lib/shipping/mango-inventory";
 import { ZONES } from "@/lib/shipping/weights";
 
@@ -58,11 +58,31 @@ function input(over: Partial<WalkthroughInput> = {}, item: ItemInventory | null 
   };
 }
 
+// matches the mix: LV zone 8 = 10 UPS + 30 USPS (25 by ZIP prefix, 5 by distance), LV zone 4 = 20 UPS, GV zone 4 = 5 UPS, GV zone 5 = 15 UPS
+const evidence = (o: Partial<ZoneEvidence> = {}): ZoneEvidence => ({
+  placed: [
+    { origin: "LV", zone: 8, carrier: "UPS", source: "actual", count: 10 },
+    { origin: "LV", zone: 8, carrier: "USPS", source: "ups-zip3", count: 25 },
+    { origin: "LV", zone: 8, carrier: "USPS", source: "distance", count: 5 },
+    { origin: "LV", zone: 4, carrier: "UPS", source: "actual", count: 20 },
+    { origin: "GV", zone: 4, carrier: "UPS", source: "actual", count: 5 },
+    { origin: "GV", zone: 5, carrier: "UPS", source: "actual", count: 15 },
+  ],
+  uspsReal: [
+    { origin: "LV", zone: 8, uspsZone: 8, count: 24 },
+    { origin: "LV", zone: 8, uspsZone: 7, count: 6 },
+  ],
+  uspsZones: { zoned: 30, noZip: 0, chart: "2026-10-01", hasZipColumn: true },
+  chart: { loaded: true, effectiveDate: "2026-10-01" },
+  quoteZipUspsZone: { LV: { "4": 4, "8": 7 }, GV: {} },
+  ...o,
+});
+
 describe("SKU walk-through", () => {
   it("explains every step and lands on the blend's own cost", () => {
     const i = input();
     const w = buildWalkthrough(i);
-    expect(w.steps.map((s) => s.id)).toEqual(["product", "billable", "usps-fee", "zips", "quotes", "warehouses", "zones", "residential", "carrier", "surcharges", "cells", "average", "expedited", "result"]);
+    expect(w.steps.map((s) => s.id)).toEqual(["product", "billable", "usps-fee", "zips", "quotes", "warehouses", "zone-system", "zones", "residential", "carrier", "surcharges", "cells", "average", "expedited", "result"]);
     expect(w.steps.map((s) => s.n)).toEqual(w.steps.map((_, k) => k + 1));
     expect(w.cost).toBe(`$${i.blend!.cost!.toFixed(2)}`);
     expect(w.steps.at(-1)!.result).toBe(w.cost);
@@ -101,6 +121,40 @@ describe("SKU walk-through", () => {
     const w = buildWalkthrough(input({ blend: null, mix: null }));
     expect(w.cost).toBeNull();
     expect(w.steps.at(-1)!.id).toBe("no-blend");
+  });
+
+  it("explains the zone system: UPS-zone columns, how USPS labels were placed, and how often USPS's real zone agrees", () => {
+    const w = buildWalkthrough(input({ zoneEvidence: evidence() }));
+    const z = w.steps.find((s) => s.id === "zone-system")!;
+    expect(z.summary).toContain("The zone columns are UPS zones");
+    expect(z.summary).toContain("83% by an exact ZIP-prefix match"); // 25 of 30
+    expect(z.summary).toContain("80% of USPS labels landed in the column matching their real USPS zone"); // 24 of 30
+    expect(z.rules!.map((r) => r.state)).toEqual(["used", "skipped", "used", "skipped", "skipped"]);
+    const lv = z.tables![0];
+    const zone8 = lv.rows.find((r) => r[0] === "8")!;
+    expect(zone8.slice(1, 5)).toEqual(["10", "30", "25", "0"]);
+    expect(zone8.at(-2)).toBe("6 (mostly USPS zone 7)");
+    expect(z.warnings).toBeUndefined();
+    // the zone mix splits UPS and USPS when the counts add up
+    const mixStep = w.steps.find((s) => s.id === "zones")!;
+    expect(mixStep.tables![0].columns.slice(0, 5)).toEqual(["Zone (UPS)", "Las Vegas, NV packages", "UPS", "USPS", "Zone share"]);
+    expect(mixStep.tables![0].rows.find((r) => r[0] === "8")!.slice(1, 4)).toEqual(["40", "10", "30"]);
+  });
+
+  it("shows USPS's zone for each quote ZIP and marks where it differs from UPS's", () => {
+    const zips = buildWalkthrough(input({ zoneEvidence: evidence() })).steps.find((s) => s.id === "zips")!.tables![0];
+    expect(zips.columns.slice(0, 4)).toEqual(["Zone (UPS)", "Las Vegas, NV ZIP", "USPS zone", "Chosen because"]);
+    expect(zips.rows.find((r) => r[0] === "8")![2]).toBe("7 *");
+    expect(zips.rows.find((r) => r[0] === "4")![2]).toBe("4");
+  });
+
+  it("warns when there's no zone chart or no destination ZIP column, and still explains without evidence", () => {
+    const z = buildWalkthrough(input({ zoneEvidence: evidence({ chart: { loaded: false, effectiveDate: null }, uspsZones: { zoned: 0, noZip: 30, chart: null, hasZipColumn: false } }) })).steps.find((s) => s.id === "zone-system")!;
+    expect(z.warnings!.join(" ")).toContain("No USPS zone chart");
+    expect(z.warnings!.join(" ")).toContain("no destination ZIP column");
+    const bare = buildWalkthrough(input()).steps.find((s) => s.id === "zone-system")!;
+    expect(bare.why.length).toBeGreaterThan(3);
+    expect(bare.tables).toBeUndefined();
   });
 
   it("names why each quote ZIP was chosen", () => {

@@ -73,8 +73,32 @@ export type WalkthroughInput = {
   inventory: ItemInventory | null;
   origins: { code: string; name: string; zip: string }[];
   zipSources: Record<string, Record<string, ZipSource>>;
+  /** How the cost report's packages got their zones (counts only), and the USPS zone of each quote ZIP. */
+  zoneEvidence?: ZoneEvidence | null;
   quotedAt: string;
 };
+
+/**
+ * The cost report's zone working, as counts: packages per warehouse, zone column, carrier and how the zone was found
+ * (UPS: the invoice; USPS: placed by ZIP prefix, city, distance, USPS's chart or state), and USPS labels per zone
+ * column and real USPS zone (USPS zone chart). `quoteZipUspsZone`: USPS's zone to each quote ZIP.
+ */
+export type ZoneEvidence = {
+  placed: { origin: string; zone: number; carrier: string; source: string; count: number }[];
+  uspsReal: { origin: string; zone: number; uspsZone: number | null; count: number }[];
+  uspsZones: { zoned: number; noZip: number; chart: string | null; hasZipColumn: boolean } | null;
+  chart: { loaded: boolean; effectiveDate: string | null };
+  quoteZipUspsZone: Record<string, Record<string, number | null>>;
+};
+
+/** How a USPS label is put in a (UPS) zone column, in the order the cost report tries them. */
+export const USPS_PLACEMENT: { source: string; label: string; column: string }[] = [
+  { source: "ups-zip3", label: "Same 3-digit destination ZIP prefix as our UPS packages from that warehouse (UPS's zone for that prefix)", column: "By ZIP prefix" },
+  { source: "ups-city", label: "Same destination city as our UPS packages from that warehouse", column: "By city" },
+  { source: "distance", label: "Estimated from the distance to the city, using zone boundaries learned from our UPS invoices", column: "By distance" },
+  { source: "usps-chart", label: "USPS's own zone from the USPS zone chart (no UPS match)", column: "By USPS chart" },
+  { source: "distance-state", label: "Estimated from the destination state only", column: "By state" },
+];
 
 const money = (n: number | null | undefined) => (n == null ? "—" : `$${n.toFixed(2)}`);
 const pct = (x: number | null | undefined, digits = 1) => (x == null ? "—" : `${(x * 100).toFixed(digits)}%`);
@@ -145,7 +169,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
               : `UPS's own quotes said they billed ${weightLabel(bill.ups)}, not the ${weightLabel(bill.upsBySize)} the standard rule gives. Our UPS account can have its own dimensional rules, so what UPS says wins.`,
           ]
         : ["UPS didn't say what weight it billed (no live UPS quote), so the standard rule is used."]),
-      `These weights also pick the weight bands used further down: the carrier split (Step 9) uses the USPS weight (${weightLabel(bill.uspsTier)} → "${WEIGHT_BANDS[carrierBand].label}") because it's closest to the real package, and the UPS surcharge ratio (Step 10) uses the UPS weight (${weightLabel(bill.upsTier)} → "${WEIGHT_BANDS[upsBand].label}") because that's the weight UPS charges at.${sameBand ? "" : " Here they fall in different bands."}`,
+      `These weights also pick the weight bands used further down: the carrier split (Step 10) uses the USPS weight (${weightLabel(bill.uspsTier)} → "${WEIGHT_BANDS[carrierBand].label}") because it's closest to the real package, and the UPS surcharge ratio (Step 11) uses the UPS weight (${weightLabel(bill.upsTier)} → "${WEIGHT_BANDS[upsBand].label}") because that's the weight UPS charges at.${sameBand ? "" : " Here they fall in different bands."}`,
     ],
     formula: [
       ...(sides && cubic != null
@@ -193,6 +217,8 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
   });
 
   // 4. Destination ZIPs
+  const ev = input.zoneEvidence ?? null;
+  const zoneChartOn = !!ev?.chart.loaded;
   const runZips = Object.values(input.zipSources).some((z) => Object.values(z).includes("run"));
   const SRC: Record<ZipSource, string> = {
     settings: "Set in Settings",
@@ -211,17 +237,21 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
       runZips
         ? "The rate chart's quote run kept the ZIPs it used, so the live quotes go to the same places. That keeps the live quote and the chart price comparable."
         : "The ZIPs follow today's Settings and cost report.",
+      "The zone numbers here are UPS zones (Step 7, \"Which zones: UPS or USPS\", explains why). Each carrier is then priced at its own zone for the same ZIP: the UPS quote is at the UPS zone shown, and the USPS quote is USPS's real price to that ZIP, so it's at USPS's own zone for it." +
+        (zoneChartOn ? " The \"USPS zone\" column shows what that is, from the USPS zone chart; a * marks a ZIP where USPS's zone differs from UPS's." : " Upload the USPS zone chart (Settings) to see USPS's zone for each ZIP here."),
     ],
     tables: [
       {
-        columns: ["Zone", ...input.origins.flatMap((o) => [`${o.name} ZIP`, "Chosen because"])],
+        columns: ["Zone (UPS)", ...input.origins.flatMap((o) => [`${o.name} ZIP`, ...(zoneChartOn ? ["USPS zone"] : []), "Chosen because"])],
         rows: ZONES.map((z) => [
           String(z),
           ...input.origins.flatMap((o) => {
             const r = row(o.code, z, "GROUND_ADVANTAGE") ?? row(o.code, z, "GROUND_COM");
-            return [r?.destZip || "—", SRC[input.zipSources[o.code]?.[String(z)] ?? "none"]];
+            const uz = ev?.quoteZipUspsZone[o.code]?.[String(z)] ?? null;
+            return [r?.destZip || "—", ...(zoneChartOn ? [uz == null ? "—" : `${uz}${uz !== z ? " *" : ""}`] : []), SRC[input.zipSources[o.code]?.[String(z)] ?? "none"]];
           }),
         ]),
+        note: zoneChartOn ? `* USPS's zone for this ZIP differs from the UPS zone; the USPS price is at USPS's zone.${ev?.chart.effectiveDate ? ` USPS zone chart effective ${ev.chart.effectiveDate}.` : ""}` : undefined,
       },
     ],
   });
@@ -321,9 +351,21 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
     warnings: b.inventoryError ? [`Mango couldn't be read: ${b.inventoryError}`] : undefined,
   });
 
-  // 7. Zone mix
+  // 7. Which zone system
   const active = Object.entries(b.shares).filter(([, s]) => s > 0).map(([c]) => c);
   const f = mix.filter;
+  add(zoneSystemStep(ev, input.origins.filter((o) => mix.originCounts?.[o.code]), active));
+
+  // 8. Zone mix
+  /** UPS / USPS packages per warehouse and zone column from the evidence, when they add up to the mix's counts (no channel filter or warranty exclusion in the way). */
+  const split = (c: string, z: number) => {
+    if (!ev) return null;
+    const rows = ev.placed.filter((x) => x.origin === c && x.zone === z);
+    const ups = rows.filter((x) => x.carrier !== "USPS").reduce((a, x) => a + x.count, 0);
+    const usps = rows.filter((x) => x.carrier === "USPS").reduce((a, x) => a + x.count, 0);
+    return { ups, usps };
+  };
+  const splitOk = !!ev && active.every((c) => ZONES.every((z) => { const x = split(c, z)!; return x.ups + x.usps === (mix.zoneCounts?.[c]?.[z] ?? 0); }));
   add({
     id: "zones",
     title: "How far the orders go (zone mix)",
@@ -331,6 +373,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
     why: [
       "A product rarely has enough orders of its own to say how far they travel, so the tool uses the warehouse's whole mix: the share of all its packages that went to each zone. If 30% of a warehouse's packages go to zone 5, zone 5's price gets 30% of the weight.",
       "Each price's final weight = warehouse share (Step 6) × that warehouse's zone share. The weights add up to 100%.",
+      "The zones are UPS zones, and both carriers' packages count: UPS packages in the zone on their invoice, USPS labels in the UPS zone they were placed in (Step 7).",
       f
         ? f.applied
           ? `The channel filter is on (Settings): only packages from ${f.include.join(", ")} count, ${num(f.kept)} of ${num(f.total)}.`
@@ -339,12 +382,13 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
     ],
     tables: [
       {
-        columns: ["Zone", ...active.flatMap((c) => [`${name(c)} packages`, "Zone share", "Weight used"])],
+        columns: ["Zone (UPS)", ...active.flatMap((c) => [`${name(c)} packages`, ...(splitOk ? ["UPS", "USPS"] : []), "Zone share", "Weight used"])],
         rows: ZONES.map((z) => [
           String(z),
           ...active.flatMap((c) => {
             const zs = mix.zoneMix[c]?.[z] ?? 0;
-            return [num(mix.zoneCounts?.[c]?.[z] ?? 0), pct(zs), pct(zs * b.shares[c])];
+            const x = splitOk ? split(c, z)! : null;
+            return [num(mix.zoneCounts?.[c]?.[z] ?? 0), ...(x ? [num(x.ups), num(x.usps)] : []), pct(zs), pct(zs * b.shares[c])];
           }),
         ]),
         note: active.map((c) => `${name(c)}: ${num(mix.originCounts?.[c] ?? 0)} packages in zones 2–8`).join("; "),
@@ -510,13 +554,14 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
   add({
     id: "cells",
     title: "The cost of each warehouse and zone",
-    summary: `${cells.length} warehouse/zone prices, each combining USPS and UPS the way Steps 8–10 say.`,
+    summary: `${cells.length} warehouse/zone prices, each combining USPS and UPS the way Steps 9–11 say.`,
     why: [
-      "Each warehouse/zone gets one expected price. UPS prices are first raised by the surcharge ratio (Step 10), then blended home/business (Step 8).",
+      "Each warehouse/zone gets one expected price. UPS prices are first raised by the surcharge ratio (Step 11), then blended home/business (Step 9).",
       method === "actual-mix"
-        ? "Then USPS and UPS are mixed by the warehouse's carrier split (Step 9): if it ships 40% of these packages USPS, the cell is 40% of the USPS price plus 60% of the UPS price."
+        ? "Then USPS and UPS are mixed by the warehouse's carrier split (Step 10): if it ships 40% of these packages USPS, the cell is 40% of the USPS price plus 60% of the UPS price."
         : "Then each order type takes the cheaper carrier: home orders the cheaper of USPS and UPS home, business orders the cheaper of USPS and UPS business.",
-      "If a price is missing (no quote and no chart price), the other carrier's price is used for that cell; if both are missing, the cell has no price and drops out of the average (see coverage in Step 12).",
+      "Each carrier's price in a cell is for that zone's quote ZIP (Step 4): the UPS price at the UPS zone, the USPS price at USPS's own zone for that ZIP.",
+      "If a price is missing (no quote and no chart price), the other carrier's price is used for that cell; if both are missing, the cell has no price and drops out of the average (see coverage in Step 13).",
     ],
     formula: [
       "UPS price = quote × (1 + surcharge ratio)",
@@ -590,7 +635,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
         ? `With "net of customer payment" (the default), what customers paid is spread over every order and taken off. It comes from, in order: this product's own orders in the cost report (at least ${MIN_OWN_SHIPMENTS}); else the channels it sold through last month, each at what that channel's customers paid at this weight; else what customers paid on its warehouses' packages at this weight.`
         : ex.method === "full"
           ? "With \"full cost\", expedited orders count like any other and nothing is taken off."
-          : "With \"leave out\", expedited packages don't count in the carrier split (Step 9), and nothing is taken off.",
+          : "With \"leave out\", expedited packages don't count in the carrier split (Step 10), and nothing is taken off.",
     ],
     figures:
       ex.method === "net"
@@ -628,6 +673,81 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
     cost: money(b.cost),
     headline: `${money(b.cost)} per order${b.cheapest ? `; ${b.cheapest.carrier} is cheaper on average` : ""}`,
     steps,
+  };
+}
+
+/** The step that says which zone system the blend uses (UPS zones), how every package got its zone, and why. */
+function zoneSystemStep(ev: ZoneEvidence | null, origins: { code: string; name: string }[], active: string[]): Omit<WalkStep, "n"> {
+  const why = [
+    "Every price and every package count in this blend sits in a zone \"column\" (2 to 8). Both carriers share the same columns so they can be compared for the same customers: one quote ZIP per column, priced on UPS and on USPS.",
+    "The columns are UPS zones. Every UPS package on our invoices says which UPS zone it went to, so UPS packages simply go in that column. USPS labels in the Mango export don't carry a zone, so each one has to be placed in a column.",
+    "A USPS label goes in the UPS zone that our UPS packages from the same warehouse had to the same 3-digit destination ZIP prefix. Zones are set by that prefix, so this is an exact match, and it's possible because Mango's report now includes the destination ZIP. Only when no UPS package went to that prefix does it fall back to the same city, then an estimate by distance, then USPS's own zone, then the state.",
+    "USPS's real zone for each label (from the USPS zone chart and the destination ZIP) is also kept. The table shows how often it agrees with the column the label was placed in. The Carrier choice report prices USPS labels at that real USPS zone.",
+    "The USPS prices themselves are never at a UPS zone: each column's USPS price is USPS's real price to that column's quote ZIP (Step 4), so it's at USPS's zone for that ZIP.",
+  ];
+  if (!ev) return { id: "zone-system", title: "Which zones: UPS or USPS", summary: "The zone columns are UPS zones; USPS labels are placed in them by destination ZIP prefix; each carrier is priced at its own zone for the same ZIP.", why };
+
+  const usps = ev.placed.filter((x) => x.carrier === "USPS" && ZONES.includes(x.zone));
+  const ups = ev.placed.filter((x) => x.carrier !== "USPS" && ZONES.includes(x.zone));
+  const nUsps = usps.reduce((a, x) => a + x.count, 0);
+  const nUps = ups.reduce((a, x) => a + x.count, 0);
+  const by = (src: string) => usps.filter((x) => x.source === src).reduce((a, x) => a + x.count, 0);
+  const real = ev.uspsReal.filter((x) => ZONES.includes(x.zone));
+  const known = real.filter((x) => x.uspsZone != null);
+  const nKnown = known.reduce((a, x) => a + x.count, 0);
+  const same = known.filter((x) => x.uspsZone === x.zone).reduce((a, x) => a + x.count, 0);
+  const off1 = known.filter((x) => Math.abs((x.uspsZone ?? 0) - x.zone) === 1).reduce((a, x) => a + x.count, 0);
+  const rough = by("distance") + by("distance-state");
+  const share = (n: number, d: number) => (d ? `, ${pct(n / d, 0)}` : "");
+
+  const tables: StepTable[] = origins
+    .filter((o) => ev.placed.some((x) => x.origin === o.code))
+    .map((o) => ({
+      title: `${o.name}${active.includes(o.code) ? "" : " (not used for this product)"}`,
+      columns: ["Zone (UPS)", "UPS packages", "USPS labels", ...USPS_PLACEMENT.map((m) => m.column), "USPS zone same", "USPS zone differs", "USPS zone unknown"],
+      rows: ZONES.map((z) => {
+        const at = <T extends { origin: string; zone: number }>(rows: T[]) => rows.filter((x) => x.origin === o.code && x.zone === z);
+        const sum = (rows: { count: number }[]) => rows.reduce((a, x) => a + x.count, 0);
+        const u = at(usps);
+        const r = at(real);
+        const diff = r.filter((x) => x.uspsZone != null && x.uspsZone !== z);
+        const top = [...diff].sort((a, b2) => b2.count - a.count)[0];
+        const nDiff = sum(diff);
+        return [
+          String(z),
+          num(sum(at(ups))),
+          num(sum(u)),
+          ...USPS_PLACEMENT.map((m) => num(sum(u.filter((x) => x.source === m.source)))),
+          num(sum(r.filter((x) => x.uspsZone === z))),
+          nDiff ? `${num(nDiff)} (mostly USPS zone ${top.uspsZone})` : "0",
+          num(sum(r.filter((x) => x.uspsZone == null))),
+        ];
+      }),
+    }));
+
+  const warnings: string[] = [];
+  if (!ev.chart.loaded) warnings.push("No USPS zone chart is uploaded (Settings → USPS zone chart), so USPS's real zones can't be shown or checked.");
+  if (ev.uspsZones && !ev.uspsZones.hasZipColumn) warnings.push("This cost report has no destination ZIP column, so USPS labels were placed by city or distance instead of by ZIP prefix. Import a report that includes destinationzip.");
+  if (nUsps && rough / nUsps > 0.2) warnings.push(`${pct(rough / nUsps, 0)} of USPS labels were placed by an estimate (distance or state) rather than a ZIP or city match, so their zone is less certain.`);
+  if (!real.length && nUsps) warnings.push("This cost report has no per-package detail, so USPS's real zones can't be compared. Reprocess or re-import it.");
+
+  return {
+    id: "zone-system",
+    title: "Which zones: UPS or USPS",
+    summary: `The zone columns are UPS zones. ${num(nUps)} UPS packages use the zone on their invoice; ${num(nUsps)} USPS labels were placed in them, ${pct(nUsps ? by("ups-zip3") / nUsps : 0, 0)} by an exact ZIP-prefix match.${nKnown ? ` ${pct(same / nKnown, 0)} of USPS labels landed in the column matching their real USPS zone.` : ""}`,
+    why,
+    rules: USPS_PLACEMENT.map((m) => ({ text: m.label, state: by(m.source) > 0 ? ("used" as const) : ("skipped" as const), note: `${plural(by(m.source), "label")}${share(by(m.source), nUsps)}` })),
+    figures: [
+      { label: "UPS packages (invoice zone)", value: num(nUps) },
+      { label: "USPS labels placed", value: num(nUsps) },
+      { label: "Placed by ZIP prefix", value: pct(nUsps ? by("ups-zip3") / nUsps : null, 0) },
+      { label: "USPS labels with a real USPS zone", value: `${num(nKnown)} of ${num(real.reduce((a, x) => a + x.count, 0))}` },
+      ...(nKnown ? [{ label: "Real USPS zone = column", value: pct(same / nKnown, 0), note: `${pct(off1 / nKnown, 0)} one zone off` }] : []),
+      ...(ev.uspsZones ? [{ label: "USPS labels with no destination ZIP", value: num(ev.uspsZones.noZip) }] : []),
+      { label: "USPS zone chart", value: ev.chart.loaded ? `effective ${ev.chart.effectiveDate ?? "date unknown"}` : "not uploaded" },
+    ],
+    tables: tables.map((t, i) => (i === tables.length - 1 ? { ...t, note: "Counts cover every package in the cost report (before any channel filter). \"USPS zone same / differs\" compares each label's column with USPS's real zone from the zone chart." } : t)),
+    warnings: warnings.length ? warnings : undefined,
   };
 }
 
