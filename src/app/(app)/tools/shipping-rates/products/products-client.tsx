@@ -26,6 +26,8 @@ import type { RealityCheckView } from "@/lib/shipping/blended-view";
 import type { UspsFee } from "@/lib/shipping/dims";
 import { BlendedCell, BlendedPanel, UspsFeeQuoteNote } from "@/components/shipping/blended-cost";
 import { ModeBadge } from "../quotes/quotes-client";
+import { InfoTip } from "@/components/ui/info-tip";
+import { BLEND_HELP, FORM_HELP, PRODUCTS_HELP as H } from "@/components/shipping/help-text";
 
 type Run = { id: string; mode: string; status: "PENDING" | "RUNNING" | "READY" | "FAILED" | "CANCELLED"; listId: string; total: number; done: number; failed: number; error: string | null; startedBy: string | null; createdAt: string; startedAt: string; finishedAt: string | null };
 type Item = ProductPage["items"][number];
@@ -171,7 +173,7 @@ export function ProductsClient(props: {
       <Card>
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2">
-            Product shipping rates <ModeBadge mode={props.mode} />
+            Product shipping rates<InfoTip label="Product shipping rates" className="ml-0">{H.card}</InfoTip> <ModeBadge mode={props.mode} />
           </CardTitle>
           <CardDescription>
             Every product on {props.listId ? <>Salsify list <span className="font-mono">{props.listId}</span></> : "a Salsify list"} quoted with its real shipping weight and box size: USPS Ground Advantage and UPS Ground (business and home) from each warehouse to zones 2–8, one product at a time.
@@ -217,9 +219,12 @@ export function ProductsClient(props: {
               </div>
             </div>
           ) : props.mayRun ? (
-            <Button onClick={runNow} disabled={busy || !props.canRun}>
-              <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run now"}
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button onClick={runNow} disabled={busy || !props.canRun}>
+                <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run now"}
+              </Button>
+              <InfoTip label="Run now">{H.runNow}</InfoTip>
+            </div>
           ) : null}
           <p className="text-xs text-gray-500">
             {props.schedule ? (
@@ -235,6 +240,7 @@ export function ProductsClient(props: {
             ) : (
               "Scheduled run: off (turn it on in Settings → Products)."
             )}
+            <InfoTip label="Scheduled run">{H.schedule}</InfoTip>
           </p>
           {error && <Alert variant="error">{error}</Alert>}
         </CardContent>
@@ -245,7 +251,9 @@ export function ProductsClient(props: {
           <CardHeader>
             <div className="flex flex-wrap items-end gap-4">
               <div className="w-80">
-                <Label>Run</Label>
+                <Label>
+                  Run<InfoTip label="Run">{H.run}</InfoTip>
+                </Label>
                 <Select value={selected.id} onValueChange={(v) => go({ run: v, page: 1 })}>
                   <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                     <SelectValue />
@@ -261,21 +269,24 @@ export function ProductsClient(props: {
               </div>
               <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 pb-2">
                 <Badge variant={STATUS[selected.status].variant}>{STATUS[selected.status].label}</Badge>
+                <InfoTip label="run status" className="ml-0">{H.status}</InfoTip>
                 <ModeBadge mode={selected.mode} />
                 <span className="tabular-nums">{duration(elapsedMs(selected, now))}</span>
                 {selected.startedBy && <span className="text-xs text-gray-500">by {selected.startedBy}</span>}
               </div>
-              <div className="ml-auto flex flex-wrap gap-2">
-                <a href={`/api/tools/shipping-rates/products/runs/${selected.id}/export?blended=1`} title="One row per product with its blended shipping cost, warehouse split and stock">
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <a href={`/api/tools/shipping-rates/products/runs/${selected.id}/export?blended=1`}>
                   <Button size="sm" variant="outline" type="button">
                     <Download className="h-4 w-4" /> Blended costs CSV
                   </Button>
                 </a>
-                <a href={`/api/tools/shipping-rates/products/runs/${selected.id}/export`} title="Every quote: one row per product, warehouse, zone and service">
+                <InfoTip label="Blended costs CSV" className="ml-0">{H.blendedCsv}</InfoTip>
+                <a href={`/api/tools/shipping-rates/products/runs/${selected.id}/export`}>
                   <Button size="sm" variant="outline" type="button">
                     <Download className="h-4 w-4" /> All quotes CSV
                   </Button>
                 </a>
+                <InfoTip label="All quotes CSV" className="ml-0">{H.quotesCsv}</InfoTip>
               </div>
             </div>
             {selected.error && <Alert variant="error" className="mt-2">{selected.error}</Alert>}
@@ -289,14 +300,18 @@ export function ProductsClient(props: {
               }}
             >
               <div className="w-72">
-                <Label htmlFor="prod-q">Search</Label>
+                <Label htmlFor="prod-q">
+                  Search<InfoTip label="Search">{H.search}</InfoTip>
+                </Label>
                 <Input id="prod-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Part number or name" />
               </div>
               <Button type="submit" variant="outline">
                 <Search className="h-4 w-4" /> Search
               </Button>
               <div className="w-56">
-                <Label>Show</Label>
+                <Label>
+                  Show<InfoTip label="Show">{H.show}</InfoTip>
+                </Label>
                 <Select value={props.query.filter} onValueChange={(v) => go({ filter: v, page: 1 })}>
                   <SelectTrigger>
                     <SelectValue />
@@ -320,20 +335,27 @@ export function ProductsClient(props: {
             <TableWrap>
               <thead>
                 <tr>
-                  <Th rowSpan={2}>Part #</Th>
-                  <Th rowSpan={2}>Name</Th>
-                  <Th rowSpan={2}>Weight · box (in)</Th>
+                  <Th rowSpan={2}>
+                    Part #<InfoTip label="Part #">{H.part}</InfoTip>
+                  </Th>
+                  <Th rowSpan={2}>
+                    Name<InfoTip label="Name">{H.name}</InfoTip>
+                  </Th>
+                  <Th rowSpan={2}>
+                    Weight · box (in)<InfoTip label="Weight · box">{H.weightBox}</InfoTip>
+                  </Th>
                   <Th rowSpan={2} className="text-right">
-                    Billable lb
+                    Billable lb<InfoTip label="Billable lb">{FORM_HELP.billable}</InfoTip>
                     <span className="block normal-case font-normal">UPS / USPS</span>
                   </Th>
-                  <Th rowSpan={2} className="border-l border-gray-200" title="Expected shipping cost per unit across both warehouses and every zone">
-                    Blended cost
+                  <Th rowSpan={2} className="border-l border-gray-200">
+                    Blended cost<InfoTip label="Blended cost">{H.blended}</InfoTip>
                     <span className="block normal-case font-normal">per unit</span>
                   </Th>
                   {busiest.map((o) => (
                     <Th key={o.code} colSpan={2} className="text-center border-l border-gray-200">
                       {o.name} · zone {props.zones[o.code]}
+                      <InfoTip label={`${o.name} · zone ${props.zones[o.code]}`}>{H.busiest}</InfoTip>
                     </Th>
                   ))}
                 </tr>
@@ -404,7 +426,7 @@ export function ProductsClient(props: {
               </div>
             )}
             <p className="text-xs text-gray-500">
-              <strong>Blended cost</strong> is the expected shipping cost per unit: each warehouse&apos;s share of this product&apos;s orders (from its own recent shipments, else where it&apos;s stocked, from Mango) × that warehouse&apos;s usual zone mix × the cheaper carrier for home and business addresses. Hover for the range; click a product for the details.
+              <strong>Blended cost</strong> is the expected shipping cost per unit: each warehouse&apos;s share of this product&apos;s orders (from its own recent shipments, else where it&apos;s stocked, from Mango) × that warehouse&apos;s usual zone mix × the carrier mix (Settings). Hover for the range; click a product for the details.
             </p>
             {busiest.length > 0 && <p className="text-xs text-gray-500">The summary columns show each warehouse&apos;s most-used zone (from the latest cost report): the cheapest price for a home address (USPS vs UPS residential) and for a business address (USPS vs UPS commercial).</p>}
           </CardContent>
@@ -424,17 +446,21 @@ export function ProductsClient(props: {
                 {detail?.item.name ? ` · ${detail.item.name}` : ""}
               </DialogTitle>
               {detail?.data?.blended?.cost != null && (
-                <Button asChild variant="outline" size="sm">
-                  <a href={`/api/tools/shipping-rates/products/items/${detail.item.id}/workbook`} download title="Every input and step behind this blended cost, as live formulas, with a check against the app">
-                    <Download className="h-4 w-4" /> Calculation workbook
-                  </a>
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/tools/shipping-rates/products/items/${detail.item.id}/workbook`} download>
+                      <Download className="h-4 w-4" /> Calculation workbook
+                    </a>
+                  </Button>
+                  <InfoTip label="Calculation workbook" className="ml-0">{H.workbook}</InfoTip>
+                </div>
               )}
             </div>
             <DialogDescription>
               {detail?.data
                 ? `${lb(detail.data.weight)}${detail.data.dims ? `, ${detail.data.dims.length} × ${detail.data.dims.width} × ${detail.data.dims.height} in` : ""}${detail.data.sizeSource === "fallback" ? " (UPC values)" : ""}. Billable: UPS ${detail.data.upsBillable} lb${upsRuleNote(detail.data)}, USPS ${detail.data.uspsBillable} lb. Quoted ${formatDateTime(detail.data.quotedAt)}.`
                 : "Loading…"}
+              {detail?.data && <InfoTip label="weight, box and billable weight">{H.detail}</InfoTip>}
             </DialogDescription>
           </DialogHeader>
           {detail?.error && <Alert variant="error">{detail.error}</Alert>}
@@ -459,8 +485,12 @@ export function ProductsClient(props: {
 function HomeBusinessHeads() {
   return (
     <>
-      <Th className="text-right border-l border-gray-200">Home</Th>
-      <Th className="text-right">Business</Th>
+      <Th className="text-right border-l border-gray-200">
+        Home<InfoTip label="Home">{H.home}</InfoTip>
+      </Th>
+      <Th className="text-right">
+        Business<InfoTip label="Business">{H.business}</InfoTip>
+      </Th>
     </>
   );
 }
@@ -485,7 +515,9 @@ function InventoryCard({ status, canRun, onRun }: { status: InventoryStatus; can
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Mango inventory</CardTitle>
+        <CardTitle>
+          Mango inventory<InfoTip label="Mango inventory">{H.inventory}</InfoTip>
+        </CardTitle>
         <CardDescription>Stock per warehouse and recent shipments for each product, read from Mango&apos;s inventory page. A product&apos;s shipments come mainly from the cost report&apos;s orders; this page adds the newest ones, and its stock helps split orders between Las Vegas and Groveport.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -507,12 +539,16 @@ function InventoryCard({ status, canRun, onRun }: { status: InventoryStatus; can
               {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} {running ? "Reading…" : "Read inventory now"}
             </Button>
           )}
+          {canRun && (
+            <InfoTip label="Read inventory now" className="ml-0">{H.readNow}</InfoTip>
+          )}
         </div>
         {last?.error && <Alert variant="error">{last.error}</Alert>}
         {status.errorSamples.length > 0 && (
           <details className="text-sm text-gray-600">
             <summary className="cursor-pointer">
               {status.withErrors.toLocaleString()} item{status.withErrors === 1 ? "" : "s"} with a read problem (they keep their last good figures)
+              <InfoTip label="read problems">{H.readErrors}</InfoTip>
             </summary>
             <ul className="mt-2 space-y-1">
               {status.errorSamples.map((e) => (
@@ -533,7 +569,13 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
   const day = (iso: string | null) => (iso ? formatDateTime(iso).split(",")[0] : "?");
   const pct = (p: number | null, shipments: number) =>
     p == null ? <span className="text-gray-400">{shipments ? "too few" : "—"}</span> : <span className={cn(Math.abs(p) > 10 ? "font-medium text-amber-700" : "text-gray-500")}>{p > 0 ? "+" : ""}{p}%</span>;
-  const used = (m: RealityCheckView["method"]) => (r.method === m ? <Badge className="ml-1">used</Badge> : null);
+  const used = (m: RealityCheckView["method"]) =>
+    r.method === m ? (
+      <>
+        <Badge className="ml-1">used</Badge>
+        <InfoTip label="used">{H.used}</InfoTip>
+      </>
+    ) : null;
   const days = r.reportFrom && r.reportTo ? Math.max(1, Math.round((Date.parse(r.reportTo) - Date.parse(r.reportFrom)) / 86_400_000) + 1) : null;
   const perMonth = days ? Math.round((r.carrierChoice / days) * 30) : null;
   const name = (code: string) => r.origins.find((o) => o.code === code)?.name ?? code;
@@ -542,8 +584,16 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
-          Reality check: blended method vs what we paid
-          {r.overallPct != null && <Badge variant={r.reliable ? "success" : "warning"}>{r.reliable ? `Within ${r.overallPct}% on average` : `Off by ${r.overallPct}% on average`}</Badge>}
+          <span>
+            Reality check: blended method vs what we paid
+            <InfoTip label="Reality check">{H.reality}</InfoTip>
+          </span>
+          {r.overallPct != null && (
+            <span className="inline-flex items-center">
+              <Badge variant={r.reliable ? "success" : "warning"}>{r.reliable ? `Within ${r.overallPct}% on average` : `Off by ${r.overallPct}% on average`}</Badge>
+              <InfoTip label="the average difference">{H.verdict}</InfoTip>
+            </span>
+          )}
         </CardTitle>
         <CardDescription>
           For the shipments in the cost report ({day(r.reportFrom)} – {day(r.reportTo)}), the blended method&apos;s cost from the rate chart ({r.runMode === "live" ? "live" : "simulated"} quote run of {day(r.runAt)}) compared with the average we actually paid per package, at our actual carrier mix and if everything went on the cheapest carrier. This checks the method, not each product. The badge, the blended costs and the Salsify push use the column marked &quot;used&quot; (Settings → Blended cost method).
@@ -557,13 +607,25 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
         <TableWrap>
           <thead>
             <tr>
-              <Th>Billed weight</Th>
-              <Th className="text-right">Shipments</Th>
-              <Th className="text-right">Paid (avg)</Th>
-              <Th className="text-right">At our carrier mix{used("actual-mix")}</Th>
-              <Th className="text-right">If cheapest carrier{used("cheapest")}</Th>
-              <Th className="text-right" title="What our actual carrier mix cost over the cheapest carrier, for these shipments">
-                Carrier choice cost
+              <Th>
+                Billed weight<InfoTip label="Billed weight">{H.band}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Shipments<InfoTip label="Shipments">{H.bandShipments}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Paid (avg)<InfoTip label="Paid (avg)">{H.paid}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                At our carrier mix<InfoTip label="At our carrier mix">{H.atMix}</InfoTip>
+                {used("actual-mix")}
+              </Th>
+              <Th className="text-right">
+                If cheapest carrier<InfoTip label="If cheapest carrier">{H.ifCheapest}</InfoTip>
+                {used("cheapest")}
+              </Th>
+              <Th className="text-right">
+                Carrier choice cost<InfoTip label="Carrier choice cost">{H.carrierChoice}</InfoTip>
               </Th>
             </tr>
           </thead>
@@ -583,7 +645,9 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
               </Tr>
             ))}
             <Tr className="bg-gray-50 font-medium">
-              <Td colSpan={3}>Average difference from what we paid</Td>
+              <Td colSpan={3}>
+                Average difference from what we paid<InfoTip label="Average difference">{H.avgRow}</InfoTip>
+              </Td>
               <Td className="text-right tabular-nums">{r.actualMixPct == null ? "—" : `${r.actualMixPct}%`}</Td>
               <Td className="text-right tabular-nums">{r.cheapestPct == null ? "—" : `${r.cheapestPct}%`}</Td>
               <Td className="text-right tabular-nums">${r.carrierChoice.toLocaleString()}</Td>
@@ -600,14 +664,16 @@ function RealityCheckCard({ r }: { r: RealityCheckView }) {
                 : "The method is more than 10% off on average. Check the UPS surcharges below and the bands that are off."}
         </p>
         <p className="text-sm text-gray-700">
-          <span className="font-medium">Carrier choice:</span> shipping at our actual mix rather than always on the cheapest carrier cost about ${r.carrierChoice.toLocaleString()} over these {days ?? "?"} days
+          <span className="font-medium">
+            Carrier choice<InfoTip label="Carrier choice">{H.carrierChoice}</InfoTip>:
+          </span> shipping at our actual mix rather than always on the cheapest carrier cost about ${r.carrierChoice.toLocaleString()} over these {days ?? "?"} days
           {perMonth != null && <> (about ${perMonth.toLocaleString()} a month)</>}, at quoted prices. Some of it can&apos;t be avoided: retailer routing guides that require UPS, and packages too large for USPS.{" "}
           <Link href="/tools/shipping-rates/carrier-choice" className="font-medium text-blue-600 hover:underline">
             See the packages and their orders
           </Link>
         </p>
         <p className="text-xs text-gray-500">
-          UPS surcharges:{" "}
+          UPS surcharges<InfoTip label="UPS surcharges" className="ml-0.5">{BLEND_HELP.surcharges}</InfoTip>:{" "}
           {r.surcharge === "off"
             ? "off (UPS is priced at the quote)."
             : r.surcharge === "no-data"
@@ -651,7 +717,9 @@ function PushCard({ status, canRun, onRun }: { status: SalsifyPushStatus; canRun
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Salsify push</CardTitle>
+        <CardTitle>
+          Salsify push<InfoTip label="Salsify push">{H.push}</InfoTip>
+        </CardTitle>
         <CardDescription>
           {status.property ? (
             <>
@@ -672,6 +740,7 @@ function PushCard({ status, canRun, onRun }: { status: SalsifyPushStatus; canRun
                 {" · "}
                 {n(last.written)} written · {n(last.unchanged)} unchanged · {n(last.skipped)} skipped
                 {last.failed > 0 && <span className="text-red-700"> · {n(last.failed)} failed</span>}
+                <InfoTip label="push counts">{H.pushCounts}</InfoTip>
               </span>
               {last.startedBy && <span className="text-xs text-gray-500">by {last.startedBy}</span>}
             </>
@@ -683,12 +752,14 @@ function PushCard({ status, canRun, onRun }: { status: SalsifyPushStatus; canRun
               {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} {running ? "Pushing…" : "Push now"}
             </Button>
           )}
+          {canRun && status.property && <InfoTip label="Push now" className="ml-0">{H.pushNow}</InfoTip>}
         </div>
         {last?.error && <Alert variant="error">{last.error}</Alert>}
         {last && last.problems.length > 0 && (
           <details className="text-sm text-gray-600">
             <summary className="cursor-pointer">
               {n(last.skipped + last.failed)} product{last.skipped + last.failed === 1 ? "" : "s"} not written (skipped or failed)
+              <InfoTip label="products not written">{H.pushProblems}</InfoTip>
             </summary>
             <ul className="mt-2 space-y-1">
               {last.problems.map((p) => (

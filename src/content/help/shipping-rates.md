@@ -70,6 +70,7 @@ Step 12 recalculates every cell with the same formula as the blended cost and wa
 - Choose a **Run**. A new run starts on the schedule set in Settings, or with **Run now** (needs the *run reports & pull data* permission).
 - **Search** by part number or name; **Show** filters the list (for example products whose sizes came from UPC data).
 - **Blended costs CSV** saves one row per product with its blended shipping cost; **All quotes CSV** saves every quote in the run.
+- Click the ⓘ next to any heading, button or column to see what it means. The same explanations are in a product's details and on the Mango inventory, Reality check and Salsify push cards.
 
 ## Blended shipping cost (for ROIs)
 

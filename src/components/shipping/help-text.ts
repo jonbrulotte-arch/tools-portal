@@ -1,7 +1,7 @@
 // Plain-language explanations behind the ⓘ icons on Product quote and the Products tab's product dialog. Client-safe
 // (no server imports), so the thresholds are literals; tests/help-text.test.ts checks they match blended-cost.ts.
 
-export const HELP_THRESHOLDS = { ownShipments: 5, bandShipments: 20, resShareShipments: 50, maxUpsUplift: 0.6, noSurchargeFromLb: 50 };
+export const HELP_THRESHOLDS = { ownShipments: 5, bandShipments: 20, resShareShipments: 50, maxUpsUplift: 0.6, noSurchargeFromLb: 50, realityBand: 20, reliablePct: 10 };
 const T = HELP_THRESHOLDS;
 
 export const FORM_HELP = {
@@ -74,4 +74,43 @@ export const DRILL_HELP = {
   chAvgUps: "Average we paid per UPS package for this channel.",
   chExpedite: "What its customers paid to expedite, per package at this weight.",
   actualBilled: "Actual weight / the weight the carrier billed.",
+};
+
+/** Products tab: run card, product table, inventory, reality check, Salsify push. */
+export const PRODUCTS_HELP = {
+  card: "A run quotes every product on the Salsify list with its real shipping weight and box size: USPS Ground Advantage and UPS Ground (business and home) from each warehouse to zones 2–8, one product at a time. The result is the rate chart the blended costs use.",
+  runNow: "Starts a new run now instead of waiting for the schedule. It takes a while for a long list; you can leave the page and come back.",
+  schedule: "When the next run starts by itself (set in Settings → Products). Runs are skipped while the tool is in simulated mode.",
+  run: "Pick which run's quotes to show. The newest finished (Ready) live run is the one the blended costs, the Salsify push and the reality check use.",
+  status: "Starting / Running: still quoting. Ready: finished. Failed or Cancelled: stopped early; the products quoted before that are still shown.",
+  blendedCsv: "One row per product with its blended shipping cost, range, warehouse split and how it was decided, stock and shipments, ready for an ROI sheet.",
+  quotesCsv: "Every quote in the run: one row per product, warehouse, zone and service.",
+  search: "Find a product by part number or name. Press Enter or Search.",
+  show: "Filter the list: Quoted (has prices), Missing weight/size (Salsify lacks the shipping weight or box size, so it couldn't be quoted) or Failed (the carrier refused or errored).",
+  part: "The product's part number in Salsify. Click a row to see every zone, the blended cost details and the shipments behind it.",
+  name: "The product's name from Salsify.",
+  weightBox: "Shipping weight and box size (length × width × height, inches) from Salsify. UPC: the shipping fields were empty, so retail package values were used. Part UPC: some were. Check those before relying on the price.",
+  blended: "The expected shipping cost of one unit: each warehouse's share of this product's orders × that warehouse's usual zone mix × the carrier mix (Settings). The badge says how the warehouse split was decided. Hover for the range; click for the details.",
+  busiest: "This warehouse's most-used zone in the latest cost report, a quick look at a typical price from there.",
+  home: "The cheaper of USPS and UPS residential to a home address at this zone, with the carrier marked.",
+  business: "The cheaper of USPS and UPS commercial to a business address at this zone, with the carrier marked.",
+  workbook: "Downloads an Excel workbook that works out this blended cost from scratch with live formulas, with a check that it matches the app to the cent.",
+  detail: "The product's shipping weight and box, the weight each carrier charges for (UPS and USPS), and when it was quoted.",
+  inventory: "Stock per warehouse and the newest shipments for each product, read from Mango's inventory page. Stock helps split orders between the warehouses when a product has few shipments of its own.",
+  readNow: "Reads Mango's inventory page again for every product now, instead of waiting for the nightly read.",
+  readErrors: "Products Mango's page couldn't be read for. They keep their last good stock and shipments until the next read works.",
+  reality: `Checks the blended method against what we actually paid: for each weight band in the latest cost report, the average paid per package next to what the method gives from the latest quote run. Within ${T.reliablePct}% on average means it's reliable enough for ROIs.`,
+  verdict: `The average difference, weighted by shipments, for the method marked "used". Within ${T.reliablePct}% is green; more is amber.`,
+  band: "The weight the carrier billed, grouped into bands.",
+  bandShipments: `Packages in the cost report at this weight. Bands with fewer than ${T.realityBand} show "too few" instead of a %.`,
+  paid: "The average we actually paid per package in this band, from the cost report.",
+  atMix: "What the method gives using each warehouse's real UPS/USPS split at this weight, and how far that is from what we paid (amber if over 10%).",
+  ifCheapest: "What the method gives if every package went on the cheaper carrier, and how far that is from what we paid.",
+  used: "The column the blended costs, the badge and the Salsify push use. Managers choose it in Settings → Blended cost method.",
+  carrierChoice: "What our actual carrier mix cost over the cheapest carrier for these shipments, in dollars at quoted prices. Some of it can't be avoided: retailer routing guides that require UPS, and packages too large for USPS.",
+  avgRow: "Each column's average difference from what we paid, weighted by shipments, and the total carrier choice cost.",
+  push: "Writes each product's blended cost to one Salsify property as four values: the cost, a note (OK or the issue with the price), the cheapest carrier and the date pushed.",
+  pushCounts: "Written: the value changed and was saved. Unchanged: Salsify already had it. Skipped: no blended cost to write. Failed: Salsify refused it.",
+  pushNow: "Pushes every product's blended cost to Salsify now, instead of waiting for the schedule.",
+  pushProblems: "The products that weren't written and why: no blended cost yet, or an error from Salsify.",
 };
