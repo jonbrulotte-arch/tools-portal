@@ -192,6 +192,16 @@ describe("SKU walk-through", () => {
     expect(zone.columnHelp![zone.columns.indexOf("By ZIP prefix")]).toContain("3-digit destination ZIP prefix");
   });
 
+  it("every step title, figure and rule has an explanation behind its ⓘ", () => {
+    for (const w of [buildWalkthrough(input({ zoneEvidence: evidence() })), buildWalkthrough(input({}, null))]) {
+      for (const st of w.steps) {
+        expect(st.help, st.id).toBeTruthy();
+        for (const f of st.figures ?? []) expect(f.help, `${st.id}: ${f.label}`).toBeTruthy();
+        for (const r of st.rules ?? []) expect(r.help, `${st.id}: ${r.text}`).toBeTruthy();
+      }
+    }
+  });
+
   it("names why each quote ZIP was chosen", () => {
     const z = zipSourcesFor(origins, { LV: { "2": "11111", "3": "22222", "4": "33333" } }, { LV: { "2": "11111" } }, { LV: { 3: "22222" } }, false);
     expect(z.LV).toMatchObject({ "2": "settings", "3": "report", "4": "distance", "5": "none" });

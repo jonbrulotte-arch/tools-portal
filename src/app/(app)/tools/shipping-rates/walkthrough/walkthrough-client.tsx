@@ -81,11 +81,17 @@ export function WalkthroughClient(props: { mode: string; hasKey: boolean; orgSet
           )}
           <form onSubmit={run} className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="wt-part">Part number (SKU)</Label>
+              <Label htmlFor="wt-part" className="inline-flex items-center">
+                Part number (SKU)
+                <InfoTip label="Part number (SKU)">The part to walk through. Its shipping weight and box size are read from Salsify with your own API key, then it&apos;s quoted live from every warehouse to every zone.</InfoTip>
+              </Label>
               <Input id="wt-part" value={part} onChange={(e) => setPart(e.target.value)} placeholder="e.g. 301111-KH" className="w-56" autoComplete="off" />
             </div>
             <div className="min-w-64 space-y-1.5">
-              <Label>Compare with rate chart</Label>
+              <Label className="inline-flex items-center">
+                Compare with rate chart
+                <InfoTip label="Compare with rate chart">The quote run (rate chart) whose prices are shown next to the live quotes and used as backup when a live quote fails. Its destination ZIPs are used for the live quotes too, so both prices are for the same trip.</InfoTip>
+              </Label>
               <Select value={runId} onValueChange={setRunId}>
                 <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                   <SelectValue placeholder="No quote runs yet" />
@@ -135,7 +141,12 @@ function WalkthroughView({ w }: { w: Walkthrough }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">Blended cost</p>
+            <p className="inline-flex items-center text-xs font-medium uppercase tracking-wider text-gray-500">
+              Blended cost
+              <InfoTip label="Blended cost">
+                The expected shipping cost of one order of this product: prices from each warehouse to each zone, weighted by where its orders really go, mixed between USPS and UPS the way they&apos;re really shipped, plus UPS surcharges, less what customers paid to expedite. The steps below show every part.
+              </InfoTip>
+            </p>
             <p className="text-3xl font-semibold text-gray-900">{w.cost ?? "—"}</p>
             <p className="text-sm text-gray-600">{w.headline}</p>
           </div>
@@ -170,6 +181,7 @@ function StepCard({ step: s }: { step: WalkStep }) {
         <CardTitle className="flex items-center gap-3">
           <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">{s.n}</span>
           {s.title}
+          {s.help ? <InfoTip label={s.title}>{s.help}</InfoTip> : null}
         </CardTitle>
         <CardDescription className="text-sm font-medium text-gray-900">{s.summary}</CardDescription>
       </CardHeader>
@@ -182,7 +194,10 @@ function StepCard({ step: s }: { step: WalkStep }) {
 
         {s.rules && (
           <div>
-            <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-gray-500">Rules, in the order they&apos;re tried</p>
+            <p className="mb-1.5 inline-flex items-center text-xs font-medium uppercase tracking-wider text-gray-500">
+              Rules, in the order they&apos;re tried
+              <InfoTip label="Rules">The tool tries these in order. A green tick marks a rule that was used; a grey dash one that was checked and didn&apos;t apply; an empty circle one that wasn&apos;t needed because an earlier rule decided.</InfoTip>
+            </p>
             <ol className="space-y-1.5">
               {s.rules.map((r, i) => {
                 const { icon: Icon, cls, label } = RULE_ICON[r.state];
@@ -192,6 +207,7 @@ function StepCard({ step: s }: { step: WalkStep }) {
                     <span>
                       {i + 1}. {r.text}
                       {r.note ? <span className="font-normal text-gray-500"> ({r.note})</span> : null}
+                      {r.help ? <InfoTip label={`Rule ${i + 1}`}>{r.help}</InfoTip> : null}
                       {r.state === "used" ? <Badge variant="success" className="ml-2">Used</Badge> : null}
                     </span>
                   </li>
@@ -205,7 +221,10 @@ function StepCard({ step: s }: { step: WalkStep }) {
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {s.figures.map((f) => (
               <div key={f.label} className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                <dt className="text-xs text-gray-500">{f.label}</dt>
+                <dt className="inline-flex items-center text-xs text-gray-500">
+                  {f.label}
+                  {f.help ? <InfoTip label={f.label}>{f.help}</InfoTip> : null}
+                </dt>
                 <dd className="text-sm font-semibold text-gray-900">{f.value}</dd>
                 {f.note && <dd className="text-xs text-gray-500">{f.note}</dd>}
               </div>
@@ -215,7 +234,10 @@ function StepCard({ step: s }: { step: WalkStep }) {
 
         {s.formula && s.formula.length > 0 && (
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
-            <p className="mb-1 text-xs font-medium uppercase tracking-wider text-gray-500">The working</p>
+            <p className="mb-1 inline-flex items-center text-xs font-medium uppercase tracking-wider text-gray-500">
+              The working
+              <InfoTip label="The working">The formulas this step uses, then the same arithmetic with this product&apos;s real numbers, so each figure can be checked by hand.</InfoTip>
+            </p>
             <ul className="space-y-1 font-mono text-xs text-gray-800">
               {s.formula.map((f, i) => (
                 <li key={i}>{f}</li>
@@ -267,7 +289,10 @@ function StepCard({ step: s }: { step: WalkStep }) {
 
         {s.result && (
           <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
-            <p className="text-xs font-medium uppercase tracking-wider text-blue-700">Result</p>
+            <p className="inline-flex items-center text-xs font-medium uppercase tracking-wider text-blue-700">
+              Result
+              <InfoTip label="Result">The blended cost per order: the carrier cost from the weighted average, less what customers paid to expedite (never below $0).</InfoTip>
+            </p>
             <p className="text-2xl font-semibold text-blue-900">{s.result}</p>
           </div>
         )}

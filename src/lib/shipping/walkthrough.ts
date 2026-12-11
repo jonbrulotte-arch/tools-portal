@@ -35,15 +35,17 @@ import { upsTier, weightLabel, ZONES } from "@/lib/shipping/weights";
 // figure is formatted here, so the page only lays the steps out. The cell table is recomputed with the same
 // `cellCost` the blend uses and checked against the blend's own cells, so the walk-through can't drift from it.
 
-export type Figure = { label: string; value: string; note?: string };
+export type Figure = { label: string; value: string; note?: string; help?: string | null };
 /** `columnHelp`: a plain-language explanation per column (same order as `columns`), shown behind an ⓘ on the header. */
 export type StepTable = { title?: string; columns: string[]; columnHelp?: (string | null)[]; rows: string[][]; note?: string; highlight?: number[] };
 /** A rule in the order it's tried: "used" is the one that decided, "skipped" ones didn't apply, "later" weren't reached. */
-export type Rule = { text: string; state: "used" | "skipped" | "later"; note?: string };
+export type Rule = { text: string; state: "used" | "skipped" | "later"; note?: string; help?: string | null };
 export type WalkStep = {
   id: string;
   n: number;
   title: string;
+  /** What the step is for, behind an ⓘ next to its title. */
+  help?: string | null;
   /** One-sentence answer for the step. */
   summary: string;
   /** Plain-language reasoning, one paragraph per entry. */
@@ -357,7 +359,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
       summary: "No blended cost: there's no processed Mango cost report yet.",
       why: ["The blend weighs these prices by where orders really go (which warehouse, which zone, homes or businesses, which carrier). All of that comes from a Mango cost report. Upload one under Cost reports, then run the walk-through again."],
     });
-    return { partNumber: input.partNumber, name: product.name, mode: quote.mode, quotedAt: input.quotedAt, cost: null, headline: "No blended cost yet", steps: withColumnHelp(steps) };
+    return { partNumber: input.partNumber, name: product.name, mode: quote.mode, quotedAt: input.quotedAt, cost: null, headline: "No blended cost yet", steps: withHelp(steps) };
   }
 
   // 6. Warehouse split
@@ -735,7 +737,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
     quotedAt: input.quotedAt,
     cost: money(b.cost),
     headline: `${money(b.cost)} per order${b.cheapest ? `; ${b.cheapest.carrier} is cheaper on average` : ""}`,
-    steps: withColumnHelp(steps),
+    steps: withHelp(steps),
   };
 }
 
@@ -849,8 +851,108 @@ export function columnHelpFor(stepId: string, column: string): string | null {
   return (column.includes(" ") ? own[last] : undefined) ?? null;
 }
 
-function withColumnHelp(steps: WalkStep[]): WalkStep[] {
-  return steps.map((st) => (st.tables ? { ...st, tables: st.tables.map((t) => ({ ...t, columnHelp: t.columns.map((c) => columnHelpFor(st.id, c)) })) } : st));
+/** What each step is for (the ⓘ next to its title). */
+const STEP_HELP: Record<string, string> = {
+  product: "The two facts everything else is built on: the packed weight and the box size, read from Salsify.",
+  billable: "Carriers charge by the bigger of real weight and dimensional (size) weight. This step works out the weight each carrier really bills, which picks the rate-chart price and the weight bands used later.",
+  "usps-fee": "USPS charges extra for long or large boxes. This step works out whether this box pays it, and makes sure it's counted once: live quotes include it, chart prices don't.",
+  zips: "Prices depend on distance. The tool quotes one representative destination ZIP per zone from each warehouse; this step shows which ZIP and why.",
+  quotes: "The three prices per warehouse and zone (USPS, UPS business, UPS home): live quotes today, with the rate chart as backup, and how the live USPS quote relates to the chart.",
+  "no-blend": "Without a processed cost report there's no history of where orders go, so prices can't be weighted into a blended cost.",
+  warehouses: "Each warehouse is a different distance from customers, so the blend first decides what share of this product's orders each warehouse ships.",
+  "zone-system": "Explains which zone system the zone columns use (UPS zones), how each UPS package and USPS label got its zone, and how often USPS's own zone agrees.",
+  zones: "How far orders travel: each warehouse's share of packages per zone, which sets how much each zone's price counts.",
+  residential: "UPS charges more to deliver to homes. This step sets the home vs business share used to blend the two UPS prices.",
+  carrier: "Decides how much of each order is priced at USPS vs UPS: the way the warehouse really ships packages like this one, or the cheaper carrier.",
+  surcharges: "UPS invoices add charges a quote can't see. This step measures them from what we really paid and raises UPS prices by that ratio.",
+  cells: "Combines the prices and shares from the steps above into one expected cost per warehouse and zone, with a worked example.",
+  average: "Averages the warehouse/zone costs, each weighted by how many orders it represents, into one carrier cost per order.",
+  expedited: "Some customers pay to expedite. With the default setting that money offsets our cost, so it comes off here.",
+  result: "The final blended shipping cost per order for this product.",
+};
+
+/** Explanations for the summary figures, per step id ("*" shared). */
+const FIGURE_HELP: Record<string, Record<string, string>> = {
+  "*": {},
+  product: {
+    "Part number": "The SKU looked up in Salsify.",
+    Name: "The product name in Salsify.",
+    "Shipping weight": "The packed shipping weight in Salsify, in pounds.",
+    "Box (L × W × H)": "The shipping box size in Salsify, in inches. Used for dimensional weight and the USPS nonstandard fee.",
+    Source: "Which Salsify fields the weight and size came from: the shipping fields, or the UPC (retail package) fields as a fallback.",
+  },
+  billable: {
+    "UPS billable": "The weight UPS charges: the bigger of the real weight (rounded up to a pound) and the size weight (length × width × height ÷ 139). What UPS's quote said it billed wins when it says.",
+    "USPS billable": "The weight USPS charges: the real weight, or the size weight (÷ 166) for boxes over 1 cubic foot when that's bigger. Ounce steps under 1 lb.",
+    "Band for the carrier split": "The weight band used to look up how often the warehouse ships packages like this USPS vs UPS (from the USPS billable weight).",
+    "Band for UPS surcharges": "The weight band used for the UPS surcharge ratio (from the UPS billable weight, the weight UPS charges at).",
+  },
+  "usps-fee": {
+    "Longest side": "The box's longest side. Over 22\" or 30\" triggers a USPS length fee.",
+    Volume: "Length × width × height (exact sides). Over 3,456 in³ (2 cubic feet) triggers the USPS volume fee.",
+    "Fee for this box": "The USPS nonstandard fee this box pays under Settings (0 when switched off or the box is small enough).",
+    "USPS prices from live quotes": "USPS prices that came from Endicia live quotes. These already include the fee.",
+    "USPS prices from the rate chart": "USPS prices that had to come from the chart because a live quote failed. The fee is added to these.",
+  },
+  quotes: {
+    "USPS nonstandard fee": "What USPS charges this box for its size, which Endicia's live quote includes and the weight-only chart doesn't.",
+    "Live USPS = chart + fee": "Live USPS quotes that equal the chart price plus the fee, within 5¢: the gap is fully explained by the fee.",
+    "Live USPS = chart": "Live USPS quotes that equal the chart price within 5¢.",
+    "USPS other difference (avg.)": "Average of live − chart − fee across zones: a real change in USPS's rates since the chart was built.",
+    "UPS live − chart (avg.)": "Average of UPS live − chart across zones: a real change in UPS's rates since the chart was built.",
+  },
+  average: {
+    "Carrier cost": "The weighted average of every warehouse/zone cost, before what customers paid to expedite comes off.",
+    Coverage: "The share of the weighting that had a price. Under 80% the cost is flagged incomplete.",
+    "Cheapest cell": "The lowest single warehouse/zone cost: the best case for one order.",
+    "Most expensive cell": "The highest single warehouse/zone cost: the worst case for one order.",
+    "Cheaper carrier on average": "USPS vs UPS (home/business blend with surcharges), each averaged over the same orders. Shows which carrier is cheaper for this product overall.",
+  },
+  expedited: {
+    "Credit per order": "What customers paid to expedite, spread over every order, taken off the carrier cost.",
+    From: "The product's own orders and what their customers paid in all.",
+  },
+  "zone-system": {
+    "UPS packages (invoice zone)": "Prepaid UPS Ground packages in the cost report. Each uses the zone printed on its UPS invoice.",
+    "USPS labels placed": "USPS Ground Advantage labels placed in a UPS zone column (they carry no zone of their own).",
+    "Placed by ZIP prefix": "Share of USPS labels placed by an exact 3-digit destination ZIP prefix match with our UPS packages.",
+    "USPS labels with a real USPS zone": "Labels whose real USPS zone is known from the USPS zone chart and their destination ZIP.",
+    "Real USPS zone = column": "Of those, the share placed in the column matching their real USPS zone; \"one zone off\" counts those a single zone away.",
+    "USPS labels with no destination ZIP": "Labels the cost report had no destination ZIP for, so they couldn't be matched by prefix or zoned with USPS's chart.",
+    "USPS zone chart": "The uploaded USPS zone chart (Settings) used to find each label's real USPS zone.",
+  },
+};
+
+/** Explanations for each rule in a step's rule list, by position. */
+const RULE_HELP: Record<string, string[]> = {
+  warehouses: [
+    `Best evidence: where this product really shipped from. Needs at least ${MIN_OWN_SHIPMENTS} shipments we paid for, so a couple of odd orders can't decide it.`,
+    "With too few shipments, stock decides: if only one warehouse has it, that warehouse ships every order.",
+    "If both have stock, the one holding most usually ships it, so it gets 100%. With equal stock, the company-wide split is used.",
+    "With no stock anywhere but a few shipments, those few shipments set the split.",
+    "With no product data at all, the share of all packages each warehouse shipped in the cost report.",
+  ],
+  carrier: [
+    `The product's own USPS vs UPS shipments we paid for, when there are at least ${MIN_OWN_SHIPMENTS}.`,
+    `How this warehouse shipped all packages in the product's weight band, when it has at least ${MIN_BAND_MIX_SHIPMENTS}.`,
+    `How every warehouse together shipped that weight band, when there are at least ${MIN_BAND_MIX_SHIPMENTS}.`,
+    "With no history at this weight, each order is priced at the cheaper carrier.",
+  ],
+};
+
+function withHelp(steps: WalkStep[]): WalkStep[] {
+  const placement = USPS_PLACEMENT.map((m) => COLUMN_HELP["zone-system"][m.column] ?? null);
+  return steps.map((st) => {
+    const figHelp = { ...FIGURE_HELP["*"], ...FIGURE_HELP[st.id] };
+    const ruleHelp = st.id === "zone-system" ? placement : RULE_HELP[st.id];
+    return {
+      ...st,
+      help: st.help ?? STEP_HELP[st.id] ?? null,
+      ...(st.tables ? { tables: st.tables.map((t) => ({ ...t, columnHelp: t.columns.map((c) => columnHelpFor(st.id, c)) })) } : {}),
+      ...(st.figures ? { figures: st.figures.map((f) => ({ ...f, help: f.help ?? figHelp[f.label] ?? null })) } : {}),
+      ...(st.rules ? { rules: st.rules.map((r, i) => ({ ...r, help: r.help ?? ruleHelp?.[i] ?? null })) } : {}),
+    };
+  });
 }
 
 /** The step that says which zone system the blend uses (UPS zones), how every package got its zone, and why. */
