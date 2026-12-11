@@ -51,7 +51,7 @@ The steps are:
 14. what customers paid to expedite;
 15. the blended cost.
 
-**Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in.
+Click the ⓘ next to a column heading to see what it counts. **Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in.
 
 **Live quotes vs the chart (Step 5).** For each zone, the Endicia live USPS quote is broken into the USPS chart price, the USPS nonstandard fee and any other difference. Endicia prices the real box, so its quote includes the fee; the chart is priced by weight only, so it doesn't. A long box (over 30") is therefore $10.00 above the chart in every zone. The blend uses the live quote as it is, and adds the fee only to a chart price used when a live quote failed. UPS live and chart prices are shown side by side the same way.
 
@@ -85,7 +85,7 @@ Many products ship from either Las Vegas or Groveport, and the cost depends on w
 
   Either way, UPS home and business prices are weighted by how many of that warehouse's UPS shipments go to homes. UPS prices also include the warehouse's usual surcharges (additional handling, delivery area and so on) when that's turned on.
 
-The cell shows the warehouse split (for example *LV 21% · GV 79%*) and a badge for how it was decided. Hover for the **range**: the nearest zone (cheapest) to the furthest (dearest).
+The cell shows the warehouse split (for example *LV 21% · GV 79%*) and a badge for how it was decided. Hover for the **range**: the nearest zone (cheapest) to the furthest (most expensive).
 
 Click a product to see the details: the cost, the range, how the split was decided, which carrier mix and UPS surcharges were used, stock and shipments per warehouse, and the price and share of orders for each warehouse and zone.
 

@@ -181,6 +181,17 @@ describe("SKU walk-through", () => {
     expect(plain.tables![0].rows.find((r) => r[0] === "2")![3]).toBe("$0.00");
   });
 
+  it("every table column has a plain-language explanation behind its ⓘ", () => {
+    const w = buildWalkthrough(input({ zoneEvidence: evidence() }));
+    for (const st of w.steps)
+      for (const t of st.tables ?? []) {
+        expect(t.columnHelp).toHaveLength(t.columns.length);
+        t.columns.forEach((c, i) => expect(t.columnHelp![i], `${st.id}: ${c}`).toBeTruthy());
+      }
+    const zone = w.steps.find((s) => s.id === "zone-system")!.tables![0];
+    expect(zone.columnHelp![zone.columns.indexOf("By ZIP prefix")]).toContain("3-digit destination ZIP prefix");
+  });
+
   it("names why each quote ZIP was chosen", () => {
     const z = zipSourcesFor(origins, { LV: { "2": "11111", "3": "22222", "4": "33333" } }, { LV: { "2": "11111" } }, { LV: { 3: "22222" } }, false);
     expect(z.LV).toMatchObject({ "2": "settings", "3": "report", "4": "distance", "5": "none" });

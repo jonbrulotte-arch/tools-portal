@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableWrap, Td, Th, Tr } from "@/components/ui/table";
+import { InfoTip } from "@/components/ui/info-tip";
 import { apiFetch } from "@/lib/client-fetch";
 import { cn } from "@/lib/utils";
 import type { Rule, WalkStep, Walkthrough } from "@/lib/shipping/walkthrough";
@@ -231,7 +232,10 @@ function StepCard({ step: s }: { step: WalkStep }) {
                 <tr>
                   {t.columns.map((c, i) => (
                     <Th key={i} className="px-3 py-2">
-                      {c}
+                      <span className="inline-flex items-center">
+                        {c}
+                        {t.columnHelp?.[i] ? <InfoTip label={c}>{t.columnHelp[i]}</InfoTip> : null}
+                      </span>
                     </Th>
                   ))}
                 </tr>

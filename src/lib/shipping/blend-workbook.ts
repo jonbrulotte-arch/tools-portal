@@ -518,7 +518,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   const appCell = line("Blended cost shown in the app", b.cost, MONEY, "As the app worked it out when this file was made.", "in");
   line("Check", f(`IF(ABS(${blendCell}-${appCell})<0.005,"Matches the app","Differs from the app by "&TEXT(${blendCell}-${appCell},"$0.00"))`), undefined, "If this ever differs, the workbook and the app disagree on a step: please report it.");
   line("Range: nearest zone", f(`MAX(0,ROUND(MIN(${priceRange})-${creditCell},2))`), MONEY, "The cheapest cell, less the expedited credit.");
-  line("Range: furthest zone", f(`MAX(0,ROUND(MAX(${priceRange})-${creditCell},2))`), MONEY, "The dearest cell, less the expedited credit.");
+  line("Range: furthest zone", f(`MAX(0,ROUND(MAX(${priceRange})-${creditCell},2))`), MONEY, "The most expensive cell, less the expedited credit.");
   line("Coverage", f(coverageAt), PCT, "Share of the weighting with a price. Under 80% the app flags the cost as incomplete.");
   r++;
   section(su, r++, "Product", 3);
