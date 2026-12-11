@@ -20,3 +20,9 @@ export const productQuoteSchema = z
     const given = [b.length, b.width, b.height].filter((v) => v != null).length;
     if (given > 0 && given < 3) ctx.addIssue({ code: "custom", path: ["length"], message: "Enter all three dimensions, or none" });
   });
+
+/** SKU walk-through: a part looked up in Salsify, quoted live from every warehouse and explained step by step. */
+export const walkthroughSchema = z.object({
+  partNumber: z.string().min(1, "Enter a part number").max(100),
+  runId: z.string().max(40).nullable().optional(),
+});

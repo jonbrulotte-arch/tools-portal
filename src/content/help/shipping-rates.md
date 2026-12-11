@@ -26,6 +26,32 @@ Quote one product from both warehouses to every zone.
 3. Choose the warehouses and a rate chart (quote run) to compare with, then click **Get quotes**.
 4. The result shows each zone's live quote, the chart price and the difference. **Export CSV** saves it.
 
+## SKU walk-through
+
+Use **SKU walk-through** to see exactly how a product's blended cost is worked out. It's for checking the method, not for quoting in bulk.
+
+1. Type the **Part number** and choose the rate chart to compare with, then click **Walk through**. The tool looks the part up in Salsify, quotes it live from both warehouses to every zone and reads its stock and shipments from Mango. These are the same steps as **Product quote**, so the cost is the same figure.
+2. The result starts with the blended cost and a list of the steps. Each step gives the answer first, then the reasoning in plain language, the rules it tried (the one that decided is ticked), the working with the real numbers, and the tables behind it.
+
+The steps are:
+
+1. the product's weight and box;
+2. the billable weight on each carrier;
+3. the USPS nonstandard fee;
+4. the destination ZIP for each zone;
+5. live quotes and the chart backup;
+6. which warehouse ships it;
+7. the zone mix;
+8. homes vs businesses;
+9. which carrier gets each order;
+10. UPS surcharges;
+11. the cost of every warehouse and zone (with a worked example);
+12. the weighted average;
+13. what customers paid to expedite;
+14. the blended cost.
+
+**Print** gives a copy for review. You need your own Salsify API key in **My Profile**. A part with no shipping weight in Salsify can't be walked through; use **Product quote** to type one in. Step 11 recalculates every cell with the same formula as the blended cost and warns if any cell differs.
+
 ## Products
 
 **Products** lists every product on the company's Salsify product list with its rates: USPS Ground Advantage and UPS Ground (home and business) from each warehouse to each zone, with the cheaper carrier marked.

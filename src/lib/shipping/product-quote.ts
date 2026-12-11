@@ -116,6 +116,8 @@ export function billedBy(bySize: ReturnType<typeof billable>, rows: Pick<Product
   return { ...bySize, ups, upsTier: ups, upsFrom: "ups" as const, upsBySize: bySize.ups };
 }
 
+export type ProductBillable = ReturnType<typeof billedBy>;
+
 export async function quoteProduct(s: ShippingRatesSettings, input: ProductQuoteInput) {
   const ctx = await prepareQuoteContext(s, input.runId);
   const { billable: b, rows, uspsFee } = await quoteProductWith(ctx, s, input).finally(() => flushApiUsage());

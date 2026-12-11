@@ -11,6 +11,7 @@ export function ToolNav({ canManageSettings }: { canManageSettings: boolean }) {
   const items = [
     { href: BASE, label: "Analysis", exact: true },
     { href: `${BASE}/product`, label: "Product quote" },
+    { href: `${BASE}/walkthrough`, label: "SKU walk-through" },
     { href: `${BASE}/products`, label: "Products" },
     { href: `${BASE}/carrier-choice`, label: "Carrier choice" },
     { href: `${BASE}/reports`, label: "Cost reports" },
