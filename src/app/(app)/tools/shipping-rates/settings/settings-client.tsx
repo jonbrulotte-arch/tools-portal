@@ -18,6 +18,7 @@ import { apiFetch } from "@/lib/client-fetch";
 import { cn } from "@/lib/utils";
 import { ZONES } from "@/lib/shipping/weights";
 import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
+import { USPS_NONSTANDARD_DEFAULTS } from "@/lib/shipping/dims";
 import { Switch } from "@/components/ui/switch";
 import { ChannelChecklist, ChannelPicker } from "@/components/shipping/channel-picker";
 import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
@@ -188,6 +189,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
   const [invPart, setInvPart] = useState("");
   const [salsifyPush, setSalsifyPush] = useState(initial.salsifyPush);
   const [blend, setBlend] = useState(initial.blend);
+  const nonstandard = { ...USPS_NONSTANDARD_DEFAULTS, ...blend.uspsNonstandard };
   const [businessChannels, setBusinessChannels] = useState(initial.businessChannels);
   const [pushPart, setPushPart] = useState("");
   /** After a test: why "Write this one product" would fail ("" = ready), or null before any test. */
@@ -755,6 +757,36 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Warranty boxes are in the cost report but not in Mango&apos;s orders or inventory pages, so they can&apos;t be tied to a product. This only decides whether they count in each warehouse&apos;s zone mix, carrier mix and UPS surcharges (and the reality check). Re-import the cost report for older reports to know which boxes are warranty.
           </p>
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <Switch checked={nonstandard.enabled} onCheckedChange={(v) => setBlend({ ...blend, uspsNonstandard: { ...nonstandard, enabled: v } })} />
+            Add USPS nonstandard fees to USPS prices
+          </label>
+          <p className="-mt-2 max-w-3xl text-xs text-gray-500">
+            USPS Ground Advantage charges extra for long or large boxes. From each product&apos;s box size (Salsify), one length fee is added (longest side over 22&quot; up to 30&quot;, or over 30&quot;), plus a volume fee over 2 cubic feet (3,456 in³). It&apos;s added to every USPS price before the carriers are compared. Takes effect on existing Products runs without re-quoting.
+          </p>
+          <div className="grid max-w-2xl gap-3 sm:grid-cols-3">
+            {(
+              [
+                ["length22", "Over 22\" up to 30\" ($)"],
+                ["length30", "Over 30\" ($)"],
+                ["volume", "Over 2 cubic feet ($)"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key}>
+                <Label htmlFor={`usps-fee-${key}`}>{label}</Label>
+                <Input
+                  id={`usps-fee-${key}`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={nonstandard[key]}
+                  disabled={!nonstandard.enabled}
+                  onChange={(e) => setBlend({ ...blend, uspsNonstandard: { ...nonstandard, [key]: Number(e.target.value) } })}
+                />
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
 

@@ -6,6 +6,9 @@ import { upsTier, uspsTier } from "@/lib/shipping/weights";
 
 export type Dims = { length: number; width: number; height: number };
 
+/** USPS nonstandard fee amounts (dollars) used until Settings say otherwise. */
+export const USPS_NONSTANDARD_DEFAULTS = { enabled: true, length22: 4.5, length30: 10, volume: 21 };
+
 export const UPS_DIM_DIVISOR = 139;
 export const USPS_DIM_DIVISOR = 166;
 export const USPS_DIM_MIN_CUBIC_IN = 1728;
@@ -30,4 +33,36 @@ export function billable(weight: number, d: Dims | null) {
   const ups = Math.max(upsTier(weight), upsDim ?? 0);
   const usps = uspsDim != null && uspsDim > weight ? uspsDim : weight;
   return { ups, usps, upsDim, uspsDim, upsTier: upsTier(ups), uspsTier: uspsTier(usps) };
+}
+
+/** USPS Ground Advantage nonstandard thresholds: longest side (in.) and volume (in³, 2 cubic feet). */
+export const USPS_NONSTANDARD_LENGTH_IN = 22;
+export const USPS_NONSTANDARD_LONG_IN = 30;
+export const USPS_NONSTANDARD_VOLUME_CUBIC_IN = 3456;
+
+export type UspsFeeKind = "length22" | "length30" | "volume";
+export type UspsFee = { total: number; parts: { kind: UspsFeeKind; amount: number }[]; longest: number | null; volume: number | null };
+
+/**
+ * USPS Ground Advantage nonstandard fees from a package's size: one length fee (longest side over 22" up to 30", or
+ * over 30") plus a volume fee over 2 cubic feet. Exact sides, not rounded. Off or no size gives none.
+ */
+export function uspsNonstandardFee(d: Dims | null | undefined, cfg: { enabled: boolean; length22: number; length30: number; volume: number } | null | undefined): UspsFee {
+  if (!d || !(d.length > 0 && d.width > 0 && d.height > 0)) return { total: 0, parts: [], longest: null, volume: null };
+  const longest = Math.max(d.length, d.width, d.height);
+  const volume = Math.round(d.length * d.width * d.height * 100) / 100;
+  if (!cfg?.enabled) return { total: 0, parts: [], longest, volume };
+  const parts: UspsFee["parts"] = [];
+  if (longest > USPS_NONSTANDARD_LONG_IN) parts.push({ kind: "length30", amount: cfg.length30 });
+  else if (longest > USPS_NONSTANDARD_LENGTH_IN) parts.push({ kind: "length22", amount: cfg.length22 });
+  if (volume > USPS_NONSTANDARD_VOLUME_CUBIC_IN) parts.push({ kind: "volume", amount: cfg.volume });
+  const kept = parts.filter((p) => p.amount > 0);
+  return { total: Math.round(kept.reduce((a, p) => a + p.amount, 0) * 100) / 100, parts: kept, longest, volume };
+}
+
+type Num = { toString(): string } | number | null | undefined;
+/** A stored item's box (Prisma decimals), or null when a side is missing. */
+export function storedDims(i: { length: Num; width: Num; height: Num }): Dims | null {
+  if (i.length == null || i.width == null || i.height == null) return null;
+  return { length: Number(i.length), width: Number(i.width), height: Number(i.height) };
 }

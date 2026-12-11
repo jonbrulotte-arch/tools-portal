@@ -6,11 +6,17 @@ import { Alert } from "@/components/ui/alert";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { BlendDetail, BlendSummary } from "@/lib/shipping/blended-view";
+import type { UspsFee, UspsFeeKind } from "@/lib/shipping/dims";
 import { pendingAsOurs } from "@/lib/shipping/carrier-labels";
 import { BlendShipmentsDrill } from "@/components/shipping/blend-shipments";
 
 const money = (v: number | null) => (v == null ? "—" : `$${v.toFixed(2)}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const FEE_LABEL: Record<UspsFeeKind, (f: UspsFee) => string> = {
+  length22: (f) => `longest side ${f.longest}" is over 22"`,
+  length30: (f) => `longest side ${f.longest}" is over 30"`,
+  volume: (f) => `${Math.round(f.volume ?? 0).toLocaleString()} in³ is over 2 cubic feet`,
+};
 const BASIS_BADGE: Record<string, { label: string; variant: "success" | "secondary" | "warning" | "default" }> = {
   shipments: { label: "Own shipments", variant: "success" },
   "few-shipments": { label: "Few shipments", variant: "warning" },
@@ -105,6 +111,11 @@ export function BlendedPanel({ b, origins, showCells = true }: { b: BlendDetail;
             .join(", ")}`}
         .
       </p>
+      {b.uspsFee && b.uspsFee.total > 0 && (
+        <p className="text-sm text-gray-700">
+          USPS nonstandard fee: +{money(b.uspsFee.total)} on every USPS price ({b.uspsFee.parts.map((p) => FEE_LABEL[p.kind](b.uspsFee!)).join(", ")}).
+        </p>
+      )}
       {b.understates && (
         <Alert variant="warning">
           Simple version: this product is assumed to ship every order from one warehouse, including to customers the other warehouse usually serves. This estimate uses that warehouse&apos;s usual zone mix, so it may be low.

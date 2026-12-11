@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
-import { getSetting } from "@/lib/settings";
+import { getSetting, USPS_NONSTANDARD_DEFAULTS } from "@/lib/settings";
+import { uspsNonstandardFee, USPS_NONSTANDARD_LENGTH_IN, USPS_NONSTANDARD_LONG_IN, USPS_NONSTANDARD_VOLUME_CUBIC_IN } from "@/lib/shipping/dims";
 import { loadProductItem } from "@/lib/shipping/product-rates-view";
 import { blendContext } from "@/lib/shipping/blended-view";
 import { bandIndex, channelPaidDetail, MAX_UPS_UPLIFT, MIN_BAND_MIX_SHIPMENTS, MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE, MIN_OWN_SHIPMENTS, NO_UPS_SURCHARGE_FROM_LB, WEIGHT_BANDS } from "@/lib/shipping/blended-cost";
@@ -314,6 +315,30 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   r++;
   note(ip, r++, `Residential share: the warehouse's UPS packages to homes ÷ its UPS packages (zones 2–8, ${period}), when it has ${MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE} or more; otherwise the company's. A warehouse with no packages in the report gets 50%.${filterNote}`);
   note(ip, r++, "USPS share used and UPS surcharge ratio: worked out on the Carrier mix & surcharges tab, from the package counts and UPS charges at this product's weight.");
+  r++;
+
+  // USPS nonstandard fees: one length fee (over 22" up to 30", or over 30") plus a volume fee over 2 cubic feet
+  section(ip, r++, "4. USPS nonstandard fees, added to every USPS price (Settings → Blended cost method)", 11);
+  const fees = { ...USPS_NONSTANDARD_DEFAULTS, ...mix.blend.uspsNonstandard };
+  const box = uspsNonstandardFee(item.dims, { ...fees, enabled: true });
+  const feeRow = (label: string, v: ExcelJS.CellValue | F, fmt: string, how: string) => {
+    put(ip, r, [label, v], [undefined, fmt]);
+    note(ip, r, how, 3);
+    return r++;
+  };
+  const longRow = feeRow("Longest side (in.)", box.longest ?? "", "0.00", "From the box size.");
+  const volRow = feeRow("Volume (in³)", box.volume ?? "", "#,##0.00", "Length × width × height, not rounded.");
+  const onRow = feeRow("Fees on", fees.enabled ? 1 : 0, "0", "1 = on, 0 = off (Settings).");
+  const l22Row = feeRow(`Longest side over ${USPS_NONSTANDARD_LENGTH_IN}" up to ${USPS_NONSTANDARD_LONG_IN}" ($)`, fees.length22, MONEY, "USPS Ground Advantage nonstandard length fee.");
+  const l30Row = feeRow(`Longest side over ${USPS_NONSTANDARD_LONG_IN}" ($)`, fees.length30, MONEY, "Charged instead of the one above.");
+  const volFeeRow = feeRow("Over 2 cubic feet, 3,456 in³ ($)", fees.volume, MONEY, "Charged as well as a length fee.");
+  const feeTotalRow = feeRow(
+    "USPS nonstandard fee ($)",
+    f(`IF(AND(B${onRow}=1,ISNUMBER(B${longRow})),IF(B${longRow}>${USPS_NONSTANDARD_LONG_IN},B${l30Row},IF(B${longRow}>${USPS_NONSTANDARD_LENGTH_IN},B${l22Row},0))+IF(B${volRow}>${USPS_NONSTANDARD_VOLUME_CUBIC_IN},B${volFeeRow},0),0)`),
+    MONEY,
+    "Added to each USPS price on the Calculation tab. No box size means no fee.",
+  );
+  const uspsFeeAt = ref("Inputs", `B${feeTotalRow}`);
 
   // ── Calculation ──
   const ca = ws.Calculation;
@@ -356,7 +381,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
         f(shareAt.get(c.origin)!),
         f(zoneAt.get(`${c.origin}|${c.zone}`) ?? "0"),
         f(`C${r}*D${r}`),
-        p("GROUND_ADVANTAGE"),
+        quoteAt.has(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`) ? f(`${quoteAt.get(`${c.origin}|${c.zone}|GROUND_ADVANTAGE`)}+${uspsFeeAt}`) : undefined,
         p("GROUND_COM"),
         p("GROUND_RES"),
         f(upliftAt.get(c.origin)!),
@@ -500,6 +525,7 @@ export async function productBlendWorkbook(itemId: string): Promise<{ buf: Buffe
   line("Box (in.)", item.dims ? `${item.dims.length} × ${item.dims.width} × ${item.dims.height}` : "", undefined, item.sizeSource === "fallback" ? "From the UPC values (no packaged dimensions)." : "");
   line("UPS billable weight (lb)", item.upsBillable ?? "", "0.00", "Each side rounded up to a whole inch, whole pounds, dimensional weight if larger. Picks the UPS surcharge band.");
   line("USPS billable weight (lb)", item.uspsBillable ?? "", "0.00", "Picks the carrier-mix band (the package's real weight class).");
+  line("USPS nonstandard fee", f(uspsFeeAt), MONEY, "Longest side over 22\" or 30\", or over 2 cubic feet. Added to every USPS price (Inputs, part 4).");
   r++;
   section(su, r++, "Settings used", 3);
   line("Carrier choice", mix.blend.carrierMethod === "actual-mix" ? "Our actual carrier mix" : "Cheapest carrier", undefined, "");

@@ -1,3 +1,4 @@
+import { storedDims } from "@/lib/shipping/dims";
 import { prisma } from "@/lib/prisma";
 import { getSetting, type ShippingRatesSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
@@ -56,11 +57,11 @@ const billedWeights = (i: { upsBillable: { toString(): string } | null; uspsBill
 export async function valueFor(s: ShippingRatesSettings, partNumber: string): Promise<{ value: PushValue | null; reason: string | null; runMode: string | null }> {
   const run = await sourceRun();
   if (!run) return { value: null, reason: "There's no completed live Products run yet.", runMode: null };
-  const item = await prisma.productRateItem.findFirst({ where: { runId: run.id, partNumber }, select: { id: true, status: true, error: true, upsBillable: true, uspsBillable: true } });
+  const item = await prisma.productRateItem.findFirst({ where: { runId: run.id, partNumber }, select: { id: true, status: true, error: true, upsBillable: true, uspsBillable: true, length: true, width: true, height: true } });
   if (!item) return { value: null, reason: `${partNumber} isn't in the Products run of ${runDate(run.createdAt)}, the newest completed live run (cancelled and failed runs aren't used). Is it on the Salsify list?`, runMode: run.mode };
   if (item.status !== "OK") return { value: null, reason: `${partNumber} wasn't quoted: ${item.error ?? item.status}`, runMode: run.mode };
   const [rates, ctx] = await Promise.all([ratesForItems([item.id]), blendContext([partNumber])]);
-  const blended = summaryOf(blendFor(ctx, partNumber, rates.get(item.id) ?? [], billedWeights(item)));
+  const blended = summaryOf(blendFor(ctx, partNumber, rates.get(item.id) ?? [], billedWeights(item), undefined, storedDims(item)));
   const value = pushValue(blended, s.origins);
   return { value, reason: value ? null : blended ? "No zone could be priced, so there's no cost." : "A processed cost report is needed for the zone mix.", runMode: run.mode };
 }
@@ -118,7 +119,7 @@ async function executePush(runId: string, s: ShippingRatesSettings, key: string,
   let authFailures = 0;
   let stopped = false;
   try {
-    const items = await prisma.productRateItem.findMany({ where: { runId: productRunId }, orderBy: { position: "asc" }, select: { id: true, partNumber: true, status: true, error: true, upsBillable: true, uspsBillable: true } });
+    const items = await prisma.productRateItem.findMany({ where: { runId: productRunId }, orderBy: { position: "asc" }, select: { id: true, partNumber: true, status: true, error: true, upsBillable: true, uspsBillable: true, length: true, width: true, height: true } });
     await prisma.salsifyPushRun.update({ where: { id: runId }, data: { status: "RUNNING", products: items.length } });
     const ctx = await blendContext(items.map((i) => i.partNumber));
     for (let start = 0; start < items.length; start += BATCH) {
@@ -130,7 +131,7 @@ async function executePush(runId: string, s: ShippingRatesSettings, key: string,
       const last = new Map(prev.map((p) => [p.partNumber, p.cost != null && p.note != null && p.pushedAt ? { cost: p.cost, note: p.note, carrier: p.carrier } : null]));
       const toWrite: { partNumber: string; value: PushValue }[] = [];
       for (const i of batch) {
-        const value = i.status === "OK" ? pushValue(summaryOf(blendFor(ctx, i.partNumber, rates.get(i.id) ?? [], billedWeights(i))), s.origins) : null;
+        const value = i.status === "OK" ? pushValue(summaryOf(blendFor(ctx, i.partNumber, rates.get(i.id) ?? [], billedWeights(i), undefined, storedDims(i))), s.origins) : null;
         if (!value) {
           counts.skipped++;
           counts.done++;

@@ -1,20 +1,21 @@
 import { prisma } from "@/lib/prisma";
 import { toCsv } from "@/lib/csv";
 import { blendContext, blendFor, ratesForItems } from "@/lib/shipping/blended-view";
+import { storedDims } from "@/lib/shipping/dims";
 
 const BATCH = 200;
 const n = (v: number | null | undefined) => (v == null ? "" : String(v));
 
 /** One row per product: blended cost, range, warehouse split and how it was decided, stock and shipments. */
 export async function blendedCsv(runId: string, mode: string, origins: { code: string; name: string }[]) {
-  const items = await prisma.productRateItem.findMany({ where: { runId }, orderBy: { position: "asc" }, select: { id: true, partNumber: true, name: true, status: true, error: true, weight: true, upsBillable: true, uspsBillable: true } });
+  const items = await prisma.productRateItem.findMany({ where: { runId }, orderBy: { position: "asc" }, select: { id: true, partNumber: true, name: true, status: true, error: true, weight: true, length: true, width: true, height: true, upsBillable: true, uspsBillable: true } });
   const ctx = await blendContext(items.map((i) => i.partNumber));
   const rows: (string | number)[][] = [];
   for (let start = 0; start < items.length; start += BATCH) {
     const batch = items.slice(start, start + BATCH);
     const rates = await ratesForItems(batch.filter((i) => i.status === "OK").map((i) => i.id));
     for (const i of batch) {
-      const b = i.status === "OK" ? blendFor(ctx, i.partNumber, rates.get(i.id) ?? [], { ups: i.upsBillable == null ? null : Number(i.upsBillable), usps: i.uspsBillable == null ? null : Number(i.uspsBillable) }) : null;
+      const b = i.status === "OK" ? blendFor(ctx, i.partNumber, rates.get(i.id) ?? [], { ups: i.upsBillable == null ? null : Number(i.upsBillable), usps: i.uspsBillable == null ? null : Number(i.uspsBillable) }, undefined, storedDims(i)) : null;
       rows.push([
         mode,
         i.partNumber,
@@ -22,6 +23,7 @@ export async function blendedCsv(runId: string, mode: string, origins: { code: s
         n(i.weight == null ? null : Number(i.weight)),
         n(i.upsBillable == null ? null : Number(i.upsBillable)),
         n(i.uspsBillable == null ? null : Number(i.uspsBillable)),
+        n(b?.uspsFee?.total),
         n(b?.cost),
         n(b?.best),
         n(b?.worst),
@@ -42,6 +44,7 @@ export async function blendedCsv(runId: string, mode: string, origins: { code: s
       "weight_lb",
       "ups_billable_lb",
       "usps_billable_lb",
+      "usps_nonstandard_fee_usd",
       "blended_cost_usd",
       "best_usd",
       "worst_usd",

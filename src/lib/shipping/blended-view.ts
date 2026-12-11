@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import { uspsNonstandardFee, type Dims, type UspsFee } from "@/lib/shipping/dims";
 import type { BlendSettings, ExpeditedMethod } from "@/lib/settings";
 import { adjustInventory, counts as countsChannel, expeditedMethod, includedChannels, packageChannel, type TrackingInfo } from "@/lib/shipping/channel-filter";
-import { getSetting } from "@/lib/settings";
+import { getSetting, USPS_NONSTANDARD_DEFAULTS } from "@/lib/settings";
 import { loadQuotes, loadHistory } from "@/lib/shipping/analysis";
 import { loadInventory, type ItemInventory } from "@/lib/shipping/mango-inventory";
 import { withReportShipments } from "@/lib/shipping/product-shipments";
@@ -24,6 +25,8 @@ export type BlendSummary = {
   carrier: BlendedCost["carrier"];
   /** The cheaper carrier on average for this product (with each carrier's average). */
   cheapest: BlendedCost["cheapest"];
+  /** USPS nonstandard fees for the product's box, added to its USPS prices (Settings → Blended cost method). */
+  uspsFee?: UspsFee;
   stock: Record<string, { onHand: number; allocated: number }>;
   shipments: Record<string, number>;
   /** Shipments per carrier (see CARRIER_LABELS), and those billed collect or to a third party per warehouse. */
@@ -105,12 +108,16 @@ export async function withChannelFilter(inventory: ItemInventory[], blend: Pick<
 /** A product's rate per warehouse/zone/service: the live quote, else the rate chart's price. */
 export const rateOf = (q: { origin: string; zone: number; service: string; live: number | null; chart: number | null }): ProductRate => ({ origin: q.origin, zone: q.zone, service: q.service, amount: q.live ?? q.chart });
 
-/** `weights`: the product's billable weight per carrier, which pick the weight bands for the carrier mix and UPS surcharges. */
-export function blendFor(ctx: BlendContext, partNumber: string | null, rates: ProductRate[], weights: BilledWeights | null, inv?: ItemInventory | null): BlendDetail | null {
+/**
+ * `weights`: the product's billable weight per carrier, which pick the weight bands for the carrier mix and UPS surcharges.
+ * `dims`: its box, which sets the USPS nonstandard fees (length over 22"/30", over 2 cubic feet).
+ */
+export function blendFor(ctx: BlendContext, partNumber: string | null, rates: ProductRate[], weights: BilledWeights | null, inv?: ItemInventory | null, dims?: Dims | null): BlendDetail | null {
   if (!ctx.mix) return null;
+  const fee = uspsNonstandardFee(dims, { ...USPS_NONSTANDARD_DEFAULTS, ...ctx.mix.blend.uspsNonstandard });
   const item = inv !== undefined ? inv : partNumber ? (ctx.inventory.get(partNumber) ?? null) : null;
   const share = warehouseShare(item, ctx.mix, ctx.origins);
-  const b = blendedCost(rates, ctx.mix, share, weights, item?.shipmentCarriers, item ? { customerPaid: item.customerPaid ?? 0, shipments: item.pricedShipments ?? 0, channels: item.shipmentChannels } : null);
+  const b = blendedCost(rates, ctx.mix, share, weights, item?.shipmentCarriers, item ? { customerPaid: item.customerPaid ?? 0, shipments: item.pricedShipments ?? 0, channels: item.shipmentChannels } : null, fee.total);
   return {
     cost: b.cost,
     best: b.best,
@@ -124,6 +131,7 @@ export function blendFor(ctx: BlendContext, partNumber: string | null, rates: Pr
     ...(share.period ? { period: share.period } : {}),
     carrier: b.carrier,
     cheapest: b.cheapest,
+    uspsFee: fee,
     stock: item?.stock ?? {},
     shipments: item?.shipments ?? {},
     shipmentCarriers: item?.shipmentCarriers ?? {},

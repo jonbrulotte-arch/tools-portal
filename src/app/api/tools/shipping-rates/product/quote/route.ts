@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     ]);
     // its shipments come from the cost report's orders even when Mango isn't read live
     const filtered = (await withChannelFilter(inventory ? [inventory] : [], s.blend, body.partNumber ? [body.partNumber] : []))[0] ?? null;
-    const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, filtered);
+    const blended = blendFor({ mix, origins: s.origins, inventory: new Map() }, body.partNumber, result.rows.map(rateOf), { ups: result.billable.ups, usps: result.billable.usps }, filtered, dims);
     const failed = result.rows.filter((r) => r.error).length;
     await logAudit({
       action: "shipping.product_quoted",

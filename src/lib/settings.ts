@@ -1,3 +1,4 @@
+import { USPS_NONSTANDARD_DEFAULTS } from "@/lib/shipping/dims";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { encrypt } from "@/lib/crypto";
@@ -104,7 +105,12 @@ export type BlendSettings = {
   expedited?: ExpeditedMethod;
   /** Count warranty replacements (WARRORD orders) in the warehouse mixes; they can't be tied to a product (default on). */
   warranty?: boolean;
+  /** USPS Ground Advantage nonstandard fees, added to USPS prices from the product's box size. */
+  uspsNonstandard?: UspsNonstandardSettings;
 };
+/** USPS nonstandard fees in dollars: longest side over 22" (up to 30"), over 30", and over 2 cubic feet. */
+export type UspsNonstandardSettings = { enabled: boolean; length22: number; length30: number; volume: number };
+export { USPS_NONSTANDARD_DEFAULTS };
 export type ChannelFilter = { enabled: boolean; include: string[] };
 export type UpsCredentials = { encClientId: string | null; encClientSecret: string | null };
 /** Automatic Ship Cost History import from Mango's export (rolling date range, on a schedule). */
@@ -362,7 +368,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     salsifyPush: { enabled: false, property: "", frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
     mangoInventory: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/current_inventory", sites: { LV: "0", GV: "3" }, frequency: "daily", weekday: 0, hour: 2, timezone: "America/Los_Angeles" },
     mangoOrders: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/search" },
-    blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] }, expedited: "net", warranty: true },
+    blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] }, expedited: "net", warranty: true, uspsNonstandard: USPS_NONSTANDARD_DEFAULTS },
     businessChannels: [],
     quoteZips: {},
     uspsMaxLb: 20,
@@ -565,7 +571,7 @@ function withShippingDefaults(s: ShippingRatesSettings): ShippingRatesSettings {
     mangoInventory: { ...SETTING_DEFAULTS.shippingRates.mangoInventory, ...s.mangoInventory },
     mangoOrders: { ...SETTING_DEFAULTS.shippingRates.mangoOrders, ...s.mangoOrders },
     salsifyPush: { ...SETTING_DEFAULTS.shippingRates.salsifyPush, ...s.salsifyPush },
-    blend: { ...SETTING_DEFAULTS.shippingRates.blend, ...s.blend, channels: { enabled: false, include: [], ...s.blend?.channels } },
+    blend: { ...SETTING_DEFAULTS.shippingRates.blend, ...s.blend, channels: { enabled: false, include: [], ...s.blend?.channels }, uspsNonstandard: { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend?.uspsNonstandard } },
     salsify: { ...d, ...s.salsify, fields: { ...fields, fallback: { ...d.fields.fallback, ...s.salsify?.fields?.fallback } } },
   };
 }

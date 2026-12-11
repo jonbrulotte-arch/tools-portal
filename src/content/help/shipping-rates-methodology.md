@@ -197,7 +197,7 @@ So bands from 50 lb up get no surcharge, whatever the cost report shows. If the 
 
 - **Products that ship from one warehouse** (rules 2 and 3) ship every order from there, including customers the other warehouse would normally serve. The estimate uses that warehouse's usual zone mix, which leans toward its nearby zones, so the cost **may be low**. These are flagged *may understate*.
 - **A month of orders** is thin for slow movers; they fall back to stock.
-- **UPS surcharges** are added as one ratio per warehouse and weight band, except 50–150 lb, which gets none (see above). Within a band, a big box pays more handling than a small one, and an address in a delivery area pays more than one in a city. USPS surcharges (non-standard length) are only included if the live quote includes them.
+- **UPS surcharges** are added as one ratio per warehouse and weight band, except 50–150 lb, which gets none (see above). Within a band, a big box pays more handling than a small one, and an address in a delivery area pays more than one in a city. USPS nonstandard fees (longest side over 22" or 30", over 2 cubic feet) are added to USPS prices from the product's box size when they're on in Settings; they apply to the blended cost, not the zone rate chart, which has no box size.
 - **The carrier mix** is a warehouse's habit at a weight, not this product's. A product sold mostly through a retailer that requires UPS will cost more than shown.
 - **USPS cubic pricing** for small, dense parcels isn't modelled.
 

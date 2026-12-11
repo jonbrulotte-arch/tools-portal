@@ -5,6 +5,7 @@ import { encrypt } from "@/lib/crypto";
 import type { UpsCredentials } from "@/lib/settings";
 
 const zip = z.string().regex(/^\d{5}$/, "ZIP codes must be 5 digits");
+const fee = z.coerce.number().min(0, "Fees can't be negative").max(100, "At most $100").transform((n) => Math.round(n * 100) / 100);
 
 export const shippingSettingsSchema = z
   .object({
@@ -99,6 +100,14 @@ export const shippingSettingsSchema = z
         .optional(),
       expedited: z.enum(["net", "full", "exclude"]).optional(),
       warranty: z.boolean().optional(),
+      uspsNonstandard: z
+        .object({
+          enabled: z.boolean(),
+          length22: fee,
+          length30: fee,
+          volume: fee,
+        })
+        .optional(),
     }),
     quoteZips: z.record(z.string(), z.record(z.string(), z.union([zip, z.literal("")]))),
     uspsMaxLb: z.coerce.number().int().min(1).max(70),

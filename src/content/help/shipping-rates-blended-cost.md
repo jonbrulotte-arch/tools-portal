@@ -142,7 +142,15 @@ Rules around it:
 - **Per warehouse and weight band**, because the charges differ: delivery-area charges weigh most on light packages, size-based handling on big boxes. A band with fewer than 20 UPS packages uses the warehouse's overall ratio.
 - **No surcharge from 50 lb up.** The 50–150 lb band matched what we paid with no surcharge (+2.6%) and overshot with one (+16.5% to +29.5%), because a quote at a billed weight over 50 lb already includes handling UPS doesn't always charge.
 - **Capped at 60%**, so one odd report can't run away with the cost.
-- **USPS gets no ratio:** USPS extras (such as non-standard length) count only if the live quote includes them. This is a known limit.
+- **USPS nonstandard fees:** USPS gets no surcharge ratio. Instead, its nonstandard fees are added to every USPS price from the product's box size, when they're on (Settings → Blended cost method):
+
+  | Box | Fee |
+  | --- | --- |
+  | Longest side over 22" up to 30" | +$4.50 |
+  | Longest side over 30" | +$10.00 (instead of the one above) |
+  | Over 2 cubic feet (3,456 in³, length × width × height) | +$21.00 (as well as a length fee) |
+
+  The fee is added before the carriers are compared, so a long box can tip a zone to UPS. The product's panel shows the fee and why; the blended CSV has a `usps_nonstandard_fee_usd` column, and the workbook works it out in Inputs, part 4. A product with no box size gets no fee. Mango's cost report has no USPS fee lines yet: its USPS label costs already include whatever USPS charged, and once the report lists the fees they can be checked against these amounts.
 
 The band for the ratio is the product's **UPS** billable weight, the weight UPS actually charges at.
 
@@ -251,7 +259,7 @@ The blended cost is an expected average, not a quote for one order. These are it
 - **Surcharges are one ratio per warehouse and weight band.** Within a band, a big box pays more handling than a small one, and a delivery-area address more than a city one.
 - **The warehouse carrier mix is a habit at a weight**, not the product's. A product sold mostly through a retailer that requires UPS, with fewer than 5 of our own shipments a month, will cost more than shown.
 - **Recent UPS shipments** aren't on an invoice yet, so the tool estimates who paid from the product's checked shipments until the next cost report.
-- **USPS cubic pricing** and USPS extras a quote doesn't include aren't modelled.
+- **USPS cubic pricing** and the nonstandard-characteristics fee (tubes, rolls, unboxed items) aren't modelled.
 - **Quotes go to one ZIP per zone**, so a zone's price is that ZIP's price.
 
 | Date | Change | Why |
