@@ -335,5 +335,9 @@ export const SETTINGS_HELP = {
   autoProducts: "Quotes every product on the list on the schedule below. Only in live mode. A long list takes a day or more.",
   keepProducts: "Older Products runs beyond this number are deleted. Each adds about 42 rows per product.",
   productsTest: "Saves the settings and reads the list from Salsify to check it, without quoting.",
-  zoneChart: "Refresh from USPS reads our warehouses' current USPS zone charts (also monthly on its own). Upload adds USPS's full national matrix file instead.",
+  zoneChart: "Each warehouse's USPS zone to every 3-digit ZIP prefix, from USPS's online zone chart. Used to give USPS labels their real USPS zone and to quote USPS at each USPS zone.",
+  zoneRefreshNow: "Reads each warehouse's current zone chart from USPS now and says how many destination prefixes changed zone. A warehouse USPS can't answer for keeps its previous zones.",
+  autoZone: "Refreshes the chart from USPS on the schedule below. USPS changes zones rarely, so monthly is enough. If every warehouse fails, it tries again at the same hour each day until it works.",
+  zoneFrequency: "Monthly on the day picked, or weekly on the weekday picked.",
+  monthday: "The day of the month it runs (1st–28th, so every month has it).",
 };

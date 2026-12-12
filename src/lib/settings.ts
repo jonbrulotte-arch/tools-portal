@@ -74,6 +74,8 @@ export type ShippingRatesSettings = {
   mangoOrders: { enabled: boolean; url: string };
   /** Weekly push of the blended cost to a Salsify property (one multi-value property: cost, note, cheapest carrier, date). */
   salsifyPush: SalsifyPushSettings;
+  /** Refresh the USPS zone chart from USPS's online Domestic Zone Chart on a schedule (weekly or monthly). */
+  zoneRefresh: ZoneRefreshSettings;
   /** Salsify product lookup. Each user's API key lives in their own profile, not here. */
   salsify: { orgId: string; fields: SalsifyFieldMap };
   /** How the blended cost (and the reality check) picks carriers and prices UPS. */
@@ -118,6 +120,8 @@ export type UpsCredentials = { encClientId: string | null; encClientSecret: stri
 export type MangoInventorySettings = { enabled: boolean; url: string; sites: Record<string, string>; frequency: "daily" | "weekly"; weekday: number; hour: number; timezone: string };
 /** Blended cost → Salsify: the property and the schedule. */
 export type SalsifyPushSettings = { enabled: boolean; property: string; frequency: "daily" | "weekly"; weekday: number; hour: number; timezone: string };
+/** USPS zone chart refresh: weekly (weekday) or monthly (monthday 1–28), at an hour in a time zone. */
+export type ZoneRefreshSettings = { enabled: boolean; frequency: "weekly" | "monthly"; weekday: number; monthday: number; hour: number; timezone: string };
 export type MangoImportSettings = { enabled: boolean; url: string; days: number; frequency: "daily" | "weekly"; weekday: number; hour: number; timezone: string; keepReports: number };
 /** Products tab: weekly live rates for every product on a Salsify list. */
 export type ProductRatesSettings = {
@@ -368,6 +372,8 @@ export const SETTING_DEFAULTS: SettingsMap = {
     salsifyPush: { enabled: false, property: "", frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
     mangoInventory: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/current_inventory", sites: { LV: "0", GV: "3" }, frequency: "daily", weekday: 0, hour: 2, timezone: "America/Los_Angeles" },
     mangoOrders: { enabled: true, url: "http://mango.jsproducts.com/orders/project-mango/search" },
+    // the 2nd of each month, 3 AM: USPS changes zones rarely (new charts take effect at the start of a month or quarter)
+    zoneRefresh: { enabled: true, frequency: "monthly", weekday: 1, monthday: 2, hour: 3, timezone: "America/Los_Angeles" },
     blend: { carrierMethod: "actual-mix", upsSurcharges: true, upsQuotesIncludeFuel: true, channels: { enabled: false, include: [] }, expedited: "net", warranty: true, uspsNonstandard: USPS_NONSTANDARD_DEFAULTS },
     businessChannels: [],
     quoteZips: {},
@@ -571,6 +577,7 @@ function withShippingDefaults(s: ShippingRatesSettings): ShippingRatesSettings {
     mangoInventory: { ...SETTING_DEFAULTS.shippingRates.mangoInventory, ...s.mangoInventory },
     mangoOrders: { ...SETTING_DEFAULTS.shippingRates.mangoOrders, ...s.mangoOrders },
     salsifyPush: { ...SETTING_DEFAULTS.shippingRates.salsifyPush, ...s.salsifyPush },
+    zoneRefresh: { ...SETTING_DEFAULTS.shippingRates.zoneRefresh, ...s.zoneRefresh },
     blend: { ...SETTING_DEFAULTS.shippingRates.blend, ...s.blend, channels: { enabled: false, include: [], ...s.blend?.channels }, uspsNonstandard: { ...USPS_NONSTANDARD_DEFAULTS, ...s.blend?.uspsNonstandard } },
     salsify: { ...d, ...s.salsify, fields: { ...fields, fallback: { ...d.fields.fallback, ...s.salsify?.fields?.fallback } } },
   };

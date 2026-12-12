@@ -150,7 +150,7 @@ describe("SKU walk-through", () => {
 
   it("warns when there's no zone chart or no destination ZIP column, and still explains without evidence", () => {
     const z = buildWalkthrough(input({ zoneEvidence: evidence({ chart: { loaded: false, effectiveDate: null }, uspsZones: { zoned: 0, noZip: 30, chart: null, hasZipColumn: false } }) })).steps.find((s) => s.id === "zone-system")!;
-    expect(z.warnings!.join(" ")).toContain("No USPS zone chart");
+    expect(z.warnings!.join(" ")).toContain("no USPS zone chart yet");
     expect(z.warnings!.join(" ")).toContain("no destination ZIP column");
     const bare = buildWalkthrough(input()).steps.find((s) => s.id === "zone-system")!;
     expect(bare.why.length).toBeGreaterThan(3);

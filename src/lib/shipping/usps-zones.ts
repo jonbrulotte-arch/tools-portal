@@ -1,86 +1,15 @@
-import { inflateRawSync } from "node:zlib";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
+import { isDue, zonedParts } from "@/lib/timezone";
 
-// USPS's National Zone Charts Matrix (PostalPro): the USPS zone from any 3-digit origin ZIP prefix to any 3-digit
-// destination prefix. Format2.txt holds one row per origin prefix: the prefix (3 characters), then for each
-// destination prefix 001–999 a zone digit and a filler character. The exceptions file only covers Freely Associated
-// States and military mail, which are outside the zones 2–8 this tool works with, so it isn't read.
+// The USPS zone from each of our warehouses' 3-digit origin ZIP prefix to every 3-digit destination prefix, read
+// from USPS's online Domestic Zone Chart (see refreshZoneChartFromUsps below). Stored like USPS's Format2 matrix:
+// one row per origin prefix, a zone character per destination prefix 001–999 ("0" none, "A" offshore).
 
 /** Origin prefix → 999 zone characters (destination prefix NNN at index NNN − 1). */
 export type ZoneChart = { effectiveDate: string | null; origins: Record<string, string> };
-
-const ROW_MIN = 3 + 999 * 2 - 1; // the last filler can be trimmed
-
-/** Reads the files in a zip archive (stored or deflated entries only). Pure. */
-export function readZip(buf: Buffer): Map<string, Buffer> {
-  const out = new Map<string, Buffer>();
-  // the end-of-central-directory record is in the last 64 KB + 22 bytes
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd < 0) throw new Error("That isn't a readable zip file.");
-  const count = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("The zip file's directory is damaged.");
-    const flags = buf.readUInt16LE(p + 8);
-    const method = buf.readUInt16LE(p + 10);
-    const size = buf.readUInt32LE(p + 20);
-    const nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commentLen = buf.readUInt16LE(p + 32);
-    const local = buf.readUInt32LE(p + 42);
-    const name = buf.subarray(p + 46, p + 46 + nameLen).toString("utf8");
-    p += 46 + nameLen + extraLen + commentLen;
-    if (flags & 1) throw new Error("The zip file is password-protected.");
-    if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error("The zip file is damaged.");
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const data = buf.subarray(start, start + size);
-    if (method === 0) out.set(name, Buffer.from(data));
-    else if (method === 8) out.set(name, inflateRawSync(data, { maxOutputLength: 50 * 1024 * 1024 }));
-  }
-  return out;
-}
-
-const isoDate = (mmddyyyy: string) => (/^\d{8}$/.test(mmddyyyy) ? `${mmddyyyy.slice(4)}-${mmddyyyy.slice(0, 2)}-${mmddyyyy.slice(2, 4)}` : null);
-
-/** Parses the USPS zip or its Format2.txt. Throws a readable error for anything else. Pure. */
-export function parseZoneChart(file: Buffer): ZoneChart {
-  let text: string;
-  let update: string | null = null;
-  if (file.length >= 4 && file.readUInt32LE(0) === 0x04034b50) {
-    const files = readZip(file);
-    const find = (re: RegExp) => [...files.entries()].find(([n]) => re.test(n.split("/").pop() ?? ""))?.[1];
-    const f2 = find(/^format2\.txt$/i);
-    if (!f2) throw new Error("The zip has no Format2.txt. Upload the National Zone Charts Matrix from USPS PostalPro.");
-    text = f2.toString("latin1");
-    update = find(/^zonecharts_update\.txt$/i)?.toString("latin1") ?? null;
-  } else {
-    text = file.toString("latin1");
-  }
-  const lines = text.split(/\r?\n/);
-  let effectiveDate = isoDate(lines[0]?.trim().slice(0, 8) ?? "");
-  if (!effectiveDate && update) {
-    const m = /Effective:\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(update);
-    if (m) effectiveDate = `${m[3]}-${m[1]}-${m[2]}`;
-  }
-  const origins: Record<string, string> = {};
-  for (const [i, line] of lines.entries()) {
-    // the first line is the effective date (MMDDYYYY), padded like a row
-    if ((i === 0 && /^\d{8}\s/.test(line)) || line.length < ROW_MIN || !/^\d{3}/.test(line)) continue;
-    let zones = "";
-    for (let d = 0; d < 999; d++) zones += line[3 + d * 2];
-    if (!/^[0-9A]+$/.test(zones)) throw new Error(`Origin ${line.slice(0, 3)} has zones that aren't digits: this isn't the Format2 zone chart file.`);
-    origins[line.slice(0, 3)] = zones;
-  }
-  if (Object.keys(origins).length < 100) throw new Error("This doesn't look like the USPS zone chart: Format2.txt should have a row for each of about 930 origin ZIP prefixes.");
-  return { effectiveDate, origins };
-}
 
 /** The 3-digit prefix of a ZIP, or null. Pure. */
 export const zip3 = (zip: string | null | undefined): string | null => {
@@ -132,7 +61,7 @@ export function prefixesByZone(chart: Pick<ZoneChart, "origins">, originZip: str
 let cache: { at: number; chart: ZoneChart | null } | null = null;
 const CACHE_MS = 10 * 60_000;
 
-/** The uploaded chart (the newest), cached for a few minutes. */
+/** The stored chart (the newest), cached for a few minutes. */
 export async function loadZoneChart(): Promise<ZoneChart | null> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.chart;
   const row = await prisma.uspsZoneChart.findFirst({ orderBy: { createdAt: "desc" }, select: { effectiveDate: true, origins: true } });
@@ -145,10 +74,10 @@ export function clearZoneChartCache() {
   cache = null;
 }
 
-/** A chart older than this is flagged in Settings: USPS updates the matrix, so the newest should be uploaded. */
+/** A chart not refreshed for longer than this is flagged in Settings. */
 export const ZONE_CHART_STALE_DAYS = 365;
 
-/** What Settings shows about the chart (null: none uploaded or fetched). */
+/** What Settings shows about the chart (null: none fetched yet). */
 export async function zoneChartInfo(now = Date.now()) {
   const zc = await prisma.uspsZoneChart.findFirst({ orderBy: { createdAt: "desc" }, select: { fileName: true, effectiveDate: true, createdAt: true, uploadedBy: true, origins: true, refreshedAt: true, refreshResult: true } });
   if (!zc) return null;
@@ -168,10 +97,10 @@ export async function zoneChartInfo(now = Date.now()) {
 
 // ─── USPS's online Domestic Zone Chart ──────────────────────────────────────
 // postcalc.usps.com/DomesticZoneChart returns one origin prefix's current chart as JSON: ranges of destination
-// prefixes and their zone. No newer Format2 file is published, so this keeps our warehouses' rows current.
+// prefixes and their zone.
 
 export const USPS_LOOKUP_BASE = "https://postcalc.usps.com";
-/** Offshore destinations (zone 10 in the matrix): kept outside zones 2–8 like the uploaded file does. */
+/** Offshore destinations (zone 10 in USPS's matrix): kept outside zones 2–8. */
 const OFFSHORE = /^(00[6-9]|96[7-9]|99[5-9])$/;
 
 type LookupCell = { ZipCodes?: string; Zone?: string };
@@ -224,16 +153,17 @@ export async function fetchLookupChart(prefix: string, now = new Date()) {
 }
 
 /** Per warehouse: how many destination prefixes changed zone (zones 2–8), or why it couldn't be refreshed. */
-export type RefreshResult = { attemptedAt: string; effectiveDate: string | null; warehouses: { code: string; name: string; prefix: string; changed?: number; added?: boolean; error?: string }[] };
+export type RefreshResult = { attemptedAt: string; durationMs?: number; effectiveDate: string | null; warehouses: { code: string; name: string; prefix: string; changed?: number; added?: boolean; error?: string }[] };
 
 type Actor = { id: string | null; email: string };
 export const ZONE_REFRESH_ACTOR: Actor = { id: null, email: "USPS zone chart refresh" };
 
 /**
- * Fetches each warehouse's current chart from USPS and saves it into the stored chart, keeping every other origin's
- * row (from an uploaded matrix). Without a chart yet, it creates one with our warehouses only.
+ * Fetches each warehouse's current chart from USPS and saves it into the stored chart (other rows already stored
+ * are kept). Without a chart yet, it creates one with our warehouses.
  */
 export async function refreshZoneChartFromUsps(actor: Actor, now = new Date()): Promise<RefreshResult> {
+  const started = Date.now();
   const s = await getSetting("shippingRates");
   const current = await prisma.uspsZoneChart.findFirst({ orderBy: { createdAt: "desc" } });
   const origins = { ...((current?.origins as Record<string, string> | undefined) ?? {}) };
@@ -252,6 +182,7 @@ export async function refreshZoneChartFromUsps(actor: Actor, now = new Date()): 
       result.warehouses.push({ code: o.code, name: o.name, prefix, error: err instanceof Error ? err.message : String(err) });
     }
   }
+  result.durationMs = Date.now() - started;
   const ok = result.warehouses.some((w) => !w.error);
   const effectiveDate = ok && result.effectiveDate ? new Date(`${result.effectiveDate}T00:00:00Z`) : undefined;
   const data = { refreshResult: result as unknown as Prisma.InputJsonValue, ...(ok ? { refreshedAt: now, origins: origins as Prisma.InputJsonValue } : {}), ...(effectiveDate ? { effectiveDate } : {}) };
@@ -270,15 +201,16 @@ export async function refreshZoneChartFromUsps(actor: Actor, now = new Date()): 
 }
 
 /**
- * Monthly: the first hourly tick on or after the 2nd (Pacific), when the last successful refresh is over 25 days old.
- * After a failed attempt it waits a day before trying again.
+ * On the schedule in Settings (Settings → USPS zone chart; default the 2nd of each month, 3 AM Pacific). After an
+ * attempt where every warehouse failed, it tries again at the same hour each following day until one succeeds.
  */
 export async function runScheduledZoneRefresh(now = new Date()) {
-  const day = Number(now.toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", day: "numeric" }));
-  if (day < 2) return null;
+  const s = (await getSetting("shippingRates")).zoneRefresh;
+  if (!s.enabled) return null;
+  if (isDue(s, now)) return refreshZoneChartFromUsps(ZONE_REFRESH_ACTOR, now);
   const last = await prisma.uspsZoneChart.findFirst({ orderBy: { createdAt: "desc" }, select: { refreshedAt: true, refreshResult: true } });
-  if (last?.refreshedAt && now.getTime() - last.refreshedAt.getTime() < 25 * 86_400_000) return null;
-  const tried = (last?.refreshResult as RefreshResult | null)?.attemptedAt;
-  if (tried && now.getTime() - new Date(tried).getTime() < 86_400_000) return null;
-  return refreshZoneChartFromUsps(ZONE_REFRESH_ACTOR, now);
+  const r = last?.refreshResult as RefreshResult | null | undefined;
+  const failed = r && r.warehouses.length > 0 && r.warehouses.every((w) => w.error) && (!last?.refreshedAt || last.refreshedAt.getTime() < new Date(r.attemptedAt).getTime());
+  const retry = failed && zonedParts(now, s.timezone).hour === s.hour && now.getTime() - new Date(r.attemptedAt).getTime() >= 20 * 3_600_000;
+  return retry ? refreshZoneChartFromUsps(ZONE_REFRESH_ACTOR, now) : null;
 }

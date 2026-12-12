@@ -323,4 +323,17 @@ describe("scheduled quote run", () => {
     expect(nextRun({ ...daily, timezone: "America/New_York", hour: 23 }, new Date("2026-11-13T19:30:00Z"))?.toISOString()).toBe("2026-11-14T04:00:00.000Z");
     expect(nextRun({ ...weekly, enabled: false }, new Date())).toBeNull();
   });
+  it("runs monthly on the chosen day of the month, in the chosen time zone", () => {
+    const monthly = { enabled: true, frequency: "monthly" as const, weekday: 1, monthday: 2, hour: 3, timezone: "America/Los_Angeles" };
+    expect(isDue(monthly, new Date("2026-12-02T11:00:00Z"))).toBe(true); // 2 Dec, 3 AM PST
+    expect(isDue(monthly, new Date("2026-12-03T11:00:00Z"))).toBe(false);
+    expect(isDue(monthly, new Date("2026-12-02T12:00:00Z"))).toBe(false);
+    // 05:00 UTC on the 2nd is still the 1st in Las Vegas
+    expect(isDue({ ...monthly, hour: 21 }, new Date("2026-12-02T05:00:00Z"))).toBe(false);
+    expect(isDue({ ...monthly, hour: 21 }, new Date("2026-12-03T05:00:00Z"))).toBe(true);
+    // across a month end and the year
+    expect(nextRun(monthly, new Date("2026-12-20T00:00:00Z"))?.toISOString()).toBe("2027-01-02T11:00:00.000Z");
+    expect(nextRun({ ...monthly, monthday: 28 }, new Date("2027-02-01T00:00:00Z"))?.toISOString()).toBe("2027-02-28T11:00:00.000Z");
+    expect(nextRun({ ...monthly, enabled: false }, new Date())).toBeNull();
+  });
 });

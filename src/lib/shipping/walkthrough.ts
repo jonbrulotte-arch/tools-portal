@@ -242,7 +242,7 @@ export function buildWalkthrough(input: WalkthroughInput): Walkthrough {
         ? "The rate chart's quote run kept the ZIPs it used, so the live quotes go to the same places. That keeps the live quote and the chart price comparable."
         : "The ZIPs follow today's Settings and cost report.",
       "The zone numbers here are UPS zones (Step 7, \"Which zones: UPS or USPS\", explains why). Each carrier is then priced at its own zone for the same ZIP: the UPS quote is at the UPS zone shown, and the USPS quote is USPS's real price to that ZIP, so it's at USPS's own zone for it." +
-        (zoneChartOn ? " The \"USPS zone\" column shows what that is, from the USPS zone chart; a * marks a ZIP where USPS's zone differs from UPS's." : " Upload the USPS zone chart (Settings) to see USPS's zone for each ZIP here."),
+        (zoneChartOn ? " The \"USPS zone\" column shows what that is, from the USPS zone chart; a * marks a ZIP where USPS's zone differs from UPS's." : " Refresh the USPS zone chart (Settings) to see USPS's zone for each ZIP here."),
     ],
     tables: [
       {
@@ -919,7 +919,7 @@ const FIGURE_HELP: Record<string, Record<string, string>> = {
     "USPS labels with a real USPS zone": "Labels whose real USPS zone is known from the USPS zone chart and their destination ZIP.",
     "Real USPS zone = column": "Of those, the share placed in the column matching their real USPS zone; \"one zone off\" counts those a single zone away.",
     "USPS labels with no destination ZIP": "Labels the cost report had no destination ZIP for, so they couldn't be matched by prefix or zoned with USPS's chart.",
-    "USPS zone chart": "The uploaded USPS zone chart (Settings) used to find each label's real USPS zone.",
+    "USPS zone chart": "The USPS zone chart (Settings, refreshed from USPS) used to find each label's real USPS zone.",
   },
 };
 
@@ -1005,7 +1005,7 @@ function zoneSystemStep(ev: ZoneEvidence | null, origins: { code: string; name: 
     }));
 
   const warnings: string[] = [];
-  if (!ev.chart.loaded) warnings.push("No USPS zone chart is uploaded (Settings → USPS zone chart), so USPS's real zones can't be shown or checked.");
+  if (!ev.chart.loaded) warnings.push("There's no USPS zone chart yet (Settings → USPS zone chart → Refresh from USPS), so USPS's real zones can't be shown or checked.");
   if (ev.uspsZones && !ev.uspsZones.hasZipColumn) warnings.push("This cost report has no destination ZIP column, so USPS labels were placed by city or distance instead of by ZIP prefix. Import a report that includes destinationzip.");
   if (nUsps && rough / nUsps > 0.2) warnings.push(`${pct(rough / nUsps, 0)} of USPS labels were placed by an estimate (distance or state) rather than a ZIP or city match, so their zone is less certain.`);
   if (!real.length && nUsps) warnings.push("This cost report has no per-package detail, so USPS's real zones can't be compared. Reprocess or re-import it.");
@@ -1023,7 +1023,7 @@ function zoneSystemStep(ev: ZoneEvidence | null, origins: { code: string; name: 
       { label: "USPS labels with a real USPS zone", value: `${num(nKnown)} of ${num(real.reduce((a, x) => a + x.count, 0))}` },
       ...(nKnown ? [{ label: "Real USPS zone = column", value: pct(same / nKnown, 0), note: `${pct(off1 / nKnown, 0)} one zone off` }] : []),
       ...(ev.uspsZones ? [{ label: "USPS labels with no destination ZIP", value: num(ev.uspsZones.noZip) }] : []),
-      { label: "USPS zone chart", value: ev.chart.loaded ? `effective ${ev.chart.effectiveDate ?? "date unknown"}` : "not uploaded" },
+      { label: "USPS zone chart", value: ev.chart.loaded ? `effective ${ev.chart.effectiveDate ?? "date unknown"}` : "none yet" },
     ],
     tables: tables.map((t, i) => (i === tables.length - 1 ? { ...t, note: "Counts cover every package in the cost report (before any channel filter). \"USPS zone same / differs\" compares each label's column with USPS's real zone from the zone chart." } : t)),
     warnings: warnings.length ? warnings : undefined,

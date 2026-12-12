@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Refreshing our warehouses' rows of the USPS zone chart from USPS's online lookup (stubbed): other origins are kept,
-// changes are counted, a failing warehouse keeps its row, and the monthly schedule runs once.
+// changes are counted, a failing warehouse keeps its row, and the schedule (monthly or weekly, with a daily retry after a total failure) runs it.
 const enabled = !!process.env.TEST_DATABASE_URL;
 process.env.USPS_ZONE_LOOKUP_BASE = "http://usps.test";
 
@@ -70,12 +70,42 @@ describe.skipIf(!enabled)("USPS zone chart refresh (database)", async () => {
     down.clear();
   });
 
-  it("runs on its own once a month", async () => {
+  it("runs on its own at the scheduled day and hour (monthly on the 2nd, 3 AM Pacific, by default)", async () => {
     calls.length = 0;
-    expect(await runScheduledZoneRefresh(new Date("2026-12-20T18:00:00Z"))).toBeNull(); // refreshed 9 days ago
-    expect(await runScheduledZoneRefresh(new Date("2027-01-01T18:00:00Z"))).toBeNull(); // before the 2nd
-    expect(await runScheduledZoneRefresh(new Date("2027-01-06T18:00:00Z"))).not.toBeNull();
-    expect(await runScheduledZoneRefresh(new Date("2027-01-06T19:00:00Z"))).toBeNull();
+    expect(await runScheduledZoneRefresh(new Date("2027-01-01T11:00:00Z"))).toBeNull(); // the 1st
+    const r = await runScheduledZoneRefresh(new Date("2027-01-02T11:00:00Z")); // Sat 2 Jan, 3 AM PST
+    expect(r).not.toBeNull();
+    expect(typeof r!.durationMs).toBe("number");
+    const stored = await prisma.uspsZoneChart.findFirst({ orderBy: { createdAt: "desc" }, select: { refreshResult: true } });
+    expect(typeof (stored!.refreshResult as { durationMs?: number }).durationMs).toBe("number");
+    expect(await runScheduledZoneRefresh(new Date("2027-01-02T12:00:00Z"))).toBeNull(); // 4 AM
+    expect(await runScheduledZoneRefresh(new Date("2027-01-03T11:00:00Z"))).toBeNull(); // the 3rd
     expect(calls).toEqual(["891", "431"]);
+  });
+
+  it("follows a weekly schedule, can be turned off, and retries daily after a total failure", async () => {
+    const { setSetting, getSetting } = await import("@/lib/settings");
+    const before = (await getSetting("shippingRates")).zoneRefresh;
+    const weekly = { enabled: true, frequency: "weekly" as const, weekday: 2, monthday: 2, hour: 4, timezone: "America/Los_Angeles" };
+    try {
+      await setSetting("shippingRates", { zoneRefresh: { ...weekly, enabled: false } });
+      expect(await runScheduledZoneRefresh(new Date("2027-01-05T12:00:00Z"))).toBeNull(); // off
+      await setSetting("shippingRates", { zoneRefresh: weekly });
+      calls.length = 0;
+      down.add("891");
+      down.add("431");
+      const failed = await runScheduledZoneRefresh(new Date("2027-01-05T12:00:00Z")); // Tue 4 AM PST
+      expect(failed!.warehouses.every((w) => w.error)).toBe(true);
+      expect(await runScheduledZoneRefresh(new Date("2027-01-05T13:00:00Z"))).toBeNull(); // same day: wait
+      expect(await runScheduledZoneRefresh(new Date("2027-01-06T11:00:00Z"))).toBeNull(); // next day, wrong hour
+      down.clear();
+      const retried = await runScheduledZoneRefresh(new Date("2027-01-06T12:00:00Z")); // next day, 4 AM
+      expect(retried!.warehouses.some((w) => w.error)).toBe(false);
+      expect(await runScheduledZoneRefresh(new Date("2027-01-07T12:00:00Z"))).toBeNull(); // it worked, back to weekly
+      expect(calls).toEqual(["891", "431", "891", "431"]);
+    } finally {
+      down.clear();
+      await setSetting("shippingRates", { zoneRefresh: before });
+    }
   });
 });

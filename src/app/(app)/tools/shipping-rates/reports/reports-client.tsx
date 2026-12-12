@@ -299,7 +299,7 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
                   {detail.summary.uspsZones && (
                     <p className="mt-3 text-xs text-gray-500">
                       {detail.summary.uspsZones.chart == null
-                        ? "No USPS zone chart was uploaded when this report was processed (Settings → USPS zone chart), so USPS labels have no USPS zone of their own."
+                        ? "There was no USPS zone chart when this report was processed (Settings → USPS zone chart), so USPS labels have no USPS zone of their own."
                         : !detail.summary.uspsZones.hasZipColumn
                           ? "The report has no destination ZIP column, so the USPS zone chart couldn't be used."
                           : `${detail.summary.uspsZones.zoned.toLocaleString()} USPS labels got their real USPS zone from the zone chart${detail.summary.uspsZones.noZip ? `; ${detail.summary.uspsZones.noZip.toLocaleString()} had no destination ZIP` : ""}.`}{" "}

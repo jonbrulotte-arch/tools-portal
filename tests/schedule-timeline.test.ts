@@ -40,4 +40,13 @@ describe("schedule timeline", () => {
     expect(t.items.find((i) => i.key === "products")!.expectedEnd).toBeNull();
     expect(t.warnings).toEqual(["Push blended cost to Salsify is off, so it only runs when started by hand."]);
   });
+
+  it("places a monthly USPS zone chart refresh by its next run", () => {
+    const zone: TimelineJob = { key: "zoneRefresh", name: JOB_NAMES.zoneRefresh, recurrence: { enabled: true, frequency: "monthly", weekday: 1, monthday: 2, hour: 3, timezone: TZ }, lastDurationMs: 20_000 };
+    const t = buildTimeline([...jobs(40), zone], now);
+    const item = t.items.find((i) => i.key === "zoneRefresh")!;
+    expect(item.next!.toISOString()).toBe("2026-12-02T11:00:00.000Z"); // 2 Dec, 3 AM PST
+    expect(t.items.at(-1)!.key).toBe("zoneRefresh");
+    expect(JOB_NAMES.zoneRefresh).toBe("USPS zone chart");
+  });
 });

@@ -12,7 +12,7 @@ Give these in **Admin → Roles**. When this was added, every role with access t
 
 ## Weekly schedule
 
-Five jobs keep the numbers current. Each has its own card in Settings, with its own day, time and time zone. The **Weekly schedule** card at the top of Settings lists them in the order they next run. It shows how long each took last time and when it's expected to finish, and it updates as you edit the cards (Save to apply).
+Six jobs keep the numbers current. Each has its own card in Settings, with its own day, time and time zone. The **Weekly schedule** card at the top of Settings lists them in the order they next run. It shows how long each took last time and when it's expected to finish, and it updates as you edit the cards (Save to apply).
 
 | Settings card | What it does | Typical length |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ Five jobs keep the numbers current. Each has its own card in Settings, with its 
 | **Scheduled quote run** | Refreshes the rate chart | About an hour |
 | **Mango inventory** | Reads each product's stock and recent shipments from Mango | Under an hour |
 | **Push blended cost to Salsify** | Writes the blended cost to Salsify | Minutes |
+| **USPS zone chart** | Refreshes each warehouse's USPS zones from USPS (monthly by default) | Under a minute |
 
 The rules that matter:
 - **Don't let the Products run overlap the Scheduled quote run.** Both call UPS and would slow each other down.
@@ -49,7 +50,7 @@ Switch to **Live** only once every quoting UPS account and Endicia test successf
 - **Warehouses**: the origins quotes are pulled from, and the groups history is reported by.
 - **UPS accounts → warehouse**: the UPS invoice rarely shows the origin, so each package is placed by its shipper account (the 6 characters after `1Z` in the tracking number). Add each account and its warehouse. Tick **Quote with** on the account each warehouse's live quotes should use, so negotiated rates match what that warehouse pays.
 - **Quote destinations**: carriers price by ZIP, not zone, so each zone is quoted to one ZIP. Leave a box empty to use the automatic choice (a ZIP in the city we ship to most in that zone).
-- **USPS zone chart**: upload USPS's *National Zone Charts Matrix* zip from USPS PostalPro (postalpro.usps.com) as it is. It gives the USPS zone between any two 3-digit ZIP prefixes. With it:
+- **USPS zone chart**: the USPS zone from each warehouse's 3-digit ZIP prefix to every other prefix, read from USPS's online Domestic Zone Chart (postcalc.usps.com). No file is needed: press **Refresh from USPS**, or let the schedule do it. With it:
   - cost reports that carry the destination ZIP (a `DestinationZip` column; only its first 3 digits are kept) give every USPS label its real USPS zone, and place it in a UPS zone by the same prefix;
 
     Mango's Ship Cost History export includes `destinationzip`, so imports from Mango pick it up with no setup. Only US ZIPs are used: a package whose `destinationcountry` is another country (a Canadian, Belgian or Chinese postal code, for example) keeps no prefix. A ZIP that lost its leading zero in Excel (`2134`) is read as `02134`. Names, addresses, phone numbers and emails in the export are never stored.
@@ -59,9 +60,11 @@ Switch to **Live** only once every quoting UPS account and Endicia test successf
   - quote runs also quote USPS Ground Advantage at each USPS zone 2–8 (about 20% more quotes), shown as *USPS by USPS zone* on the Quotes tab;
   - the Carrier choice report prices USPS labels at their USPS zone.
 
-  **Refresh from USPS** fetches our warehouses' rows of the current chart from USPS's online Domestic Zone Chart (postcalc.usps.com), with no file needed. It keeps the rest of an uploaded matrix and reports, per warehouse, how many destination prefixes changed zone. It also runs on its own once a month (from the 2nd). A warehouse USPS can't answer for keeps its previous row. The server needs outbound HTTPS access to postcalc.usps.com.
+  **Refresh from USPS** reads each warehouse's current chart and reports how many destination prefixes changed zone. A warehouse USPS can't answer for keeps its previous zones. The server needs outbound HTTPS access to postcalc.usps.com.
 
-  Process the cost report again after uploading or refreshing a chart if zones changed. A chart not refreshed or updated for over a year is flagged.
+  **Refresh automatically** runs it on a schedule: monthly on a day you pick (1st–28th, default the 2nd at 3 AM Pacific) or weekly. USPS changes zones rarely, so monthly is enough. If every warehouse fails, it tries again at the same hour each day until it works. It's listed in the **Weekly schedule** card with the other jobs. Save settings to apply a schedule change.
+
+  Process the cost report again (or re-import it from Mango) after a refresh that changed zones. A chart not refreshed for over a year is flagged.
 - **USPS / UPS quotes up to (lb)**: the heaviest weight quoted per carrier.
 
 ![UPS accounts, each with its own API credentials](images/ups-accounts.jpg)

@@ -64,6 +64,16 @@ export const shippingSettingsSchema = z
       hour: z.coerce.number().int().min(0).max(23),
       timezone: z.enum(TIMEZONE_IDS),
     }),
+    zoneRefresh: z
+      .object({
+        enabled: z.boolean(),
+        frequency: z.enum(["weekly", "monthly"]),
+        weekday: z.coerce.number().int().min(0).max(6),
+        monthday: z.coerce.number().int().min(1, "Day 1–28").max(28, "Day 1–28 (so every month has it)"),
+        hour: z.coerce.number().int().min(0).max(23),
+        timezone: z.enum(TIMEZONE_IDS),
+      })
+      .optional(),
     mangoOrders: z.object({
       enabled: z.boolean(),
       url: z

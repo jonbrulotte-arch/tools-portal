@@ -17,13 +17,13 @@ import { TableWrap, Th, Td, Tr, RowAction } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
 import { cn } from "@/lib/utils";
 import { ZONES } from "@/lib/shipping/weights";
-import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
+import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, ZoneRefreshSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
 import { USPS_NONSTANDARD_DEFAULTS } from "@/lib/shipping/dims";
 import { Switch } from "@/components/ui/switch";
 import { InfoTip } from "@/components/ui/info-tip";
 import { SETTINGS_HELP as H } from "@/components/shipping/help-text";
 import { ChannelChecklist, ChannelPicker } from "@/components/shipping/channel-picker";
-import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
+import { hourLabel, ordinal, TIMEZONES, timezoneLabel } from "@/lib/timezone";
 import { buildTimeline, JOB_NAMES, type JobKey } from "@/lib/shipping/schedule-timeline";
 import { duration } from "@/lib/format-duration";
 import { UspsZoneChartCard, type ZoneChartInfo } from "@/components/shipping/usps-zone-chart-card";
@@ -49,6 +49,7 @@ type Initial = {
   mangoInventory: MangoInventorySettings;
   mangoOrders: { enabled: boolean; url: string };
   salsifyPush: SalsifyPushSettings;
+  zoneRefresh: ZoneRefreshSettings;
   productRates: ProductRatesSettings;
   blend: BlendSettings;
   businessChannels: string[];
@@ -190,6 +191,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
   const [mangoOrders, setMangoOrders] = useState(initial.mangoOrders);
   const [invPart, setInvPart] = useState("");
   const [salsifyPush, setSalsifyPush] = useState(initial.salsifyPush);
+  const [zoneRefresh, setZoneRefresh] = useState(initial.zoneRefresh);
   const [blend, setBlend] = useState(initial.blend);
   const nonstandard = { ...USPS_NONSTANDARD_DEFAULTS, ...blend.uspsNonstandard };
   const [businessChannels, setBusinessChannels] = useState(initial.businessChannels);
@@ -227,6 +229,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           mangoInventory,
           mangoOrders,
           salsifyPush,
+          zoneRefresh,
           blend,
           businessChannels,
         },
@@ -342,18 +345,19 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
       { key: "quoteRun", name: JOB_NAMES.quoteRun, recurrence: schedule, lastDurationMs: durations.quoteRun },
       { key: "inventory", name: JOB_NAMES.inventory, recurrence: mangoInventory, lastDurationMs: durations.inventory },
       { key: "push", name: JOB_NAMES.push, recurrence: salsifyPush, lastDurationMs: durations.push },
+      { key: "zoneRefresh", name: JOB_NAMES.zoneRefresh, recurrence: zoneRefresh, lastDurationMs: durations.zoneRefresh },
     ],
     new Date(),
   );
   const when = (d: Date, tz: string) => d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
-  const tzOf: Record<JobKey, string> = { products: productRates.timezone, costImport: mangoImport.timezone, quoteRun: schedule.timezone, inventory: mangoInventory.timezone, push: salsifyPush.timezone };
+  const tzOf: Record<JobKey, string> = { products: productRates.timezone, costImport: mangoImport.timezone, quoteRun: schedule.timezone, inventory: mangoInventory.timezone, push: salsifyPush.timezone, zoneRefresh: zoneRefresh.timezone };
 
   return (
     <form onSubmit={save} className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle>Weekly schedule</CardTitle>
-          <CardDescription>The five scheduled jobs in the order they next run, as set in their cards below (it updates as you edit them; Save to apply). The Salsify push uses the newest completed Products run, the newest cost report and the latest Mango inventory read.</CardDescription>
+          <CardDescription>The six scheduled jobs in the order they next run, as set in their cards below (it updates as you edit them; Save to apply). The Salsify push uses the newest completed Products run, the newest cost report and the latest Mango inventory read.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <TableWrap>
@@ -383,12 +387,12 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </thead>
             <tbody>
               {timeline.items.map((i) => {
-                const rec = { products: productRates, costImport: mangoImport, quoteRun: schedule, inventory: mangoInventory, push: salsifyPush }[i.key];
+                const rec: { frequency: string; weekday: number; monthday?: number; hour: number; timezone: string } = { products: productRates, costImport: mangoImport, quoteRun: schedule, inventory: mangoInventory, push: salsifyPush, zoneRefresh }[i.key];
                 return (
                   <Tr key={i.key} className={cn(!i.enabled && "text-gray-400")}>
                     <Td className="whitespace-nowrap">{i.next ? when(i.next, tzOf[i.key]) : "Off"}</Td>
                     <Td className="font-medium">{i.name}</Td>
-                    <Td className="whitespace-nowrap">{rec.frequency === "daily" ? `Daily ${hourLabel(rec.hour)}` : `${WEEKDAYS[rec.weekday]}s ${hourLabel(rec.hour)}`} <span className="text-xs text-gray-500">{timezoneLabel(rec.timezone)}</span></Td>
+                    <Td className="whitespace-nowrap">{rec.frequency === "daily" ? `Daily ${hourLabel(rec.hour)}` : rec.frequency === "monthly" ? `Monthly on the ${ordinal(rec.monthday ?? 1)} ${hourLabel(rec.hour)}` : `${WEEKDAYS[rec.weekday]}s ${hourLabel(rec.hour)}`} <span className="text-xs text-gray-500">{timezoneLabel(rec.timezone)}</span></Td>
                     <Td className="text-right tabular-nums">{i.lastDurationMs != null ? duration(i.lastDurationMs) : <span className="text-gray-400">not run yet</span>}</Td>
                     <Td className="whitespace-nowrap">{i.expectedEnd ? when(i.expectedEnd, tzOf[i.key]) : <span className="text-gray-400">—</span>}</Td>
                   </Tr>
@@ -1188,7 +1192,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         </CardContent>
       </Card>
 
-      <UspsZoneChartCard chart={zoneChart} />
+      <UspsZoneChartCard chart={zoneChart} schedule={zoneRefresh} onScheduleChange={setZoneRefresh} />
 
       <Card>
         <CardHeader>

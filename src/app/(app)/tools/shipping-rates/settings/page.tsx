@@ -30,8 +30,8 @@ export default async function ShippingSettingsPage() {
     prisma.inventoryImportRun.findFirst(ready),
     prisma.salsifyPushRun.findFirst(ready),
   ]);
-  const durations = { products: ms(lastProducts), quoteRun: ms(lastQuote), costImport: ms(lastImport), inventory: ms(lastInventory), push: ms(lastPush) };
   const zoneChart = await zoneChartInfo();
+  const durations = { products: ms(lastProducts), quoteRun: ms(lastQuote), costImport: ms(lastImport), inventory: ms(lastInventory), push: ms(lastPush), zoneRefresh: zoneChart?.refreshResult?.durationMs ?? null };
   const autoZips = automaticZips(s, await latestZipSuggestions());
   // users with a saved Salsify key (candidates for whose key scheduled Products runs use)
   const keyUsers = (await prisma.userCredential.findMany({ where: { provider: "salsify", user: { status: "ACTIVE" } }, select: { user: { select: { id: true, name: true, email: true } } } })).map((c) => c.user);
@@ -60,6 +60,7 @@ export default async function ShippingSettingsPage() {
         mangoInventory: s.mangoInventory,
         mangoOrders: s.mangoOrders,
         salsifyPush: s.salsifyPush,
+        zoneRefresh: s.zoneRefresh,
         blend: s.blend,
         businessChannels: s.businessChannels ?? [],
       }}

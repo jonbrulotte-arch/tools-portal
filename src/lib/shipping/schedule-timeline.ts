@@ -1,9 +1,9 @@
 import { nextRun, type Recurrence } from "@/lib/timezone";
 
-// The five Shipping Rates schedules on one timeline, in the order they next run, with warnings for
+// The six Shipping Rates schedules on one timeline, in the order they next run, with warnings for
 // combinations that cause trouble. Pure (no database), so Settings can recompute it live while editing.
 
-export type JobKey = "products" | "costImport" | "quoteRun" | "inventory" | "push";
+export type JobKey = "products" | "costImport" | "quoteRun" | "inventory" | "push" | "zoneRefresh";
 export type TimelineJob = { key: JobKey; name: string; recurrence: Recurrence; lastDurationMs: number | null };
 export type TimelineItem = { key: JobKey; name: string; enabled: boolean; next: Date | null; lastDurationMs: number | null; expectedEnd: Date | null };
 
@@ -14,6 +14,7 @@ export const JOB_NAMES: Record<JobKey, string> = {
   quoteRun: "Scheduled quote run",
   inventory: "Mango inventory",
   push: "Push blended cost to Salsify",
+  zoneRefresh: "USPS zone chart",
 };
 
 const WORK_START = 8, WORK_END = 18;

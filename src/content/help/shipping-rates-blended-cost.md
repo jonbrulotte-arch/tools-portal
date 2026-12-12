@@ -94,7 +94,7 @@ These are the warehouse's overall patterns, not the product's own: a month of on
 
 **How USPS labels are placed in zones.** USPS labels in the cost report don't carry a zone, and the zone columns here are UPS zones (where the customer is, priced per carrier at that column's quote ZIP). Each label goes in the UPS zone of our UPS packages from the same warehouse to the same 3-digit ZIP prefix (when the report has the destination ZIP), else to the same city; otherwise it's estimated by distance, using zone boundaries learned from that warehouse's UPS invoices.
 
-**The label's real USPS zone.** With USPS's zone chart uploaded (Settings → USPS zone chart) and a destination ZIP column in the cost report, each USPS label also gets the zone USPS actually charged, straight from the chart; no UPS data is involved. The Carrier choice report prices USPS labels at that zone, using the quote run's USPS-zone quotes. The blended cost's zone columns stay UPS zones.
+**The label's real USPS zone.** With the USPS zone chart (Settings → USPS zone chart, refreshed from USPS) and a destination ZIP column in the cost report, each USPS label also gets the zone USPS actually charged, straight from the chart; no UPS data is involved. The Carrier choice report prices USPS labels at that zone, using the quote run's USPS-zone quotes. The blended cost's zone columns stay UPS zones.
 
 ## Step 5: which carrier
 
