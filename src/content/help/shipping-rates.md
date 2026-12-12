@@ -2,6 +2,8 @@ The Shipping Rates Generator compares **UPS Ground** and **USPS Ground Advantage
 
 > Note: A yellow **Simulated rates (not real prices)** badge means the tool isn't connected to UPS and Endicia yet, or the run was made in simulated mode. Those prices are placeholders: don't use them for decisions.
 
+> **Tip:** every tab has an ⓘ next to its headings, fields, buttons and table columns. Click it for a short explanation; press Esc or click elsewhere to close it.
+
 ## Analysis
 
 **Analysis** brings together a **cost report** (what we paid) and a **quote run** (current published rates). Choose both at the top.

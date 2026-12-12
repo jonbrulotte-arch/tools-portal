@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
+import { API_HELP as H } from "@/components/shipping/help-text";
 import { useState } from "react";
 import {
   Activity,
@@ -66,11 +68,13 @@ function Stat({
   label,
   value,
   note,
+  help,
 }: {
   icon: React.ElementType;
   label: string;
   value: string;
   note?: string;
+  help?: string;
 }) {
   return (
     <Card>
@@ -80,7 +84,10 @@ function Stat({
             <Icon className="h-6 w-6 text-blue-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm text-gray-500">{label}</p>
+            <p className="text-sm text-gray-500">
+              {label}
+              {help && <InfoTip label={label}>{help}</InfoTip>}
+            </p>
             <p className="text-2xl font-bold text-gray-900">{value}</p>
             {note && <p className="text-xs text-gray-500">{note}</p>}
           </div>
@@ -152,7 +159,9 @@ export function ApiReportClient({
       <Card>
         <CardContent className="p-4 flex flex-wrap items-end gap-3">
           <div className="w-48">
-            <Label>Period</Label>
+            <Label>
+              Period<InfoTip label="Period">{H.period}</InfoTip>
+            </Label>
             <Select
               value={period}
               onValueChange={(v) => {
@@ -175,7 +184,9 @@ export function ApiReportClient({
           {period === "custom" && (
             <>
               <div>
-                <Label htmlFor="api-from">From</Label>
+                <Label htmlFor="api-from">
+                  From<InfoTip label="From">{H.from}</InfoTip>
+                </Label>
                 <Input
                   id="api-from"
                   type="date"
@@ -185,7 +196,9 @@ export function ApiReportClient({
                 />
               </div>
               <div>
-                <Label htmlFor="api-to">To</Label>
+                <Label htmlFor="api-to">
+                  To<InfoTip label="To">{H.to}</InfoTip>
+                </Label>
                 <Input
                   id="api-to"
                   type="date"
@@ -215,6 +228,7 @@ export function ApiReportClient({
               <Download className="h-4 w-4" /> Export CSV
             </a>
           </Button>
+          <InfoTip label="Export CSV" className="-ml-2 mb-2.5">{H.export}</InfoTip>
         </CardContent>
       </Card>
 
@@ -239,24 +253,28 @@ export function ApiReportClient({
         <Stat
           icon={Activity}
           label="Rate requests"
+          help={H.requests}
           value={n(t.requests)}
           note={`${n(t.tokens)} token requests`}
         />
         <Stat
           icon={Gauge}
           label="Average daily volume"
+          help={H.avgDaily}
           value={avg(t.avgDaily)}
           note={`${avg(t.avgActiveDay)} per active day (${t.activeDays} of ${report.dayCount} days)`}
         />
         <Stat
           icon={CalendarDays}
           label="Peak day"
+          help={H.peak}
           value={t.peak ? n(t.peak.count) : "—"}
           note={t.peak ? dayLabel(t.peak.day) : "No requests in this period"}
         />
         <Stat
           icon={AlertTriangle}
           label="Errors & throttled"
+          help={H.errors}
           value={pct(t.errors + t.throttled, t.requests)}
           note={`${n(t.errors)} errors · ${n(t.throttled)} throttled`}
         />
@@ -264,7 +282,9 @@ export function ApiReportClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>Rate requests per day, by account</CardTitle>
+          <CardTitle>
+            Rate requests per day, by account<InfoTip label="Rate requests per day">{H.chart}</InfoTip>
+          </CardTitle>
           <CardDescription>
             Every request sent to UPS or Endicia counts, retries included,
             because that&apos;s what the carriers count. Days run midnight to
@@ -280,14 +300,19 @@ export function ApiReportClient({
             </p>
           )}
           {t.requests > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowDaily((v) => !v)}
-            >
-              {showDaily ? "Hide" : "Show"} the daily numbers
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowDaily((v) => !v)}
+              >
+                {showDaily ? "Hide" : "Show"} the daily numbers
+              </Button>
+              <InfoTip label="the daily numbers" className="ml-0">
+                {H.daily}
+              </InfoTip>
+            </div>
           )}
           {showDaily && (
             <TableWrap>
@@ -335,7 +360,9 @@ export function ApiReportClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>By account</CardTitle>
+          <CardTitle>
+            By account<InfoTip label="By account">{H.byAccount}</InfoTip>
+          </CardTitle>
           <CardDescription>
             Average daily volume = rate requests ÷ the {report.dayCount} days in
             the period. &quot;Per active day&quot; divides only by the days that
@@ -347,15 +374,42 @@ export function ApiReportClient({
           <TableWrap>
             <thead>
               <tr>
-                <Th>Account</Th>
-                <Th>Warehouse</Th>
-                <Th className="text-right">Requests</Th>
-                <Th className="text-right">Avg daily</Th>
-                <Th className="text-right">Per active day</Th>
-                <Th>Peak day</Th>
-                <Th className="text-right">Errors</Th>
-                <Th className="text-right">Throttled</Th>
-                <Th className="text-right">Tokens</Th>
+                <Th>
+                  Account
+                  <InfoTip label="Account">{H.account}</InfoTip>
+                </Th>
+                <Th>
+                  Warehouse
+                  <InfoTip label="Warehouse">{H.warehouse}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Requests
+                  <InfoTip label="Requests">{H.rowRequests}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Avg daily
+                  <InfoTip label="Avg daily">{H.rowAvg}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Per active day
+                  <InfoTip label="Per active day">{H.rowActive}</InfoTip>
+                </Th>
+                <Th>
+                  Peak day
+                  <InfoTip label="Peak day">{H.rowPeak}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Errors
+                  <InfoTip label="Errors">{H.rowErrors}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Throttled
+                  <InfoTip label="Throttled">{H.rowThrottled}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Tokens
+                  <InfoTip label="Tokens">{H.rowTokens}</InfoTip>
+                </Th>
               </tr>
             </thead>
             <tbody>

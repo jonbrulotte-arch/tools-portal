@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
+import { QUOTES_HELP as H } from "@/components/shipping/help-text";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Play, RotateCcw, Square } from "lucide-react";
@@ -138,7 +140,9 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>Run a quote</CardTitle>
+            <CardTitle>
+              Run a quote<InfoTip label="Run a quote">{H.card}</InfoTip>
+            </CardTitle>
             <ModeBadge mode={mode} />
           </div>
           <CardDescription>
@@ -159,6 +163,7 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
             ) : (
               "Scheduled run: off (turn it on in Settings)."
             )}
+            <InfoTip label="Scheduled run">{H.schedule}</InfoTip>
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -186,9 +191,12 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
               </div>
             </div>
           ) : canRun ? (
-            <Button onClick={start} disabled={busy}>
-              <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run quotes now"}
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button onClick={start} disabled={busy}>
+                <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run quotes now"}
+              </Button>
+              <InfoTip label="Run quotes now" className="ml-0">{H.runNow}</InfoTip>
+            </div>
           ) : (
             <p className="text-sm text-gray-500">Running quotes needs the &quot;run reports &amp; pull data&quot; permission.</p>
           )}
@@ -199,13 +207,27 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
       <TableWrap>
         <thead>
           <tr>
-            <Th>Run</Th>
-            <Th>Rates</Th>
-            <Th>Quotes</Th>
-            <Th>Status</Th>
-            <Th>Time</Th>
-            <Th>Started by</Th>
-            <Th />
+            <Th>
+              Run<InfoTip label="Run">{H.run}</InfoTip>
+            </Th>
+            <Th>
+              Rates<InfoTip label="Rates">{H.rates}</InfoTip>
+            </Th>
+            <Th>
+              Quotes<InfoTip label="Quotes">{H.quotes}</InfoTip>
+            </Th>
+            <Th>
+              Status<InfoTip label="Status">{H.status}</InfoTip>
+            </Th>
+            <Th>
+              Time<InfoTip label="Time">{H.time}</InfoTip>
+            </Th>
+            <Th>
+              Started by<InfoTip label="Started by">{H.startedBy}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              <InfoTip label="the run actions">{H.actions}</InfoTip>
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -281,7 +303,10 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
               <CardTitle>Rates · {formatDateTime(selected.createdAt)}</CardTitle>
               <ModeBadge mode={selected.mode} />
             </div>
-            <CardDescription>Price per shipment by weight (rows) and zone (columns). Each zone is quoted to the destination ZIP shown under it.</CardDescription>
+            <CardDescription>
+              Price per shipment by weight (rows) and zone (columns). Each zone is quoted to the destination ZIP shown under it.
+              <InfoTip label="the rates grid">{H.grid}</InfoTip>
+            </CardDescription>
             {errorSummary.length > 0 && (
               <Alert variant="error" className="mt-2">
                 <p className="font-medium">Why quotes failed in this run</p>
@@ -303,7 +328,9 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-4">
               <div className="w-56">
-                <Label>Warehouse</Label>
+                <Label>
+                  Warehouse<InfoTip label="Warehouse">{H.warehouse}</InfoTip>
+                </Label>
                 <Select value={origin} onValueChange={setOrigin}>
                   <SelectTrigger>
                     <SelectValue />
@@ -318,7 +345,9 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
                 </Select>
               </div>
               <div className="w-64">
-                <Label>Service</Label>
+                <Label>
+                  Service<InfoTip label="Service">{H.service}</InfoTip>
+                </Label>
                 <Select value={service} onValueChange={setService}>
                   <SelectTrigger>
                     <SelectValue />
@@ -337,10 +366,13 @@ export function QuotesClient({ mode, schedule, gridSize, origins, runs, selected
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-gray-50">
                   <tr>
-                    <Th>Weight</Th>
+                    <Th>
+                      Weight<InfoTip label="Weight">{H.weight}</InfoTip>
+                    </Th>
                     {ZONES.map((z) => (
                       <Th key={z} className="text-right">
                         Zone {z}
+                        <InfoTip label={`Zone ${z}`}>{H.zone}</InfoTip>
                         <span className="block font-normal normal-case tracking-normal text-gray-400">{zips[z]}</span>
                       </Th>
                     ))}

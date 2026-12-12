@@ -6,6 +6,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
+import { InfoTip } from "@/components/ui/info-tip";
+import { SETTINGS_HELP as H } from "@/components/shipping/help-text";
 import { TableWrap, Th, Td, Tr, EmptyRow } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
 import type { ChannelFilter } from "@/lib/settings";
@@ -62,11 +64,21 @@ export function ChannelChecklist({ selected, onChange, summary }: { selected: st
         <thead>
           <tr>
             <Th className="w-10" />
-            <Th>Channel or marketplace</Th>
-            <Th className="text-right">USPS</Th>
-            <Th className="text-right">UPS</Th>
-            <Th className="text-right">USPS share</Th>
-            <Th>Seen in</Th>
+            <Th>
+              Channel or marketplace<InfoTip label="Channel or marketplace">{H.chChannel}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              USPS<InfoTip label="USPS">{H.chUsps}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              UPS<InfoTip label="UPS">{H.chUps}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              USPS share<InfoTip label="USPS share">{H.chShare}</InfoTip>
+            </Th>
+            <Th>
+              Seen in<InfoTip label="Seen in">{H.chSeen}</InfoTip>
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -96,6 +108,7 @@ export function ChannelPicker({ value, onChange }: { value: ChannelFilter; onCha
       <label className="flex items-center gap-3 text-sm text-gray-700">
         <Switch checked={value.enabled} onCheckedChange={(v) => onChange({ ...value, enabled: v })} />
         Only count selected channels
+        <InfoTip label="Only count selected channels" className="-ml-2">{H.channels}</InfoTip>
       </label>
       <p className="-mt-1 max-w-3xl text-xs text-gray-500">
         Some customers ship prepaid on our account under agreements that dictate the carrier (retailer routing guides). Tick the channels whose shipments should shape the blended cost: only their packages feed the zone mix, residential share, warehouse split, carrier mix and UPS surcharges, and only their orders count as a product&apos;s own shipments. Packages with no channel are left out. The reality check and the Carrier choice report use the same packages. Off: every prepaid package counts, as before.

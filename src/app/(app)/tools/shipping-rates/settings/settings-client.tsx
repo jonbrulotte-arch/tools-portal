@@ -20,6 +20,8 @@ import { ZONES } from "@/lib/shipping/weights";
 import type { BlendSettings, MangoImportSettings, MangoInventorySettings, SalsifyPushSettings, ProductRatesSettings, SalsifyFieldMap, SalsifySizeFields, ShippingSchedule } from "@/lib/settings";
 import { USPS_NONSTANDARD_DEFAULTS } from "@/lib/shipping/dims";
 import { Switch } from "@/components/ui/switch";
+import { InfoTip } from "@/components/ui/info-tip";
+import { SETTINGS_HELP as H } from "@/components/shipping/help-text";
 import { ChannelChecklist, ChannelPicker } from "@/components/shipping/channel-picker";
 import { hourLabel, TIMEZONES, timezoneLabel } from "@/lib/timezone";
 import { buildTimeline, JOB_NAMES, type JobKey } from "@/lib/shipping/schedule-timeline";
@@ -357,11 +359,26 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <TableWrap>
             <thead>
               <tr>
-                <Th>Next start</Th>
-                <Th>Job (Settings card)</Th>
-                <Th>Repeats</Th>
-                <Th className="text-right">Took last time</Th>
-                <Th>Expected to finish</Th>
+                <Th>
+                  Next start
+                  <InfoTip label="Next start">{H.nextStart}</InfoTip>
+                </Th>
+                <Th>
+                  Job (Settings card)
+                  <InfoTip label="Job (Settings card)">{H.job}</InfoTip>
+                </Th>
+                <Th>
+                  Repeats
+                  <InfoTip label="Repeats">{H.repeats}</InfoTip>
+                </Th>
+                <Th className="text-right">
+                  Took last time
+                  <InfoTip label="Took last time">{H.took}</InfoTip>
+                </Th>
+                <Th>
+                  Expected to finish
+                  <InfoTip label="Expected to finish">{H.finish}</InfoTip>
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -389,7 +406,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
 
       <Card>
         <CardHeader>
-          <CardTitle>Rates source</CardTitle>
+          <CardTitle>
+            Rates source<InfoTip label="Rates source">{H.rates}</InfoTip>
+          </CardTitle>
           <CardDescription>Simulated mode uses placeholder prices so the tool can be tried before API access exists. Switch to live once the UPS and Endicia tests below pass.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -411,10 +430,13 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={schedule.enabled} onCheckedChange={(v) => setSchedule({ ...schedule, enabled: v })} />
             Run quotes automatically
+            <InfoTip label="Run quotes automatically" className="-ml-2">{H.autoQuotes}</InfoTip>
           </label>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             <div>
-              <Label>Frequency</Label>
+              <Label>
+                Frequency<InfoTip label="Frequency">{H.frequency}</InfoTip>
+              </Label>
               <Select value={schedule.frequency} onValueChange={(v) => setSchedule({ ...schedule, frequency: v as ShippingSchedule["frequency"] })} disabled={!schedule.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -427,7 +449,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
             {schedule.frequency === "weekly" && (
               <div>
-                <Label>Day</Label>
+                <Label>
+                  Day<InfoTip label="Day">{H.day}</InfoTip>
+                </Label>
                 <Select value={String(schedule.weekday)} onValueChange={(v) => setSchedule({ ...schedule, weekday: Number(v) })} disabled={!schedule.enabled}>
                   <SelectTrigger>
                     <SelectValue />
@@ -443,7 +467,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </div>
             )}
             <div>
-              <Label>Start at</Label>
+              <Label>
+                Start at<InfoTip label="Start at">{H.startAt}</InfoTip>
+              </Label>
               <Select value={String(schedule.hour)} onValueChange={(v) => setSchedule({ ...schedule, hour: Number(v) })} disabled={!schedule.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -458,7 +484,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label>Time zone</Label>
+              <Label>
+                Time zone<InfoTip label="Time zone">{H.timezone}</InfoTip>
+              </Label>
               <Select value={schedule.timezone} onValueChange={(v) => setSchedule({ ...schedule, timezone: v })} disabled={!schedule.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -473,7 +501,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label htmlFor="keep-runs">Keep this many scheduled runs</Label>
+              <Label htmlFor="keep-runs">
+                Keep this many scheduled runs<InfoTip label="Keep this many scheduled runs">{H.keepRuns}</InfoTip>
+              </Label>
               <Input id="keep-runs" type="number" min={1} max={90} value={schedule.keepRuns} onChange={(e) => setSchedule({ ...schedule, keepRuns: Number(e.target.value) })} disabled={!schedule.enabled} />
             </div>
           </div>
@@ -492,19 +522,26 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={mangoImport.enabled} onCheckedChange={(v) => setMangoImport({ ...mangoImport, enabled: v })} />
             Import automatically
+            <InfoTip label="Import automatically" className="-ml-2">{H.autoImport}</InfoTip>
           </label>
           <div>
-            <Label htmlFor="mango-url">Mango export URL</Label>
+            <Label htmlFor="mango-url">
+                Mango export URL<InfoTip label="Mango export URL">{H.mangoUrl}</InfoTip>
+              </Label>
             <Input id="mango-url" value={mangoImport.url} onChange={(e) => setMangoImport({ ...mangoImport, url: e.target.value })} className="font-mono text-xs" />
             <p className="text-xs text-gray-500 mt-1">Without the ?from=…&amp;to=… part; the portal adds the date range and asks for the full field list.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             <div>
-              <Label htmlFor="mango-days">Date range (days back from today)</Label>
+              <Label htmlFor="mango-days">
+                Date range (days back from today)<InfoTip label="Date range (days back from today)">{H.days}</InfoTip>
+              </Label>
               <Input id="mango-days" type="number" min={7} max={365} value={mangoImport.days} onChange={(e) => setMangoImport({ ...mangoImport, days: Number(e.target.value) })} />
             </div>
             <div>
-              <Label>Frequency</Label>
+              <Label>
+                Frequency<InfoTip label="Frequency">{H.frequency}</InfoTip>
+              </Label>
               <Select value={mangoImport.frequency} onValueChange={(v) => setMangoImport({ ...mangoImport, frequency: v as MangoImportSettings["frequency"] })} disabled={!mangoImport.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -517,7 +554,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
             {mangoImport.frequency === "weekly" && (
               <div>
-                <Label>Day</Label>
+                <Label>
+                  Day<InfoTip label="Day">{H.day}</InfoTip>
+                </Label>
                 <Select value={String(mangoImport.weekday)} onValueChange={(v) => setMangoImport({ ...mangoImport, weekday: Number(v) })} disabled={!mangoImport.enabled}>
                   <SelectTrigger>
                     <SelectValue />
@@ -533,7 +572,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </div>
             )}
             <div>
-              <Label>Start at</Label>
+              <Label>
+                Start at<InfoTip label="Start at">{H.startAt}</InfoTip>
+              </Label>
               <Select value={String(mangoImport.hour)} onValueChange={(v) => setMangoImport({ ...mangoImport, hour: Number(v) })} disabled={!mangoImport.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -548,7 +589,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label>Time zone</Label>
+              <Label>
+                Time zone<InfoTip label="Time zone">{H.timezone}</InfoTip>
+              </Label>
               <Select value={mangoImport.timezone} onValueChange={(v) => setMangoImport({ ...mangoImport, timezone: v })} disabled={!mangoImport.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -563,7 +606,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label htmlFor="mango-keep">Keep this many automatic imports</Label>
+              <Label htmlFor="mango-keep">
+                Keep this many automatic imports<InfoTip label="Keep this many automatic imports">{H.keepImports}</InfoTip>
+              </Label>
               <Input id="mango-keep" type="number" min={1} max={90} value={mangoImport.keepReports} onChange={(e) => setMangoImport({ ...mangoImport, keepReports: Number(e.target.value) })} disabled={!mangoImport.enabled} />
             </div>
           </div>
@@ -571,6 +616,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <Button type="button" variant="outline" onClick={testMango} disabled={busy || test.MANGO === "busy"}>
               <Plug className="h-4 w-4" /> {test.MANGO === "busy" ? "Testing…" : "Save & test Mango"}
             </Button>
+            <InfoTip label="Save & test Mango" className="-ml-2">{H.testMango}</InfoTip>
           </div>
           <TestResult carrier="MANGO" />
         </CardContent>
@@ -587,16 +633,22 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={mangoInventory.enabled} onCheckedChange={(v) => setMangoInventory({ ...mangoInventory, enabled: v })} />
             Import automatically
+            <InfoTip label="Import automatically" className="-ml-2">{H.autoInventory}</InfoTip>
           </label>
           <div>
-            <Label htmlFor="inv-url">Mango inventory page</Label>
+            <Label htmlFor="inv-url">
+                Mango inventory page<InfoTip label="Mango inventory page">{H.invUrl}</InfoTip>
+              </Label>
             <Input id="inv-url" value={mangoInventory.url} onChange={(e) => setMangoInventory({ ...mangoInventory, url: e.target.value })} className="font-mono text-xs" />
             <p className="text-xs text-gray-500 mt-1">Without the ?it=… part; the portal adds each item number.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             {origins.map((o) => (
               <div key={o.code}>
-                <Label htmlFor={`inv-site-${o.code}`}>Mango site for {o.name}</Label>
+                <Label htmlFor={`inv-site-${o.code}`}>
+                  Mango site for {o.name}
+                  <InfoTip label={`Mango site for ${o.name}`}>{H.site}</InfoTip>
+                </Label>
                 <Input
                   id={`inv-site-${o.code}`}
                   inputMode="numeric"
@@ -610,7 +662,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <p className="text-xs text-gray-500">The site number Mango shows (&quot;Site 0: Montessouri&quot;, &quot;Site 3: Ohio&quot;). Sites not listed here, like Buffalo, are ignored.</p>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             <div>
-              <Label>Frequency</Label>
+              <Label>
+                Frequency<InfoTip label="Frequency">{H.frequency}</InfoTip>
+              </Label>
               <Select value={mangoInventory.frequency} onValueChange={(v) => setMangoInventory({ ...mangoInventory, frequency: v as MangoInventorySettings["frequency"] })} disabled={!mangoInventory.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -623,7 +677,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
             {mangoInventory.frequency === "weekly" && (
               <div>
-                <Label>Day</Label>
+                <Label>
+                  Day<InfoTip label="Day">{H.day}</InfoTip>
+                </Label>
                 <Select value={String(mangoInventory.weekday)} onValueChange={(v) => setMangoInventory({ ...mangoInventory, weekday: Number(v) })} disabled={!mangoInventory.enabled}>
                   <SelectTrigger>
                     <SelectValue />
@@ -639,7 +695,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </div>
             )}
             <div>
-              <Label>Start at</Label>
+              <Label>
+                Start at<InfoTip label="Start at">{H.startAt}</InfoTip>
+              </Label>
               <Select value={String(mangoInventory.hour)} onValueChange={(v) => setMangoInventory({ ...mangoInventory, hour: Number(v) })} disabled={!mangoInventory.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -654,7 +712,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label>Time zone</Label>
+              <Label>
+                Time zone<InfoTip label="Time zone">{H.timezone}</InfoTip>
+              </Label>
               <Select value={mangoInventory.timezone} onValueChange={(v) => setMangoInventory({ ...mangoInventory, timezone: v })} disabled={!mangoInventory.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -671,15 +731,19 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-40">
-              <Label htmlFor="inv-part">Item number to test</Label>
+              <Label htmlFor="inv-part">
+                Item number to test<InfoTip label="Item number to test">{H.invPart}</InfoTip>
+              </Label>
               <Input id="inv-part" value={invPart} onChange={(e) => setInvPart(e.target.value.trim())} placeholder="e.g. 56831" />
             </div>
             <Button type="button" variant="outline" onClick={testInventory} disabled={busy || !invPart || test.INVENTORY === "busy"}>
               <Plug className="h-4 w-4" /> {test.INVENTORY === "busy" ? "Testing…" : "Save & test"}
             </Button>
-            <Button type="button" onClick={() => runNow("INVENTORY_RUN")} disabled={busy || test.INVENTORY_RUN === "busy"} className="ml-auto" title="Read every product on the Products list from Mango now, without waiting for the schedule">
+            <InfoTip label="Save & test" className="-ml-2 mb-2.5">{H.invTest}</InfoTip>
+            <Button type="button" onClick={() => runNow("INVENTORY_RUN")} disabled={busy || test.INVENTORY_RUN === "busy"} className="ml-auto">
               <Play className="h-4 w-4" /> {test.INVENTORY_RUN === "busy" ? "Starting…" : "Read all inventory now"}
             </Button>
+            <InfoTip label="Read all inventory now" className="-ml-2 mb-2.5">{H.invRun}</InfoTip>
           </div>
           <TestResult carrier="INVENTORY" />
           <TestResult carrier="INVENTORY_RUN" />
@@ -687,9 +751,12 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <label className="flex items-center gap-3 text-sm text-gray-700">
               <Switch checked={mangoOrders.enabled} onCheckedChange={(v) => setMangoOrders({ ...mangoOrders, enabled: v })} />
               Look up orders the cost report has no items for
+              <InfoTip label="Look up orders the cost report has no items for" className="-ml-2">{H.orders}</InfoTip>
             </label>
             <div>
-              <Label htmlFor="orders-url">Mango order search page</Label>
+              <Label htmlFor="orders-url">
+                Mango order search page<InfoTip label="Mango order search page">{H.ordersUrl}</InfoTip>
+              </Label>
               <Input id="orders-url" value={mangoOrders.url} onChange={(e) => setMangoOrders({ ...mangoOrders, url: e.target.value })} className="font-mono text-xs" disabled={!mangoOrders.enabled} />
               <p className="mt-1 max-w-3xl text-xs text-gray-500">
                 Without the ?search=… part. After each cost report import, orders whose items the export didn&apos;t carry are looked up here by SO number (up to 1,000 per report, counted channels only), so their boxes still count toward the right products. Only the SO, tracking number and items are read; the order&apos;s address and customer name are ignored. Warranty orders aren&apos;t in Mango.
@@ -708,7 +775,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label>Carrier choice</Label>
+            <Label>
+              Carrier choice<InfoTip label="Carrier choice">{H.carrierChoice}</InfoTip>
+            </Label>
             <div className="mt-1 flex max-w-2xl gap-2">
               <Choice
                 checked={blend.carrierMethod === "actual-mix"}
@@ -722,6 +791,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={blend.upsSurcharges} onCheckedChange={(v) => setBlend({ ...blend, upsSurcharges: v })} />
             Add UPS surcharges to UPS quotes
+            <InfoTip label="Add UPS surcharges to UPS quotes" className="-ml-2">{H.surcharges}</InfoTip>
           </label>
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Each warehouse&apos;s surcharges in the cost report that quotes leave out (size-based handling, delivery area, address corrections and so on), as a share of what the quotes cover, are added to its UPS prices, per weight band. Residential is already in the residential quotes, and products billed over 50 lb get no surcharge: their quotes already include additional handling, which covers the rest.
@@ -729,12 +799,15 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Checkbox checked={blend.upsQuotesIncludeFuel} onCheckedChange={(v) => setBlend({ ...blend, upsQuotesIncludeFuel: v === true })} disabled={!blend.upsSurcharges} />
             UPS quotes already include the fuel surcharge
+            <InfoTip label="UPS quotes already include the fuel surcharge" className="-ml-2">{H.fuel}</InfoTip>
           </label>
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Leave this on: UPS&apos;s rating API returns totals with fuel, and the heaviest band (almost all UPS) matching what we paid confirms it. Turn it off only if a live quote comes back without fuel; fuel is then added from the cost report too.
           </p>
           <div>
-            <Label>Shipments the customer paid to expedite</Label>
+            <Label>
+              Shipments the customer paid to expedite<InfoTip label="Expedited shipments">{H.expedited}</InfoTip>
+            </Label>
             <div className="mt-1 flex max-w-3xl flex-col gap-2 sm:flex-row">
               <Choice
                 checked={(blend.expedited ?? "net") === "net"}
@@ -753,6 +826,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={blend.warranty !== false} onCheckedChange={(v) => setBlend({ ...blend, warranty: v })} />
             Count warranty replacements (WARRORD orders)
+            <InfoTip label="Count warranty replacements (WARRORD orders)" className="-ml-2">{H.warranty}</InfoTip>
           </label>
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             Warranty boxes are in the cost report but not in Mango&apos;s orders or inventory pages, so they can&apos;t be tied to a product. This only decides whether they count in each warehouse&apos;s zone mix, carrier mix and UPS surcharges (and the reality check). Re-import the cost report for older reports to know which boxes are warranty.
@@ -760,6 +834,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={nonstandard.enabled} onCheckedChange={(v) => setBlend({ ...blend, uspsNonstandard: { ...nonstandard, enabled: v } })} />
             Add USPS nonstandard fees to USPS prices
+            <InfoTip label="Add USPS nonstandard fees to USPS prices" className="-ml-2">{H.nonstandard}</InfoTip>
           </label>
           <p className="-mt-2 max-w-3xl text-xs text-gray-500">
             USPS Ground Advantage charges extra for long or large boxes: one length fee (longest side over 22&quot; up to 30&quot;, or over 30&quot;), plus a volume fee over 2 cubic feet (3,456 in³). Live Endicia quotes already include it, since they&apos;re priced with the box. It&apos;s added, from the product&apos;s box size (Salsify), where it&apos;s missing: rate-chart prices used when a live quote is missing, and Mango&apos;s USPS costs (a product&apos;s own shipments and the Carrier choice report). Takes effect without re-quoting.
@@ -773,7 +848,10 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               ] as const
             ).map(([key, label]) => (
               <div key={key}>
-                <Label htmlFor={`usps-fee-${key}`}>{label}</Label>
+                <Label htmlFor={`usps-fee-${key}`}>
+                  {label}
+                  <InfoTip label={label}>{H[key === "length22" ? "fee22" : key === "length30" ? "fee30" : "feeVolume"]}</InfoTip>
+                </Label>
                 <Input
                   id={`usps-fee-${key}`}
                   type="number"
@@ -813,15 +891,20 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={salsifyPush.enabled} onCheckedChange={(v) => setSalsifyPush({ ...salsifyPush, enabled: v })} />
             Push automatically
+            <InfoTip label="Push automatically" className="-ml-2">{H.autoPush}</InfoTip>
           </label>
           <div className="max-w-xl">
-            <Label htmlFor="push-prop">Salsify property</Label>
+            <Label htmlFor="push-prop">
+                Salsify property<InfoTip label="Salsify property">{H.property}</InfoTip>
+              </Label>
             <Input id="push-prop" value={salsifyPush.property} onChange={(e) => { setSalsifyPush({ ...salsifyPush, property: e.target.value }); setWriteBlocker(null); }} placeholder="e.g. Blended Shipping Cost" />
             <p className="text-xs text-gray-500 mt-1">The property&apos;s ID exactly as Salsify shows it: a text property that allows multiple values.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             <div>
-              <Label>Frequency</Label>
+              <Label>
+                Frequency<InfoTip label="Frequency">{H.frequency}</InfoTip>
+              </Label>
               <Select value={salsifyPush.frequency} onValueChange={(v) => setSalsifyPush({ ...salsifyPush, frequency: v as SalsifyPushSettings["frequency"] })} disabled={!salsifyPush.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -834,7 +917,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
             {salsifyPush.frequency === "weekly" && (
               <div>
-                <Label>Day</Label>
+                <Label>
+                  Day<InfoTip label="Day">{H.day}</InfoTip>
+                </Label>
                 <Select value={String(salsifyPush.weekday)} onValueChange={(v) => setSalsifyPush({ ...salsifyPush, weekday: Number(v) })} disabled={!salsifyPush.enabled}>
                   <SelectTrigger>
                     <SelectValue />
@@ -850,7 +935,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </div>
             )}
             <div>
-              <Label>Start at</Label>
+              <Label>
+                Start at<InfoTip label="Start at">{H.startAt}</InfoTip>
+              </Label>
               <Select value={String(salsifyPush.hour)} onValueChange={(v) => setSalsifyPush({ ...salsifyPush, hour: Number(v) })} disabled={!salsifyPush.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -865,7 +952,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label>Time zone</Label>
+              <Label>
+                Time zone<InfoTip label="Time zone">{H.timezone}</InfoTip>
+              </Label>
               <Select value={salsifyPush.timezone} onValueChange={(v) => setSalsifyPush({ ...salsifyPush, timezone: v })} disabled={!salsifyPush.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -883,20 +972,25 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <p className="text-xs text-gray-500">Uses the newest completed Products (Salsify list) run, the newest cost report and the latest Mango inventory read, so schedule it after those finish (see Weekly schedule above).</p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-40">
-              <Label htmlFor="push-part">Part number to test</Label>
+              <Label htmlFor="push-part">
+                Part number to test<InfoTip label="Part number to test">{H.pushPart}</InfoTip>
+              </Label>
               <Input id="push-part" value={pushPart} onChange={(e) => { setPushPart(e.target.value.trim()); setWriteBlocker(null); }} placeholder="e.g. 56831" />
             </div>
             <Button type="button" variant="outline" onClick={() => testPush(false)} disabled={busy || !pushPart || !salsifyPush.property || test.PUSH === "busy"}>
               <Plug className="h-4 w-4" /> {test.PUSH === "busy" ? "Working…" : "Save & test"}
             </Button>
-            <Button type="button" variant="outline" onClick={() => testPush(true)} disabled={busy || !pushPart || !salsifyPush.property || test.PUSH === "busy"} title="Write this product's value to Salsify now and read it back">
+            <InfoTip label="Save & test" className="-ml-2 mb-2.5">{H.pushTest}</InfoTip>
+            <Button type="button" variant="outline" onClick={() => testPush(true)} disabled={busy || !pushPart || !salsifyPush.property || test.PUSH === "busy"}>
               Write this one product
             </Button>
+            <InfoTip label="Write this one product" className="-ml-2 mb-2.5">{H.pushOne}</InfoTip>
           </div>
-          <div className="flex justify-end">
-            <Button type="button" onClick={() => runNow("PUSH_RUN")} disabled={busy || !salsifyPush.property || test.PUSH_RUN === "busy"} title="Push every product's blended cost now (only changed values are written), without waiting for the schedule">
+          <div className="flex items-center justify-end gap-1">
+            <Button type="button" onClick={() => runNow("PUSH_RUN")} disabled={busy || !salsifyPush.property || test.PUSH_RUN === "busy"}>
               <Play className="h-4 w-4" /> {test.PUSH_RUN === "busy" ? "Starting…" : "Push all to Salsify now"}
             </Button>
+            <InfoTip label="Push all to Salsify now" className="ml-0">{H.pushAll}</InfoTip>
           </div>
           {writeBlocker !== null && (
             <p className={cn("text-sm", writeBlocker ? "text-amber-700" : "text-green-700")}>
@@ -917,9 +1011,15 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <TableWrap>
             <thead>
               <tr>
-                <Th>Code</Th>
-                <Th>Name</Th>
-                <Th>ZIP</Th>
+                <Th>
+                  Code<InfoTip label="Code">{H.code}</InfoTip>
+                </Th>
+                <Th>
+                  Name<InfoTip label="Name">{H.name}</InfoTip>
+                </Th>
+                <Th>
+                  ZIP<InfoTip label="ZIP">{H.zip}</InfoTip>
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -955,10 +1055,18 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <TableWrap>
             <thead>
               <tr>
-                <Th>UPS account</Th>
-                <Th>Warehouse</Th>
-                <Th className="text-center">Quote with</Th>
-                <Th>API credentials</Th>
+                <Th>
+                  UPS account<InfoTip label="UPS account">{H.account}</InfoTip>
+                </Th>
+                <Th>
+                  Warehouse<InfoTip label="Warehouse">{H.accWarehouse}</InfoTip>
+                </Th>
+                <Th className="text-center">
+                  Quote with<InfoTip label="Quote with">{H.quoteWith}</InfoTip>
+                </Th>
+                <Th>
+                  API credentials<InfoTip label="API credentials">{H.credentials}</InfoTip>
+                </Th>
                 <Th />
               </tr>
             </thead>
@@ -1038,9 +1146,14 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <table className="w-full text-sm">
               <thead>
                 <tr>
-                  <Th>Warehouse</Th>
+                  <Th>
+                    Warehouse<InfoTip label="Warehouse">{H.destWarehouse}</InfoTip>
+                  </Th>
                   {ZONES.map((z) => (
-                    <Th key={z}>Zone {z}</Th>
+                    <Th key={z}>
+                      Zone {z}
+                      <InfoTip label={`Zone ${z}`}>{H.destZone}</InfoTip>
+                    </Th>
                   ))}
                 </tr>
               </thead>
@@ -1060,11 +1173,15 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           </div>
           <div className="grid gap-4 sm:grid-cols-2 max-w-xl">
             <div>
-              <Label htmlFor="usps-max">USPS quotes up to (lb)</Label>
+              <Label htmlFor="usps-max">
+                USPS quotes up to (lb)<InfoTip label="USPS quotes up to (lb)">{H.uspsMax}</InfoTip>
+              </Label>
               <Input id="usps-max" type="number" min={1} max={70} value={uspsMaxLb} onChange={(e) => setUspsMaxLb(Number(e.target.value))} />
             </div>
             <div>
-              <Label htmlFor="ups-max">UPS quotes up to (lb)</Label>
+              <Label htmlFor="ups-max">
+                UPS quotes up to (lb)<InfoTip label="UPS quotes up to (lb)">{H.upsMax}</InfoTip>
+              </Label>
               <Input id="ups-max" type="number" min={1} max={150} value={upsMaxLb} onChange={(e) => setUpsMaxLb(Number(e.target.value))} />
             </div>
           </div>
@@ -1081,7 +1198,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label>Environment</Label>
+              <Label>
+                Environment<InfoTip label="Environment">{H.upsEnv}</InfoTip>
+              </Label>
               <Select value={ups.environment} onValueChange={(v) => setUps({ ...ups, environment: v as "production" | "test" })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1093,7 +1212,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label htmlFor="ups-ver">Rating API version</Label>
+              <Label htmlFor="ups-ver">
+                Rating API version<InfoTip label="Rating API version">{H.upsVersion}</InfoTip>
+              </Label>
               <Input id="ups-ver" value={ups.apiVersion} onChange={(e) => setUps({ ...ups, apiVersion: e.target.value })} className="font-mono" />
             </div>
           </div>
@@ -1101,6 +1222,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <Button type="button" variant="outline" onClick={() => runTest("UPS")} disabled={busy || test.UPS === "busy"}>
               <Plug className="h-4 w-4" /> {test.UPS === "busy" ? "Testing…" : "Save & test every warehouse"}
             </Button>
+            <InfoTip label="Save & test every warehouse" className="-ml-2">{H.upsTest}</InfoTip>
           </div>
           <TestResult carrier="UPS" />
         </CardContent>
@@ -1114,19 +1236,27 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="e-req">Requester ID</Label>
+              <Label htmlFor="e-req">
+                Requester ID<InfoTip label="Requester ID">{H.requester}</InfoTip>
+              </Label>
               <Input id="e-req" value={endicia.requesterId} onChange={(e) => setEndicia({ ...endicia, requesterId: e.target.value })} autoComplete="off" />
             </div>
             <div>
-              <Label htmlFor="e-acct">Account ID</Label>
+              <Label htmlFor="e-acct">
+                Account ID<InfoTip label="Account ID">{H.endiciaAccount}</InfoTip>
+              </Label>
               <Input id="e-acct" value={endicia.accountId} onChange={(e) => setEndicia({ ...endicia, accountId: e.target.value })} autoComplete="off" />
             </div>
             <div>
-              <Label htmlFor="e-pass">Pass phrase</Label>
+              <Label htmlFor="e-pass">
+                Pass phrase<InfoTip label="Pass phrase">{H.pass}</InfoTip>
+              </Label>
               <Input id="e-pass" type="password" autoComplete="off" value={endicia.passPhrase} placeholder={endicia.hasPassPhrase ? "•••••••• (saved, leave blank to keep)" : ""} onChange={(e) => setEndicia({ ...endicia, passPhrase: e.target.value })} />
             </div>
             <div>
-              <Label htmlFor="e-url">Endpoint URL</Label>
+              <Label htmlFor="e-url">
+                Endpoint URL<InfoTip label="Endpoint URL">{H.endpoint}</InfoTip>
+              </Label>
               <Input id="e-url" value={endicia.endpoint} onChange={(e) => setEndicia({ ...endicia, endpoint: e.target.value })} className="font-mono text-xs" />
             </div>
           </div>
@@ -1134,6 +1264,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <Button type="button" variant="outline" onClick={() => runTest("USPS")} disabled={busy || test.USPS === "busy"}>
               <Plug className="h-4 w-4" /> {test.USPS === "busy" ? "Testing…" : "Save & test Endicia"}
             </Button>
+            <InfoTip label="Save & test Endicia" className="-ml-2">{H.endiciaTest}</InfoTip>
           </div>
           <TestResult carrier="USPS" />
         </CardContent>
@@ -1148,11 +1279,15 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="max-w-md">
-            <Label htmlFor="sal-org">Organization ID</Label>
+            <Label htmlFor="sal-org">
+                Organization ID<InfoTip label="Organization ID">{H.orgId}</InfoTip>
+              </Label>
             <Input id="sal-org" value={salsify.orgId} onChange={(e) => setSalsify({ ...salsify, orgId: e.target.value.trim() })} placeholder="s-00000000-0000-0000-0000-000000000000" className="font-mono text-xs" autoComplete="off" />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-900">Salsify field names</p>
+            <p className="text-sm font-medium text-gray-900">
+              Salsify field names<InfoTip label="Salsify field names">{H.fields}</InfoTip>
+            </p>
             <p className="text-xs text-gray-500 mb-2">Exactly as they appear in Salsify (case-sensitive). The part number is the Salsify product ID.</p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {SALSIFY_FIELDS.map((f) => (
@@ -1164,7 +1299,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-900">Fallback when shipping values are missing</p>
+            <p className="text-sm font-medium text-gray-900">
+              Fallback when shipping values are missing<InfoTip label="Fallback values">{H.fallback}</InfoTip>
+            </p>
             <p className="text-xs text-gray-500 mb-2">
               If a part doesn&apos;t have all four shipping values, these are used instead (as a set, so weight and size describe the same package). Leave a box empty to skip it.
             </p>
@@ -1190,11 +1327,15 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 max-w-3xl">
             <div>
-              <Label htmlFor="prod-list">Salsify list (address or ID)</Label>
+              <Label htmlFor="prod-list">
+                Salsify list (address or ID)<InfoTip label="Salsify list (address or ID)">{H.list}</InfoTip>
+              </Label>
               <Input id="prod-list" value={productRates.listId} onChange={(e) => setProductRates({ ...productRates, listId: e.target.value.trim() })} className="font-mono text-xs" placeholder="s-b813b681-ac5e-453a-a060-e7adee716984" />
             </div>
             <div>
-              <Label>Scheduled runs use the Salsify key of</Label>
+              <Label>
+                Scheduled runs use the Salsify key of<InfoTip label="Salsify key">{H.keyUser}</InfoTip>
+              </Label>
               <Select value={productRates.keyUserId ?? "none"} onValueChange={(v) => setProductRates({ ...productRates, keyUserId: v === "none" ? null : v })}>
                 <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                   <SelectValue />
@@ -1214,10 +1355,13 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={productRates.enabled} onCheckedChange={(v) => setProductRates({ ...productRates, enabled: v })} />
             Run automatically
+            <InfoTip label="Run automatically" className="-ml-2">{H.autoProducts}</InfoTip>
           </label>
           <div className="grid gap-4 sm:grid-cols-3 max-w-3xl">
             <div>
-              <Label>Frequency</Label>
+              <Label>
+                Frequency<InfoTip label="Frequency">{H.frequency}</InfoTip>
+              </Label>
               <Select value={productRates.frequency} onValueChange={(v) => setProductRates({ ...productRates, frequency: v as ProductRatesSettings["frequency"] })} disabled={!productRates.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1230,7 +1374,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             </div>
             {productRates.frequency === "weekly" && (
               <div>
-                <Label>Day</Label>
+                <Label>
+                  Day<InfoTip label="Day">{H.day}</InfoTip>
+                </Label>
                 <Select value={String(productRates.weekday)} onValueChange={(v) => setProductRates({ ...productRates, weekday: Number(v) })} disabled={!productRates.enabled}>
                   <SelectTrigger>
                     <SelectValue />
@@ -1246,7 +1392,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </div>
             )}
             <div>
-              <Label>Start at</Label>
+              <Label>
+                Start at<InfoTip label="Start at">{H.startAt}</InfoTip>
+              </Label>
               <Select value={String(productRates.hour)} onValueChange={(v) => setProductRates({ ...productRates, hour: Number(v) })} disabled={!productRates.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1261,7 +1409,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label>Time zone</Label>
+              <Label>
+                Time zone<InfoTip label="Time zone">{H.timezone}</InfoTip>
+              </Label>
               <Select value={productRates.timezone} onValueChange={(v) => setProductRates({ ...productRates, timezone: v })} disabled={!productRates.enabled}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1276,7 +1426,9 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
               </Select>
             </div>
             <div>
-              <Label htmlFor="prod-keep">Keep this many runs</Label>
+              <Label htmlFor="prod-keep">
+                Keep this many runs<InfoTip label="Keep this many runs">{H.keepProducts}</InfoTip>
+              </Label>
               <Input id="prod-keep" type="number" min={1} max={26} value={productRates.keepRuns} onChange={(e) => setProductRates({ ...productRates, keepRuns: Number(e.target.value) })} />
             </div>
           </div>
@@ -1285,6 +1437,7 @@ export function ShippingSettingsClient({ initial, autoZips, zoneChart = null, ke
             <Button type="button" variant="outline" onClick={testProducts} disabled={busy || test.PRODUCTS === "busy" || !productRates.listId}>
               <Plug className="h-4 w-4" /> {test.PRODUCTS === "busy" ? "Testing…" : "Save & test list"}
             </Button>
+            <InfoTip label="Save & test list" className="-ml-2">{H.productsTest}</InfoTip>
           </div>
           <TestResult carrier="PRODUCTS" />
         </CardContent>

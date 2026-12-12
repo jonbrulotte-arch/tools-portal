@@ -13,6 +13,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableWrap, Th, Td, Tr, EmptyRow } from "@/components/ui/table";
+import { InfoTip } from "@/components/ui/info-tip";
+import { CHOICE_HELP as H } from "@/components/shipping/help-text";
 import { CarrierBadge } from "@/components/shipping/product-rates-table";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { ChoiceFilter, ChoiceGroup } from "@/lib/shipping/carrier-choice";
@@ -46,7 +48,7 @@ const PRESETS: { label: string; title: string; filter: ChoiceFilter }[] = [
   { label: "USPS that UPS beats", title: "USPS packages that UPS quotes lower", filter: { carrier: "USPS" } },
 ];
 
-function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Package; label: string; value: string; sub?: string; tone: string }) {
+function Stat({ icon: Icon, label, value, sub, tone, help }: { icon: typeof Package; label: string; value: string; sub?: string; tone: string; help?: string }) {
   return (
     <Card>
       <CardContent className="p-5">
@@ -55,7 +57,10 @@ function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Package; l
             <Icon className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-sm text-gray-500">{label}</p>
+            <p className="text-sm text-gray-500">
+              {label}
+              {help && <InfoTip label={label}>{help}</InfoTip>}
+            </p>
             <p className="text-2xl font-bold tabular-nums text-gray-900">{value}</p>
             {sub && <p className="text-xs text-gray-500">{sub}</p>}
           </div>
@@ -65,19 +70,31 @@ function Stat({ icon: Icon, label, value, sub, tone }: { icon: typeof Package; l
   );
 }
 
-function GroupTable({ title, column, groups, onPick, limit = 12 }: { title: string; column: string; groups: ChoiceGroup[]; onPick?: (key: string) => void; limit?: number }) {
+function GroupTable({ title, column, groups, onPick, limit = 12, help }: { title: string; column: string; groups: ChoiceGroup[]; onPick?: (key: string) => void; limit?: number; help: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? groups : groups.slice(0, limit);
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+      <h3 className="text-sm font-semibold text-gray-900">
+        {title}
+        <InfoTip label={title}>{H.group}</InfoTip>
+      </h3>
       <TableWrap>
         <thead>
           <tr>
-            <Th>{column}</Th>
-            <Th className="text-right">Packages</Th>
-            <Th className="text-right">Paid</Th>
-            <Th className="text-right">Extra</Th>
+            <Th>
+              {column}
+              <InfoTip label={column}>{help}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              Packages<InfoTip label="Packages">{H.groupPackages}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              Paid<InfoTip label="Paid">{H.groupPaid}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              Extra<InfoTip label="Extra">{H.groupExtra}</InfoTip>
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -151,7 +168,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Carrier choice</CardTitle>
+          <CardTitle>
+            Carrier choice<InfoTip label="Carrier choice">{H.card}</InfoTip>
+          </CardTitle>
           <CardDescription>
             Each package we paid for in the cost report of {day(view.report?.dateFrom)} to {day(view.report?.dateTo)}, priced from the {view.run?.mode} quotes of {day(view.run?.at)} on the carrier it went
             with and on the other one. <span className="font-medium text-gray-700">Extra</span> is how much more the carrier used is quoted than the other carrier. Packages on the cheaper carrier aren&apos;t
@@ -170,7 +189,7 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Presets">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Presets">
             {PRESETS.map((p) => {
               const active = JSON.stringify(toQuery(p.filter)) === JSON.stringify(toQuery({ ...filter, all: false, q: undefined }));
               return (
@@ -186,11 +205,14 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 </button>
               );
             })}
+            <InfoTip label="Presets" className="ml-0">{H.presets}</InfoTip>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div className="space-y-1">
-              <Label>Warehouse</Label>
+              <Label>
+                Warehouse<InfoTip label="Warehouse">{H.warehouse}</InfoTip>
+              </Label>
               <Select value={filter.origin ?? ANY} onValueChange={(v) => set({ origin: v === ANY ? undefined : v })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -206,7 +228,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Carrier used</Label>
+              <Label>
+                Carrier used<InfoTip label="Carrier used">{H.carrier}</InfoTip>
+              </Label>
               <Select value={filter.carrier ?? ANY} onValueChange={(v) => set({ carrier: v === ANY ? undefined : (v as "UPS" | "USPS") })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -219,7 +243,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Weight band</Label>
+              <Label>
+                Weight band<InfoTip label="Weight band">{H.band}</InfoTip>
+              </Label>
               <Select value={filter.band == null ? ANY : String(filter.band)} onValueChange={(v) => set({ band: v === ANY ? undefined : Number(v) })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -235,7 +261,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Channel or marketplace</Label>
+              <Label>
+                Channel<InfoTip label="Channel or marketplace">{H.channel}</InfoTip>
+              </Label>
               <Select value={filter.channel ?? ANY} onValueChange={(v) => set({ channel: v === ANY ? undefined : v })}>
                 <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
@@ -251,7 +279,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Order link</Label>
+              <Label>
+                Order link<InfoTip label="Order link">{H.link}</InfoTip>
+              </Label>
               <Select value={filter.noOrderLink ? "none" : ANY} onValueChange={(v) => set({ noOrderLink: v === "none" })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -263,7 +293,9 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Billed at most (lb)</Label>
+              <Label>
+                Billed at most (lb)<InfoTip label="Billed at most (lb)">{H.maxLb}</InfoTip>
+              </Label>
               <Input type="number" min={0} step={1} defaultValue={filter.maxLb ?? ""} key={filter.maxLb ?? "none"} placeholder="Any" onBlur={(e) => set({ maxLb: Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
             </div>
           </div>
@@ -279,10 +311,12 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search PO, SO, tracking, reference or company" className="pl-9" aria-label="Search packages" />
             </form>
+            <InfoTip label="Search" className="-ml-2">{H.search}</InfoTip>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <Checkbox checked={!!filter.all} onCheckedChange={(v) => set({ all: v === true })} />
               Show every package, not only those on the more expensive carrier
             </label>
+            <InfoTip label="Show every package" className="-ml-2">{H.showAll}</InfoTip>
             {(filtered || filter.all) && (
               <Button variant="ghost" size="sm" onClick={() => go({})}>
                 Clear filters
@@ -293,31 +327,34 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
                 <Download className="mr-2 h-4 w-4" /> Export to Excel
               </a>
             </Button>
+            <InfoTip label="Export to Excel" className="-ml-2">{H.export}</InfoTip>
           </div>
         </CardContent>
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={Package} label={filter.all ? "Packages" : "On the more expensive carrier"} value={t.packages.toLocaleString()} sub={filter.all ? `${t.moreExpensive.toLocaleString()} on the more expensive carrier${t.expedited ? `; ${t.expedited.toLocaleString()} expedited, not flagged` : ""}` : `of ${view.overall.packages.toLocaleString()} across the report`} tone="bg-blue-50 text-blue-600" />
-        <Stat icon={DollarSign} label="Extra over the other carrier" value={dollars(t.extra)} sub={`at quoted prices${filtered ? "" : `; the reality check's model says $${(view.modelTotal ?? 0).toLocaleString()}`}`} tone="bg-amber-50 text-amber-600" />
-        <Stat icon={Truck} label="Paid for these packages" value={dollars(t.paid)} sub={t.packages ? `${money(t.paid / t.packages)} a package` : undefined} tone="bg-gray-100 text-gray-600" />
-        <Stat icon={Scale} label="Without both quotes" value={t.unpriced.toLocaleString()} sub={t.unpriced ? "Over the quoted weights or no quote for that zone" : "Every package was priced"} tone="bg-gray-100 text-gray-600" />
+        <Stat icon={Package} label={filter.all ? "Packages" : "On the more expensive carrier"} value={t.packages.toLocaleString()} sub={filter.all ? `${t.moreExpensive.toLocaleString()} on the more expensive carrier${t.expedited ? `; ${t.expedited.toLocaleString()} expedited, not flagged` : ""}` : `of ${view.overall.packages.toLocaleString()} across the report`} tone="bg-blue-50 text-blue-600" help={H.packages} />
+        <Stat icon={DollarSign} label="Extra over the other carrier" value={dollars(t.extra)} sub={`at quoted prices${filtered ? "" : `; the reality check's model says $${(view.modelTotal ?? 0).toLocaleString()}`}`} tone="bg-amber-50 text-amber-600" help={H.extra} />
+        <Stat icon={Truck} label="Paid for these packages" help={H.paid} value={dollars(t.paid)} sub={t.packages ? `${money(t.paid / t.packages)} a package` : undefined} tone="bg-gray-100 text-gray-600" />
+        <Stat icon={Scale} label="Without both quotes" help={H.unpriced} value={t.unpriced.toLocaleString()} sub={t.unpriced ? "Over the quoted weights or no quote for that zone" : "Every package was priced"} tone="bg-gray-100 text-gray-600" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <GroupTable title="By channel or marketplace" column="Channel" groups={view.summary.byChannel} onPick={(k) => set({ channel: k })} limit={15} />
+        <GroupTable title="By channel or marketplace" column="Channel" help={H.rowChannel} groups={view.summary.byChannel} onPick={(k) => set({ channel: k })} limit={15} />
         <div className="space-y-6">
-          <GroupTable title="By weight band" column="Band" groups={view.summary.byBand} onPick={(k) => set({ band: Number(k) })} />
+          <GroupTable title="By weight band" column="Band" help="Billed weight range." groups={view.summary.byBand} onPick={(k) => set({ band: Number(k) })} />
           <div className="space-y-6">
-            <GroupTable title="By warehouse" column="Warehouse" groups={view.summary.byOrigin} onPick={(k) => set({ origin: k })} />
-            <GroupTable title="By carrier used" column="Carrier" groups={view.summary.byCarrier} onPick={(k) => set({ carrier: k as "UPS" | "USPS" })} />
+            <GroupTable title="By warehouse" column="Warehouse" help={H.rowWarehouse} groups={view.summary.byOrigin} onPick={(k) => set({ origin: k })} />
+            <GroupTable title="By carrier used" column="Carrier" help="The carrier the packages went with." groups={view.summary.byCarrier} onPick={(k) => set({ carrier: k as "UPS" | "USPS" })} />
           </div>
         </div>
       </div>
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-900">Packages</h3>
+          <h3 className="text-sm font-semibold text-gray-900">
+            Packages<InfoTip label="Packages">{H.packages}</InfoTip>
+          </h3>
           <p className="text-xs text-gray-500">
             {view.total > view.rows.length ? `The ${view.rows.length.toLocaleString()} with the most extra of ${view.total.toLocaleString()}; the export has them all.` : `${view.total.toLocaleString()} packages, most extra first.`}
           </p>
@@ -325,24 +362,48 @@ export function CarrierChoiceClient({ view, filter, query }: { view: CarrierChoi
         <TableWrap>
           <thead>
             <tr>
-              <Th>Customer PO</Th>
-              <Th>SO</Th>
-              <Th>Channel</Th>
-              <Th title="The company for channels ticked as business in Settings, else the channel's customer (no personal names); with the destination state">Ship to</Th>
-              <Th>Tracking</Th>
-              <Th>Shipped</Th>
-              <Th>Warehouse</Th>
-              <Th className="text-right" title="UPS zone (the blended cost's zone columns); below it, the zone USPS charges, from USPS's zone chart, when known">
-                Zone
+              <Th>
+                Customer PO<InfoTip label="Customer PO">{H.po}</InfoTip>
               </Th>
-              <Th className="text-right" title="Actual / billed weight">
-                Lb
+              <Th>
+                SO<InfoTip label="SO">{H.so}</InfoTip>
               </Th>
-              <Th>Carrier</Th>
-              <Th className="text-right">Paid</Th>
-              <Th className="text-right">UPS quote</Th>
-              <Th className="text-right">USPS quote</Th>
-              <Th className="text-right">Extra</Th>
+              <Th>
+                Channel<InfoTip label="Channel">{H.rowChannel}</InfoTip>
+              </Th>
+              <Th>
+                Ship to<InfoTip label="Ship to">{H.shipTo}</InfoTip>
+              </Th>
+              <Th>
+                Tracking<InfoTip label="Tracking">{H.tracking}</InfoTip>
+              </Th>
+              <Th>
+                Shipped<InfoTip label="Shipped">{H.shipped}</InfoTip>
+              </Th>
+              <Th>
+                Warehouse<InfoTip label="Warehouse">{H.rowWarehouse}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Zone<InfoTip label="Zone">{H.zone}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Lb<InfoTip label="Lb">{H.lb}</InfoTip>
+              </Th>
+              <Th>
+                Carrier<InfoTip label="Carrier">{H.rowCarrier}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Paid<InfoTip label="Paid">{H.rowPaid}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                UPS quote<InfoTip label="UPS quote">{H.upsQuote}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                USPS quote<InfoTip label="USPS quote">{H.uspsQuote}</InfoTip>
+              </Th>
+              <Th className="text-right">
+                Extra<InfoTip label="Extra">{H.rowExtra}</InfoTip>
+              </Th>
             </tr>
           </thead>
           <tbody>

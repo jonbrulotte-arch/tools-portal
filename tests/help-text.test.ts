@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MAX_UPS_UPLIFT, MIN_BAND_SHIPMENTS, MIN_BAND_MIX_SHIPMENTS, MIN_ORIGIN_SHIPMENTS_FOR_RES_SHARE, MIN_OWN_SHIPMENTS, NO_UPS_SURCHARGE_FROM_LB, RELIABLE_PCT } from "@/lib/shipping/blended-cost";
-import { BLEND_HELP, DRILL_HELP, FORM_HELP, HELP_THRESHOLDS, PRODUCTS_HELP, RATES_HELP } from "@/components/shipping/help-text";
+import { ANALYSIS_HELP, API_HELP, BLEND_HELP, CHOICE_HELP, DRILL_HELP, FORM_HELP, HELP_THRESHOLDS, PRODUCTS_HELP, QUOTES_HELP, RATES_HELP, REPORTS_HELP, SETTINGS_HELP } from "@/components/shipping/help-text";
 
-describe("ⓘ help text (Product quote, Products)", () => {
+describe("ⓘ help text (every Shipping Rates tab)", () => {
   it("quotes the same thresholds the blended cost uses", () => {
     expect(HELP_THRESHOLDS).toEqual({
       ownShipments: MIN_OWN_SHIPMENTS,
@@ -16,6 +16,6 @@ describe("ⓘ help text (Product quote, Products)", () => {
   });
 
   it("every explanation has text", () => {
-    for (const group of [FORM_HELP, BLEND_HELP, RATES_HELP, DRILL_HELP, PRODUCTS_HELP]) for (const [k, v] of Object.entries(group)) expect(v.trim().length, k).toBeGreaterThan(20);
+    for (const group of [FORM_HELP, BLEND_HELP, RATES_HELP, DRILL_HELP, PRODUCTS_HELP, ANALYSIS_HELP, CHOICE_HELP, REPORTS_HELP, QUOTES_HELP, API_HELP, SETTINGS_HELP]) for (const [k, v] of Object.entries(group)) expect(v.trim().length, k).toBeGreaterThan(20);
   });
 });

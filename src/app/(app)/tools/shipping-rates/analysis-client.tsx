@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
+import { ANALYSIS_HELP as H } from "@/components/shipping/help-text";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +30,7 @@ type Usage = {
 type Historical = { origin: string; zone: number; cutoff: number | null };
 type AccuracySummary = { shipments: number; actual: number; quoted: number; avgAbsPct: number; within5Pct: number; overallPct: number } | null;
 
-function Stat({ icon: Icon, label, value, note }: { icon: React.ElementType; label: string; value: string; note?: string }) {
+function Stat({ icon: Icon, label, value, note, help }: { icon: React.ElementType; label: string; value: string; note?: string; help?: string }) {
   return (
     <Card>
       <CardContent className="p-6">
@@ -37,7 +39,10 @@ function Stat({ icon: Icon, label, value, note }: { icon: React.ElementType; lab
             <Icon className="h-6 w-6 text-blue-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm text-gray-500">{label}</p>
+            <p className="text-sm text-gray-500">
+              {label}
+              {help && <InfoTip label={label}>{help}</InfoTip>}
+            </p>
             <p className="text-2xl font-bold text-gray-900">{value}</p>
             {note && <p className="text-xs text-gray-500">{note}</p>}
           </div>
@@ -121,7 +126,9 @@ export function AnalysisClient(props: {
       <Card>
         <CardContent className="p-4 flex flex-wrap items-end gap-4">
           <div className="min-w-72 flex-1 basis-0">
-            <Label>Cost report</Label>
+            <Label>
+              Cost report<InfoTip label="Cost report">{H.report}</InfoTip>
+            </Label>
             <Select value={props.reportId ?? undefined} onValueChange={(v) => nav(v, props.runId)}>
               <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                 <SelectValue placeholder="No report uploaded" />
@@ -136,7 +143,9 @@ export function AnalysisClient(props: {
             </Select>
           </div>
           <div className="min-w-64 flex-1 basis-0">
-            <Label>Quote run</Label>
+            <Label>
+              Quote run<InfoTip label="Quote run">{H.run}</InfoTip>
+            </Label>
             <Select value={props.runId ?? undefined} onValueChange={(v) => nav(props.reportId, v)}>
               <SelectTrigger className="[&>span]:truncate [&>span]:text-left">
                 <SelectValue placeholder="No quotes yet" />
@@ -160,12 +169,13 @@ export function AnalysisClient(props: {
 
       {summary && usage && (
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat icon={Package} label="Prepaid shipments analysed" value={(summary.upsUsed + summary.uspsUsed).toLocaleString()} note={`${formatDate(summary.dateFrom)} – ${formatDate(summary.dateTo)}`} />
-          <Stat icon={Scale} label="Actual spend (zones 2–8)" value={`$${summary.spend.toLocaleString()}`} note={`UPS ${summary.upsUsed.toLocaleString()} · USPS ${summary.uspsUsed.toLocaleString()}`} />
-          <Stat icon={Target} label="Most-used zone" value={`Zone ${usage.topOverall.zone}`} note={`${usage.topOverall.total.toLocaleString()} shipments`} />
+          <Stat icon={Package} label="Prepaid shipments analysed" help={H.shipments} value={(summary.upsUsed + summary.uspsUsed).toLocaleString()} note={`${formatDate(summary.dateFrom)} – ${formatDate(summary.dateTo)}`} />
+          <Stat icon={Scale} label="Actual spend (zones 2–8)" help={H.spend} value={`$${summary.spend.toLocaleString()}`} note={`UPS ${summary.upsUsed.toLocaleString()} · USPS ${summary.uspsUsed.toLocaleString()}`} />
+          <Stat icon={Target} label="Most-used zone" help={H.topZone} value={`Zone ${usage.topOverall.zone}`} note={`${usage.topOverall.total.toLocaleString()} shipments`} />
           <Stat
             icon={TrendingUp}
             label="Quote vs actual (avg. difference)"
+            help={H.accuracy}
             value={props.accuracy?.ups ? `UPS ${props.accuracy.ups.avgAbsPct}%` : "—"}
             note={props.accuracy?.usps ? `USPS ${props.accuracy.usps.avgAbsPct}%` : "Needs a quote run"}
           />
@@ -175,14 +185,16 @@ export function AnalysisClient(props: {
       {usage && (
         <Card>
           <CardHeader>
-            <CardTitle>Where we ship: shipments by zone</CardTitle>
+            <CardTitle>
+              Where we ship: shipments by zone<InfoTip label="Where we ship">{H.usage}</InfoTip>
+            </CardTitle>
             <CardDescription>
               Our prepaid UPS Ground and USPS Ground Advantage shipments.{" "}
               {origins
                 .filter((o) => usage.topByOrigin[o.code])
                 .map((o) => `${o.name} ships to zone ${usage.topByOrigin[o.code].zone} most`)
                 .join("; ")}
-              . USPS zones are estimated (from our UPS shipments to the same city where possible, otherwise by distance).
+              . Zones are UPS zones; USPS labels are placed in them (Cost reports → How each zone was found).
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6 lg:grid-cols-2">
@@ -200,10 +212,18 @@ export function AnalysisClient(props: {
                     <TableWrap>
                       <thead>
                         <tr>
-                          <Th>Zone</Th>
-                          <Th className="text-right">UPS</Th>
-                          <Th className="text-right">USPS</Th>
-                          <Th className="text-right">Share</Th>
+                          <Th>
+                            Zone<InfoTip label="Zone">{H.zone}</InfoTip>
+                          </Th>
+                          <Th className="text-right">
+                            UPS<InfoTip label="UPS">{H.ups}</InfoTip>
+                          </Th>
+                          <Th className="text-right">
+                            USPS<InfoTip label="USPS">{H.usps}</InfoTip>
+                          </Th>
+                          <Th className="text-right">
+                            Share<InfoTip label="Share">{H.share}</InfoTip>
+                          </Th>
                         </tr>
                       </thead>
                       <tbody>
@@ -227,7 +247,9 @@ export function AnalysisClient(props: {
       {props.crossovers.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>When UPS becomes cheaper than USPS</CardTitle>
+            <CardTitle>
+              When UPS becomes cheaper than USPS<InfoTip label="When UPS becomes cheaper">{H.crossover}</InfoTip>
+            </CardTitle>
             <CardDescription>
               The lightest weight from which UPS Ground costs less than USPS Ground Advantage at every weight up to 20 lb, from the selected quote run. &quot;From our costs&quot; is the same test on what we actually paid (weights with at least 3 shipments of each carrier).
             </CardDescription>
@@ -236,10 +258,13 @@ export function AnalysisClient(props: {
             <TableWrap>
               <thead>
                 <tr>
-                  <Th>Warehouse</Th>
+                  <Th>
+                    Warehouse<InfoTip label="Warehouse">{H.crossWarehouse}</InfoTip>
+                  </Th>
                   {ZONES.map((z) => (
                     <Th key={z} className="text-center">
                       Zone {z}
+                      <InfoTip label={`Zone ${z}`}>{H.crossZone}</InfoTip>
                     </Th>
                   ))}
                 </tr>
@@ -271,6 +296,7 @@ export function AnalysisClient(props: {
               <div className="flex flex-wrap items-end gap-4">
                 <p className="text-sm font-semibold text-gray-900 mr-auto">
                   Rate by weight: {originName(curveOrigin)}, zone {curveZone}
+                  <InfoTip label="Rate by weight">{H.curve}</InfoTip>
                 </p>
                 <div className="w-48">
                   <Select value={curveOrigin} onValueChange={setCurveOrigin}>
@@ -305,7 +331,9 @@ export function AnalysisClient(props: {
               {curveRows.length > 0 && (
                 <>
                   <div className="flex flex-wrap items-center gap-2 pt-2">
-                    <p className="text-sm font-semibold text-gray-900 mr-auto">Rates by weight: {originName(curveOrigin)}, zone {curveZone}</p>
+                    <p className="text-sm font-semibold text-gray-900 mr-auto">Rates by weight: {originName(curveOrigin)}, zone {curveZone}
+                      <InfoTip label="Rates by weight">{H.rates}</InfoTip>
+                    </p>
                     {exportBase && (
                       <>
                         <Button asChild size="sm" variant="outline">
@@ -313,23 +341,37 @@ export function AnalysisClient(props: {
                             <Download className="h-4 w-4" /> Export this view (CSV)
                           </a>
                         </Button>
+                        <InfoTip label="Export this view" className="ml-0">{H.exportView}</InfoTip>
                         <Button asChild size="sm" variant="outline">
                           <a href={exportBase}>
                             <Download className="h-4 w-4" /> Export all warehouses &amp; zones (CSV)
                           </a>
                         </Button>
+                        <InfoTip label="Export all warehouses & zones" className="ml-0">{H.exportAll}</InfoTip>
                       </>
                     )}
                   </div>
                   <TableWrap>
                     <thead>
                       <tr>
-                        <Th>Weight</Th>
-                        <Th className="text-right">USPS Ground Advantage</Th>
-                        <Th className="text-right">UPS Ground (commercial)</Th>
-                        <Th className="text-right">UPS Ground (residential)</Th>
-                        <Th className="text-center">Cheaper (business)</Th>
-                        <Th className="text-center">Cheaper (home)</Th>
+                        <Th>
+                          Weight<InfoTip label="Weight">{H.weight}</InfoTip>
+                        </Th>
+                        <Th className="text-right">
+                          USPS Ground Advantage<InfoTip label="USPS Ground Advantage">{H.svcUsps}</InfoTip>
+                        </Th>
+                        <Th className="text-right">
+                          UPS Ground (commercial)<InfoTip label="UPS Ground (commercial)">{H.svcCom}</InfoTip>
+                        </Th>
+                        <Th className="text-right">
+                          UPS Ground (residential)<InfoTip label="UPS Ground (residential)">{H.svcRes}</InfoTip>
+                        </Th>
+                        <Th className="text-center">
+                          Cheaper (business)<InfoTip label="Cheaper (business)">{H.cheaperBusiness}</InfoTip>
+                        </Th>
+                        <Th className="text-center">
+                          Cheaper (home)<InfoTip label="Cheaper (home)">{H.cheaperHome}</InfoTip>
+                        </Th>
                       </tr>
                     </thead>
                     <tbody>
@@ -360,7 +402,9 @@ export function AnalysisClient(props: {
       {props.accuracy && (
         <Card>
           <CardHeader>
-            <CardTitle>Quote accuracy: quoted rate vs what we paid</CardTitle>
+            <CardTitle>
+              Quote accuracy: quoted rate vs what we paid<InfoTip label="Quote accuracy">{H.accuracyCard}</InfoTip>
+            </CardTitle>
             <CardDescription>
               For every carrier, warehouse, zone and weight we shipped, the quote is compared with our average actual cost. UPS actual costs include surcharges a zone-level quote can&apos;t know (delivery area, additional handling, address corrections). USPS zones are estimated, so expect more spread there.
             </CardDescription>
@@ -369,13 +413,27 @@ export function AnalysisClient(props: {
             <TableWrap>
               <thead>
                 <tr>
-                  <Th>Carrier</Th>
-                  <Th className="text-right">Shipments compared</Th>
-                  <Th className="text-right">Actual total</Th>
-                  <Th className="text-right">Quoted total</Th>
-                  <Th className="text-right">Overall difference</Th>
-                  <Th className="text-right">Avg. difference per shipment</Th>
-                  <Th className="text-right">Within ±5%</Th>
+                  <Th>
+                    Carrier<InfoTip label="Carrier">{H.carrier}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Shipments compared<InfoTip label="Shipments compared">{H.compared}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Actual total<InfoTip label="Actual total">{H.actualTotal}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Quoted total<InfoTip label="Quoted total">{H.quotedTotal}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Overall difference<InfoTip label="Overall difference">{H.overall}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Avg. difference per shipment<InfoTip label="Avg. difference per shipment">{H.avgDiff}</InfoTip>
+                  </Th>
+                  <Th className="text-right">
+                    Within ±5%<InfoTip label="Within ±5%">{H.within5}</InfoTip>
+                  </Th>
                 </tr>
               </thead>
               <tbody>
@@ -403,14 +461,30 @@ export function AnalysisClient(props: {
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-gray-50">
                   <tr>
-                    <Th>Carrier</Th>
-                    <Th>Warehouse</Th>
-                    <Th>Zone</Th>
-                    <Th className="text-right">Shipments</Th>
-                    <Th className="text-right">Avg. actual</Th>
-                    <Th className="text-right">Avg. quote</Th>
-                    <Th className="text-right">Difference</Th>
-                    <Th className="text-right">Avg. |difference|</Th>
+                    <Th>
+                      Carrier<InfoTip label="Carrier">{H.carrier}</InfoTip>
+                    </Th>
+                    <Th>
+                      Warehouse<InfoTip label="Warehouse">{H.crossWarehouse}</InfoTip>
+                    </Th>
+                    <Th>
+                      Zone<InfoTip label="Zone">{H.accZone}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Shipments<InfoTip label="Shipments">{H.rowShipments}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Avg. actual<InfoTip label="Avg. actual">{H.avgActual}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Avg. quote<InfoTip label="Avg. quote">{H.avgQuote}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Difference<InfoTip label="Difference">{H.difference}</InfoTip>
+                    </Th>
+                    <Th className="text-right">
+                      Avg. |difference|<InfoTip label="Avg. |difference|">{H.absDifference}</InfoTip>
+                    </Th>
                   </tr>
                 </thead>
                 <tbody>

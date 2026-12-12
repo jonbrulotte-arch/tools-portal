@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
+import { SETTINGS_HELP as H } from "@/components/shipping/help-text";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Upload } from "lucide-react";
@@ -70,7 +72,9 @@ export function UspsZoneChartCard({ chart }: { chart: ZoneChartInfo }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>USPS zone chart</CardTitle>
+        <CardTitle>
+          USPS zone chart<InfoTip label="USPS zone chart">{H.zoneChart}</InfoTip>
+        </CardTitle>
         <CardDescription>
           The USPS zone between 3-digit ZIP prefixes. With it, and a destination ZIP column in the cost report, each USPS label gets its real USPS zone instead of one estimated from UPS invoices or distance, and quote runs
           also price USPS at each USPS zone. <strong>Refresh from USPS</strong> reads each warehouse&apos;s current chart from USPS&apos;s online Domestic Zone Chart (postcalc.usps.com); it also runs on its own once a month.

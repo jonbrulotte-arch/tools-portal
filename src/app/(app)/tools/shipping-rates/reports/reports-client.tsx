@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
+import { REPORTS_HELP as H } from "@/components/shipping/help-text";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -107,7 +109,9 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Get a ship cost history report</CardTitle>
+          <CardTitle>
+            Get a ship cost history report<InfoTip label="Ship cost history report">{H.card}</InfoTip>
+          </CardTitle>
           <CardDescription>
             The Excel (.xlsx) export with UPS invoice lines and USPS labels. Each UPS package&apos;s charges (freight, fuel, residential, delivery area…) are added up. Only our own prepaid shipping is used: third-party and collect shipments are left out. Names and addresses are read only to place each package and aren&apos;t stored.
           </CardDescription>
@@ -116,20 +120,26 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
           {!canRun && <Alert variant="info">Importing or uploading a cost report needs the &quot;run reports &amp; pull data&quot; permission.</Alert>}
           <div className={cn("flex flex-wrap items-end gap-3", !canRun && "hidden")}>
             <div>
-              <Label htmlFor="mango-from">From</Label>
+              <Label htmlFor="mango-from">
+                From<InfoTip label="From">{H.from}</InfoTip>
+              </Label>
               <Input id="mango-from" type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} className="w-44" />
             </div>
             <div>
-              <Label htmlFor="mango-to">To</Label>
+              <Label htmlFor="mango-to">
+                To<InfoTip label="To">{H.to}</InfoTip>
+              </Label>
               <Input id="mango-to" type="date" value={range.to} min={range.from} max={mango.defaultRange.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className="w-44" />
             </div>
             <Button onClick={importMango} disabled={importing || uploading || !range.from || !range.to}>
               {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />} {importing ? "Downloading from Mango…" : "Import from Mango"}
             </Button>
+            <InfoTip label="Import from Mango" className="-ml-2 mb-2.5">{H.importMango}</InfoTip>
             <span className="text-sm text-gray-500 pb-2">or</span>
             <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading || importing}>
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {uploading ? "Uploading…" : "Upload a file"}
             </Button>
+            <InfoTip label="Upload a file" className="-ml-2 mb-2.5">{H.upload}</InfoTip>
           </div>
           <p className="text-xs text-gray-500">
             {mango.auto ? (
@@ -146,6 +156,7 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
               <>Automatic import: off{canManage ? " (turn it on in Settings → Mango cost import)" : ""}.</>
             )}{" "}
             UPS invoices reach Mango a few weeks after shipping, so the newest weeks have mostly USPS.
+            <InfoTip label="Automatic import">{H.auto}</InfoTip>
           </p>
           <input ref={fileRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           {notice && <Alert variant={notice.type}>{notice.text}</Alert>}
@@ -155,13 +166,27 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
       <TableWrap>
         <thead>
           <tr>
-            <Th>Report</Th>
-            <Th>Shipments covered</Th>
-            <Th>UPS packages used</Th>
-            <Th>USPS labels used</Th>
-            <Th>Status</Th>
-            <Th>Uploaded</Th>
-            <Th className="text-right">Actions</Th>
+            <Th>
+              Report<InfoTip label="Report">{H.report}</InfoTip>
+            </Th>
+            <Th>
+              Shipments covered<InfoTip label="Shipments covered">{H.covered}</InfoTip>
+            </Th>
+            <Th>
+              UPS packages used<InfoTip label="UPS packages used">{H.upsUsed}</InfoTip>
+            </Th>
+            <Th>
+              USPS labels used<InfoTip label="USPS labels used">{H.uspsUsed}</InfoTip>
+            </Th>
+            <Th>
+              Status<InfoTip label="Status">{H.status}</InfoTip>
+            </Th>
+            <Th>
+              Uploaded<InfoTip label="Uploaded">{H.uploaded}</InfoTip>
+            </Th>
+            <Th className="text-right">
+              Actions<InfoTip label="Actions">{H.actions}</InfoTip>
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -223,8 +248,12 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
                   <thead>
                     <tr>
                       <Th>Carrier</Th>
-                      <Th>In report</Th>
-                      <Th>Used</Th>
+                      <Th>
+                        In report<InfoTip label="In report">{H.inReport}</InfoTip>
+                      </Th>
+                      <Th>
+                        Used<InfoTip label="Used">{H.used}</InfoTip>
+                      </Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -241,7 +270,9 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
                   </tbody>
                 </TableWrap>
                 <div>
-                  <p className="font-semibold text-gray-900 mb-2">Left out, and why</p>
+                  <p className="font-semibold text-gray-900 mb-2">
+                    Left out, and why<InfoTip label="Left out, and why">{H.skipped}</InfoTip>
+                  </p>
                   <ul className="space-y-1 text-gray-700">
                     {Object.entries(detail.summary.skipped)
                       .sort((a, b) => b[1] - a[1])
@@ -254,7 +285,9 @@ export function ReportsClient({ reports, currentUserId, canManage, canRun, mango
                   </ul>
                 </div>
                 <div>
-                  <p className="font-semibold text-gray-900 mb-2">How each zone was found</p>
+                  <p className="font-semibold text-gray-900 mb-2">
+                    How each zone was found<InfoTip label="How each zone was found">{H.zoneSources}</InfoTip>
+                  </p>
                   <ul className="space-y-1 text-gray-700">
                     {Object.entries(detail.summary.zoneSources).map(([k, n]) => (
                       <li key={k} className="flex justify-between gap-4">
