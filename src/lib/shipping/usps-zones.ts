@@ -89,6 +89,7 @@ export async function zoneChartInfo(now = Date.now()) {
     uploadedAt: zc.createdAt.toISOString(),
     uploadedBy: zc.uploadedBy,
     origins: Object.keys(zc.origins as object).length,
+    originPrefixes: Object.keys(zc.origins as object).sort(),
     stale: ageDays > ZONE_CHART_STALE_DAYS,
     refreshedAt: zc.refreshedAt?.toISOString() ?? null,
     refreshResult: (zc.refreshResult as RefreshResult | null) ?? null,

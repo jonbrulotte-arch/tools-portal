@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw } from "lucide-react";
 import type { RefreshResult } from "@/lib/shipping/usps-zones";
+import { originPlaces } from "@/lib/shipping/zone-chart-text";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,7 @@ export type ZoneChartInfo = {
   uploadedAt: string;
   uploadedBy: string;
   origins: number;
+  originPrefixes: string[];
   stale: boolean;
   refreshedAt: string | null;
   refreshResult: RefreshResult | null;
@@ -74,8 +76,8 @@ export function UspsZoneChartCard({ chart, schedule, onScheduleChange }: { chart
       <CardContent className="space-y-4">
         {chart ? (
           <p className="text-sm text-gray-700">
-            <span className="font-medium text-gray-900">{chart.fileName}</span>
-            {chart.effectiveDate ? `, effective ${day(chart.effectiveDate)}` : ""} · {chart.origins} origin ZIP prefix{chart.origins === 1 ? "" : "es"} · first fetched {day(chart.uploadedAt)} by {chart.uploadedBy}
+            <span className="font-medium text-gray-900">Zones from {originPlaces(chart.originPrefixes, chart.refreshResult)}</span>
+            {chart.effectiveDate ? ` · USPS chart effective ${day(chart.effectiveDate)}` : ""} · set up {day(chart.uploadedAt)} by {chart.uploadedBy}
           </p>
         ) : (
           <p className="text-sm text-gray-500">No zone chart yet: press Refresh from USPS. Until then USPS labels are zoned from UPS invoices and distance.</p>

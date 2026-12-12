@@ -7,7 +7,7 @@ process.env.USPS_ZONE_LOOKUP_BASE = "http://usps.test";
 
 describe.skipIf(!enabled)("USPS zone chart refresh (database)", async () => {
   const { prisma } = await import("@/lib/prisma");
-  const { refreshZoneChartFromUsps, runScheduledZoneRefresh, loadZoneChart, uspsZone, clearZoneChartCache, parseLookupChart } = await import("@/lib/shipping/usps-zones");
+  const { refreshZoneChartFromUsps, runScheduledZoneRefresh, loadZoneChart, zoneChartInfo, uspsZone, clearZoneChartCache, parseLookupChart } = await import("@/lib/shipping/usps-zones");
 
   const zoneFor: Record<string, string> = { "891": "8", "431": "6" };
   const down = new Set<string>();
@@ -54,6 +54,10 @@ describe.skipIf(!enabled)("USPS zone chart refresh (database)", async () => {
     expect(uspsZone(chart, "89113", "10001")).toBe(8);
     expect(uspsZone(chart, "43125", "60601")).toBe(4);
     expect(uspsZone(chart, "10001", "60601")).toBe(3); // the uploaded row is kept
+    const info = (await zoneChartInfo())!;
+    expect(info.originPrefixes).toEqual(["100", "431", "891"]);
+    const { originPlaces } = await import("@/lib/shipping/zone-chart-text");
+    expect(originPlaces(info.originPrefixes, r)).toBe("Las Vegas, NV, Groveport, OH and ZIP prefix 100");
     expect(await prisma.auditLog.count({ where: { action: "shipping.usps_zone_chart_refreshed", success: true } })).toBe(1);
   });
 
