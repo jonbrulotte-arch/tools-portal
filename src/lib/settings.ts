@@ -237,8 +237,11 @@ export type ShopifyListingsSettings = {
     parentIdProperty: string;
     parentSuffix: string;
   };
-  /** Email (through the platform's Microsoft Graph email) when a live run holds products over a store's deletion cap. */
-  notify: { enabled: boolean; to: string[]; replyTo: string };
+  /**
+   * Email (through the platform's Microsoft Graph email) to these recipients when a live run holds products over a
+   * store's deletion cap (`enabled`), or moves active products priced $0.00 to Draft (`zeroPrice`).
+   */
+  notify: { enabled: boolean; zeroPrice: boolean; to: string[]; replyTo: string };
 };
 
 /** Walmart MP Comms Manager: its own Walmart API keys and Graph sender (encrypted), schedule and per-type email delivery. */
@@ -450,7 +453,7 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // off until a store is set up; daily at 5 AM once on
     schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 5, timezone: "America/Los_Angeles" },
     salsify: { orgId: "", listId: "", keyUserId: null, property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" },
-    notify: { enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" },
+    notify: { enabled: true, zeroPrice: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" },
   },
   walmartComms: {
     api: { encClientId: null, encClientSecret: null },

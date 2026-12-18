@@ -50,13 +50,16 @@ Without a list, the tool looks up only the draft products, four at a time, and s
 
 ## Notifications
 
-When a live run holds products over its deletion cap, the tool emails the people listed here so someone reviews and releases them.
+Two emails go to the people listed here, each with its own switch (both on by default):
+- **Held products**: a live run held products over its deletion cap, so someone needs to review and release them.
+- **$0.00 prices**: a live run moved active products priced $0.00 to Draft, so someone needs to set the price and make them Active again.
 
-- **Send to**: one or more addresses, separated by commas.
+The settings:
+- **Send to**: one or more addresses, separated by commas. Needed while either email is on.
 - **Reply-to**: where replies go, instead of the platform's sending mailbox. Optional.
-- **Send test email**: sends a sample with example products to the addresses on the form, saved or not.
+- **Test held-products email** and **Test $0.00 email**: send a sample with example products to the addresses on the form, saved or not.
 
-The email is sent with the platform's Microsoft Graph email (Admin → Settings → Email). If that isn't set up, the card shows a warning and runs add a note instead. Each email, sent or failed, is recorded in the audit log.
+The emails are sent with the platform's Microsoft Graph email (Admin → Settings → Email). If that isn't set up, the card shows a warning and runs add a note instead. Each email, sent or failed, is recorded in the audit log.
 
 ## Product ID Sync
 

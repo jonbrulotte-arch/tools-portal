@@ -86,6 +86,31 @@ ${rows ? `<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th a
   return { subject, html };
 }
 
+/** A product the Listing Manager moved to Draft because a variant was priced $0.00. */
+export type ZeroPriceProduct = { title: string; zeroSkus: string[]; adminUrl: string };
+
+/** Shopify Listing Manager: active products priced $0.00 that a live run moved to Draft. */
+export function listingsZeroPriceEmail(branding: BrandingSettings, opts: { store: string; runAt: string; products: ZeroPriceProduct[]; url: string; test?: boolean }) {
+  const n = (v: number) => v.toLocaleString("en-US");
+  const count = opts.products.length;
+  const shown = opts.products.slice(0, 50);
+  const rows = shown
+    .map((p) => `<tr><td style="padding:4px 12px 4px 0;font-size:13px"><a href="${esc(p.adminUrl)}" style="color:#111827">${esc(p.title)}</a></td><td style="padding:4px 0;font-size:13px;color:#b91c1c">${esc(p.zeroSkus.join(", "))}</td></tr>`)
+    .join("");
+  const more = count > shown.length ? `<p style="font-size:13px;color:#6b7280">…and ${n(count - shown.length)} more.</p>` : "";
+  const subject = `${opts.test ? "[Test] " : ""}Action needed: ${n(count)} product${count === 1 ? "" : "s"} priced $0.00 moved to Draft on ${opts.store}`;
+  const html = layout(
+    branding,
+    "Shopify Listing Manager: $0.00 prices",
+    `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test of the $0.00-price email; the products below are examples.</p>` : ""}
+<p style="font-size:14px;line-height:1.6">The live run on <strong>${esc(opts.store)}</strong> (${esc(opts.runAt)}) found <strong>${n(count)} active product${count === 1 ? "" : "s"}</strong> with a variant priced <strong>$0.00</strong>, and moved ${count === 1 ? "it" : "them"} to <strong>Draft</strong> so ${count === 1 ? "it" : "they"} can't be sold for free.</p>
+<p style="font-size:14px;line-height:1.6">Please set the correct price in Shopify (or in the system that feeds it), then make the product Active again.</p>
+<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th align="left" style="font-size:12px;color:#6b7280;padding-right:12px">Product</th><th align="left" style="font-size:12px;color:#6b7280">SKUs at $0.00</th></tr>${rows}</table>${more}`,
+    { label: "Open the Log", url: opts.url },
+  );
+  return { subject, html };
+}
+
 /** One automated email in a failure alert: its name, the error (none once it works again), since when, and a link. */
 export type AutoEmailAlertItem = { name: string; error?: string; since: string; url: string };
 

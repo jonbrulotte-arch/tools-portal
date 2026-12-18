@@ -5,8 +5,8 @@ import type { ListingChange, ListingStore } from "@prisma/client";
 // The Log as an Excel workbook: one row per change, with the deleted products' saved copies on their own sheet.
 
 export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export const STATUS_LABEL: Record<string, string> = { DONE: "Done", PREVIEW: "Preview (not changed)", FAILED: "Failed", HELD_CAP: "Held (over the deletion cap)", SKIPPED_EXCLUDED: "Skipped (excluded)" };
-export const ACTION_LABEL: Record<string, string> = { PUBLISH: "Add to sales channels", DELETE: "Delete" };
+export const STATUS_LABEL: Record<string, string> = { DONE: "Done", PREVIEW: "Preview (not changed)", FAILED: "Failed", HELD_CAP: "Held (over the deletion cap)", SKIPPED_EXCLUDED: "Skipped (excluded)", ZERO_PRICE: "Error: $0.00 price (moved to Draft)" };
+export const ACTION_LABEL: Record<string, string> = { PUBLISH: "Add to sales channels", DELETE: "Delete", DRAFT: "Move to Draft" };
 
 type Snapshot = { handle?: string; vendor?: string; tags?: string[]; variants?: { sku: string | null; price: string; barcode: string | null; title: string }[]; images?: { url: string }[]; salsify?: { property: string; previous: Record<string, string[] | null>; parents?: { id: string; status: string; previous?: string[]; note?: string }[] } };
 

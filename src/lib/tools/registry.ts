@@ -57,7 +57,7 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   {
     slug: "shopify-listings",
     name: "Shopify Listing Manager",
-    description: "Keeps our Shopify stores' product listings tidy: puts active products that are on no sales channel onto our channels, and removes draft products discontinued in Salsify.",
+    description: "Keeps our Shopify stores' product listings tidy: puts active products that are on no sales channel onto our channels, moves active products priced $0.00 back to Draft, and removes draft products discontinued in Salsify.",
     usage:
       "On a schedule, the tool reads every product on each connected store. Active products on no sales channel are added to the store's chosen channels; draft products whose every SKU is Discontinued in Salsify are deleted (a copy is kept in the log first). SKUs on the exclusion list are never touched. A store starts in preview, where the log shows what would change without changing anything.",
     icon: "ListChecks",

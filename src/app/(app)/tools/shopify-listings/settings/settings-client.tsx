@@ -134,12 +134,12 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion, e
     }
   }
 
-  async function sendTest() {
-    setBusy("notify-test");
+  async function sendTest(kind: "held" | "zeroPrice") {
+    setBusy(`notify-test-${kind}`);
     setNotice(null);
     const to = splitEmails(toText);
     try {
-      await apiFetch(`${API}/notify-test`, { method: "POST", json: { to, replyTo: s.notify.replyTo } });
+      await apiFetch(`${API}/notify-test`, { method: "POST", json: { kind, to, replyTo: s.notify.replyTo } });
       setNotice({ type: "success", text: `Test email sent to ${to.join(", ")}.` });
     } catch (err) {
       setNotice({ type: "error", text: (err as Error).message });
@@ -418,12 +418,15 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion, e
       <Card>
         <CardHeader>
           <CardTitle>Notifications</CardTitle>
-          <CardDescription>Sent with the platform email (Admin → Settings → Email). Live runs only: a preview never holds anything.</CardDescription>
+          <CardDescription>Sent with the platform email (Admin → Settings → Email). Live runs only: a preview changes nothing, so it sends nothing.</CardDescription>
         </CardHeader>
         <CardContent className="max-w-4xl space-y-4">
           {!emailConfigured && <Alert variant="warning">Platform email isn&apos;t set up yet, so nothing can be sent. An administrator can set it up in Admin → Settings → Email.</Alert>}
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <Switch checked={s.notify.enabled} onCheckedChange={(v) => setS({ ...s, notify: { ...s.notify, enabled: v } })} /> Email when a live run holds products over its deletion cap
+          </label>
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <Switch checked={s.notify.zeroPrice} onCheckedChange={(v) => setS({ ...s, notify: { ...s.notify, zeroPrice: v } })} /> Email when a live run moves active products priced $0.00 to Draft
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -437,10 +440,18 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion, e
               <p className="mt-1 text-xs text-gray-500">Replies to the email go here instead of the platform mailbox.</p>
             </div>
           </div>
-          <p className="text-xs text-gray-500">The email lists the held products and links to that run&apos;s change report, where they can be reviewed before pressing Delete held on the Overview.</p>
-          <Button variant="outline" size="sm" onClick={sendTest} disabled={!!busy || !emailConfigured || splitEmails(toText).length === 0}>
-            {busy === "notify-test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Send test email
-          </Button>
+          <p className="text-xs text-gray-500">
+            The held-products email lists the held products and links to that run&apos;s change report, where they can be reviewed before pressing Delete held on the Overview. The $0.00 email lists each product moved to Draft, its
+            $0.00 SKUs and a link to it in Shopify.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => sendTest("held")} disabled={!!busy || !emailConfigured || splitEmails(toText).length === 0}>
+              {busy === "notify-test-held" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Test held-products email
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => sendTest("zeroPrice")} disabled={!!busy || !emailConfigured || splitEmails(toText).length === 0}>
+              {busy === "notify-test-zeroPrice" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Test $0.00 email
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

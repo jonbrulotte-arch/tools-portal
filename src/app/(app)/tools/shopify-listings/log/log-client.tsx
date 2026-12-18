@@ -23,7 +23,7 @@ const salsifyBefore = (prev: Record<string, string[] | null>, sku: string | null
   const v = sku ? prev[sku.trim()] : undefined;
   return v === undefined ? "—" : v === null ? "not in Salsify" : shown(v);
 };
-type Row = { id: string; createdAt: string; store: string; productId: string; title: string; skus: string[]; action: "PUBLISH" | "DELETE"; status: string; detail: string | null; error: string | null; actorEmail: string | null; snapshot: Snapshot | null; runId: string | null };
+type Row = { id: string; createdAt: string; store: string; productId: string; title: string; skus: string[]; action: "PUBLISH" | "DELETE" | "DRAFT"; status: string; detail: string | null; error: string | null; actorEmail: string | null; snapshot: Snapshot | null; runId: string | null };
 type Result = { key: string; total: number; pageSize: number; rows: Row[] } | { key: string; error: string };
 
 const STATUS: Record<string, { label: string; variant: "success" | "warning" | "destructive" | "secondary" | "outline" | "purple" }> = {
@@ -32,8 +32,9 @@ const STATUS: Record<string, { label: string; variant: "success" | "warning" | "
   FAILED: { label: "Failed", variant: "destructive" },
   HELD_CAP: { label: "Held (cap)", variant: "warning" },
   SKIPPED_EXCLUDED: { label: "Excluded", variant: "secondary" },
+  ZERO_PRICE: { label: "Error: $0.00 price", variant: "destructive" },
 };
-const ACTION: Record<string, string> = { PUBLISH: "Add to channels", DELETE: "Delete" };
+const ACTION: Record<string, string> = { PUBLISH: "Add to channels", DELETE: "Delete", DRAFT: "Move to Draft" };
 const ANY = "__any";
 
 function query(f: Filters, page: number) {
@@ -168,7 +169,7 @@ export function LogClient({ stores, initial }: { stores: { id: string; name: str
                   <Td className="whitespace-nowrap text-xs">{formatDateTime(r.createdAt)}</Td>
                   {!filters.store && stores.length > 1 && <Td className="text-xs">{r.store}</Td>}
                   <Td className="whitespace-nowrap">{ACTION[r.action]}</Td>
-                  <Td>
+                  <Td className="whitespace-nowrap">
                     <Badge variant={STATUS[r.status]?.variant ?? "secondary"}>{STATUS[r.status]?.label ?? r.status}</Badge>
                   </Td>
                   <Td className="max-w-xs">

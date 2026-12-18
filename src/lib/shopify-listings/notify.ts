@@ -3,10 +3,11 @@ import { getBranding, type ShopifyListingsSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
 import { resolveGraphConfig, sendGraphMail } from "@/lib/graph-mail";
-import { appUrl, listingsHeldEmail, type HeldProduct } from "@/lib/email-templates";
+import { appUrl, listingsHeldEmail, listingsZeroPriceEmail, type HeldProduct, type ZeroPriceProduct } from "@/lib/email-templates";
 
-// The email sent when a live run holds products over a store's deletion cap, through the platform's Microsoft Graph
-// email (Admin → Settings → Email). It never fails the run: a problem is returned as a note.
+// The emails a live run sends through the platform's Microsoft Graph email (Admin → Settings → Email): products held
+// over a store's deletion cap, and active products priced $0.00 that were moved to Draft. Neither fails the run: a
+// problem is returned as a note.
 
 type Actor = { id: string | null; email: string };
 
@@ -38,5 +39,37 @@ export async function notifyHeld(s: ShopifyListingsSettings, runId: string, stor
   } catch (err) {
     await logAudit({ action: "shopify_listings.held_notified", category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success: false, targetType: "ListingStore", targetId: store.id, metadata: { ...meta, error: errorMessage(err) } });
     return `Couldn't send the held-products email: ${errorMessage(err)}.`;
+  }
+}
+
+const pacific = (d: Date) => d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles" }) + " Pacific";
+
+/** The product's page in the store's Shopify admin. */
+export const adminProductUrl = (shopDomain: string, productId: string) => `https://${shopDomain}/admin/products/${productId.split("/").pop()}`;
+
+/** Sends the $0.00-price email. Throws when email isn't set up or Graph refuses it. */
+export async function sendZeroPriceEmail(n: ShopifyListingsSettings["notify"], info: { runId: string; store: string; runAt: Date; products: ZeroPriceProduct[]; test?: boolean }) {
+  const cfg = await resolveGraphConfig();
+  if (!cfg) throw new Error("the platform's email isn't set up (Admin → Settings → Email)");
+  if (!n.to.length) throw new Error("no recipients are set (Settings → Notifications)");
+  const { subject, html } = listingsZeroPriceEmail(await getBranding(), {
+    ...info,
+    runAt: pacific(info.runAt),
+    url: appUrl(`/tools/shopify-listings/log?run=${encodeURIComponent(info.runId)}&status=ZERO_PRICE`),
+  });
+  await sendGraphMail(cfg, { to: n.to.map((email) => ({ email })), replyTo: n.replyTo ? [{ email: n.replyTo }] : undefined, subject, html });
+}
+
+/** After a live run that moved $0.00 products to Draft: emails the recipients. Returns a note for the run when it couldn't. */
+export async function notifyZeroPrice(s: ShopifyListingsSettings, runId: string, store: { id: string; name: string }, runAt: Date, products: ZeroPriceProduct[], actor: Actor): Promise<string | null> {
+  if (!s.notify.zeroPrice || !products.length) return null;
+  const meta = { runId, store: store.name, products: products.length, to: s.notify.to, replyTo: s.notify.replyTo };
+  try {
+    await sendZeroPriceEmail(s.notify, { runId, store: store.name, runAt, products });
+    await logAudit({ action: "shopify_listings.zero_price_notified", category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success: true, targetType: "ListingStore", targetId: store.id, metadata: meta });
+    return null;
+  } catch (err) {
+    await logAudit({ action: "shopify_listings.zero_price_notified", category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success: false, targetType: "ListingStore", targetId: store.id, metadata: { ...meta, error: errorMessage(err) } });
+    return `Couldn't send the $0.00-price email: ${errorMessage(err)}.`;
   }
 }

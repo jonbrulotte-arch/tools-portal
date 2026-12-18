@@ -3,13 +3,13 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 const enabled = !!process.env.TEST_DATABASE_URL;
 
 // A stand-in store: products, and the calls made to it.
-type Node = { id: string; title: string; status: string; skus: string[]; channels: number };
-const shop = { products: [] as Node[], published: [] as { id: string; input: { publicationId: string }[] }[], deleted: [] as string[] };
+type Node = { id: string; title: string; status: string; skus: string[]; channels: number; prices?: string[] };
+const shop = { products: [] as Node[], published: [] as { id: string; input: { publicationId: string }[] }[], deleted: [] as string[], drafted: [] as string[], draftFails: null as string | null };
 const node = (n: Node) => ({
   id: n.id,
   title: n.title,
   status: n.status,
-  variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: n.skus.map((sku) => ({ sku })) },
+  variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: n.skus.map((sku, i) => ({ sku, price: n.prices?.[i] ?? "9.99" })) },
   resourcePublicationsV2: { nodes: Array.from({ length: n.channels }, () => ({ publication: { id: "gid://shopify/Publication/9" } })) },
 });
 vi.mock("@/lib/shopify/client", async (orig) => ({
@@ -18,6 +18,14 @@ vi.mock("@/lib/shopify/client", async (orig) => ({
     if (query.includes("publishablePublish")) {
       shop.published.push({ id: vars.id as string, input: vars.input as { publicationId: string }[] });
       return { publishablePublish: { userErrors: [] } };
+    }
+    if (query.includes("productUpdate")) {
+      const input = vars.product as { id: string; status: string };
+      if (shop.draftFails === input.id) return { productUpdate: { product: null, userErrors: [{ field: ["status"], message: "Product is locked" }] } };
+      shop.drafted.push(input.id);
+      const p = shop.products.find((x) => x.id === input.id)!;
+      p.status = input.status;
+      return { productUpdate: { product: { id: p.id, status: p.status }, userErrors: [] } };
     }
     if (query.includes("productDelete")) {
       events.push(`delete ${vars.id}`);
@@ -94,7 +102,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await prisma.listingExclusion.deleteMany();
     await prisma.listingExclusion.create({ data: { sku: "EX1" } });
     const user = await prisma.user.findFirst();
-    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" }, notify: { enabled: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" } });
+    await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: user?.id ?? "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: true, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" }, notify: { enabled: true, zeroPrice: true, to: ["ecommerce@jsproducts.com"], replyTo: "jbrulotte@jsproducts.com" } });
     storeId = (
       await prisma.listingStore.create({
         data: { name: "Test", shopDomain: "test.myshopify.com", authType: "ACCESS_TOKEN", encAccessToken: "x", channelIds: ["gid://shopify/Publication/1", "gid://shopify/Publication/2"], channelNames: ["Online Store", "Shop"], maxDeletesPerRun: 1 },
@@ -102,6 +110,8 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     ).id;
     shop.published = [];
     shop.deleted = [];
+    shop.drafted = [];
+    shop.draftFails = null;
     onSalsifyRead.fn = null;
     events.length = 0;
     salsifyWrite.fail = null;
@@ -188,7 +198,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await prisma.listingStore.update({ where: { id: storeId }, data: { maxDeletesPerRun: 0 } });
     shop.products.push({ id: "gid://shopify/Product/8", title: "Later", status: "DRAFT", skus: ["D5"], channels: 0 });
     const { getSetting } = await import("@/lib/settings");
-    await setSetting("shopifyListings", { ...(await getSetting("shopifyListings")), notify: { enabled: false, to: ["ecommerce@jsproducts.com"], replyTo: "" } });
+    await setSetting("shopifyListings", { ...(await getSetting("shopifyListings")), notify: { enabled: false, zeroPrice: true, to: ["ecommerce@jsproducts.com"], replyTo: "" } });
     const runId = await runListingStore(storeId, { actor, trigger: "manual" });
     expect((await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).held).toBe(1);
     expect(mail.sent).toEqual([]);
@@ -262,5 +272,73 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
     await setSetting("shopifyListings", { salsify: { orgId: "org", listId: "", keyUserId: "u", property: "Inventory Status", discontinuedValue: "Discontinued", hideOnDelete: false, hideProperty: "Display on Website", hideValue: "No", parentIdProperty: "Parent ID", parentSuffix: "P" } });
     await runListingStore(storeId, { actor, trigger: "manual" });
     expect(events).toEqual(["delete gid://shopify/Product/3"]);
+  });
+
+  describe("active products priced $0.00", () => {
+    const zero = () => {
+      // a $0.00 variant on a product not on any channel, one on channels, and an excluded one
+      shop.products.push(
+        { id: "gid://shopify/Product/10", title: "Free size", status: "ACTIVE", skus: ["Z1", "Z2"], prices: ["19.99", "0.00"], channels: 0 },
+        { id: "gid://shopify/Product/11", title: "Free listed", status: "ACTIVE", skus: ["Z3"], prices: ["0"], channels: 2 },
+        { id: "gid://shopify/Product/12", title: "Free excluded", status: "ACTIVE", skus: ["EX1"], prices: ["0.00"], channels: 2 },
+        { id: "gid://shopify/Product/13", title: "Draft at zero", status: "DRAFT", skus: ["Z4"], prices: ["0.00"], channels: 0 },
+      );
+    };
+
+    it("preview records the move to Draft and changes nothing", async () => {
+      zero();
+      const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+      expect(shop.drafted).toEqual([]);
+      const rows = await prisma.listingChange.findMany({ where: { runId, action: "DRAFT" }, orderBy: { productId: "asc" } });
+      expect(rows.map((c) => [c.title, c.status, c.detail])).toEqual([
+        ["Free size", "PREVIEW", "Would move to Draft: $0.00 price on Z2"],
+        ["Free listed", "PREVIEW", "Would move to Draft: $0.00 price on Z3"],
+        ["Free excluded", "SKIPPED_EXCLUDED", "A SKU is on the exclusion list"],
+      ]);
+      // not added to channels while it's $0.00, and a $0.00 draft is left alone
+      expect(await prisma.listingChange.count({ where: { runId, productId: "gid://shopify/Product/10", action: "PUBLISH" } })).toBe(0);
+      expect(await prisma.listingChange.count({ where: { runId, productId: "gid://shopify/Product/13" } })).toBe(0);
+      expect(mail.sent).toEqual([]);
+    });
+
+    it("live moves them to Draft, logs an error and emails the recipients", async () => {
+      zero();
+      await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE", maxDeletesPerRun: 5 } });
+      const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+      expect(shop.drafted).toEqual(["gid://shopify/Product/10", "gid://shopify/Product/11"]);
+      expect(shop.published.map((x) => x.id)).toEqual(["gid://shopify/Product/1"]);
+      expect(await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: "DONE", drafted: 2, failed: 0, error: null });
+      const row = await prisma.listingChange.findFirstOrThrow({ where: { runId, productId: "gid://shopify/Product/10" } });
+      expect(row).toMatchObject({ action: "DRAFT", status: "ZERO_PRICE", detail: "Moved to Draft" });
+      expect(row.error).toMatch(/^\$0\.00 price on Z2\./);
+      expect(await prisma.auditLog.count({ where: { action: "shopify_listings.zero_price_drafted", success: true, targetId: storeId } })).toBe(2);
+      expect(mail.sent).toHaveLength(1);
+      const m = mail.sent[0];
+      expect(m.subject).toBe("Action needed: 2 products priced $0.00 moved to Draft on Test");
+      expect(m.to).toEqual([{ email: "ecommerce@jsproducts.com" }]);
+      expect(m.html).toContain(`/tools/shopify-listings/log?run=${runId}&amp;status=ZERO_PRICE`);
+      expect(m.html).toContain("https://test.myshopify.com/admin/products/10");
+      expect(m.html).toContain("Free listed");
+      expect(await prisma.auditLog.count({ where: { action: "shopify_listings.zero_price_notified", success: true, targetId: storeId } })).toBe(1);
+      // next run: they're drafts now, so nothing more happens to them
+      mail.sent = [];
+      const next = await runListingStore(storeId, { actor, trigger: "manual" });
+      expect(await prisma.listingChange.count({ where: { runId: next, action: "DRAFT" } })).toBe(1); // only the excluded one is noted
+      expect(mail.sent).toEqual([]);
+    });
+
+    it("a product Shopify won't change fails with the reason, and the email can be turned off", async () => {
+      zero();
+      shop.draftFails = "gid://shopify/Product/11";
+      await prisma.listingStore.update({ where: { id: storeId }, data: { mode: "LIVE", maxDeletesPerRun: 5 } });
+      const { getSetting } = await import("@/lib/settings");
+      await setSetting("shopifyListings", { ...(await getSetting("shopifyListings")), notify: { enabled: true, zeroPrice: false, to: ["ecommerce@jsproducts.com"], replyTo: "" } });
+      const runId = await runListingStore(storeId, { actor, trigger: "manual" });
+      const run = await prisma.listingRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(run).toMatchObject({ drafted: 1, failed: 1 });
+      expect(run.error).toMatch(/1 product\(s\) priced \$0\.00 couldn't be moved to Draft/);
+      expect(await prisma.listingChange.findFirstOrThrow({ where: { runId, productId: "gid://shopify/Product/11" } })).toMatchObject({ action: "DRAFT", status: "FAILED", error: "Product is locked" });
+      expect(mail.sent).toEqual([]);
+    });
   });
 });

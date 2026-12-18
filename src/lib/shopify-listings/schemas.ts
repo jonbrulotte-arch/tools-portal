@@ -30,12 +30,12 @@ export const listingsSettingsSchema = z.object({
     parentSuffix: z.string().max(20),
   }).refine((v) => !v.hideOnDelete || (v.hideProperty.trim() && v.hideValue.trim()), { message: "Enter the Salsify property and value to set when a product is deleted", path: ["hideProperty"] }),
   notify: z
-    .object({ enabled: z.boolean(), ...notifyAddresses })
-    .refine((v) => !v.enabled || v.to.length > 0, { message: "Add at least one recipient", path: ["to"] }),
+    .object({ enabled: z.boolean(), zeroPrice: z.boolean().default(true), ...notifyAddresses })
+    .refine((v) => !(v.enabled || v.zeroPrice) || v.to.length > 0, { message: "Add at least one recipient", path: ["to"] }),
 });
 
-/** A test of the held-products email, to the addresses on the form. */
-export const notifyTestSchema = z.object(notifyAddresses).refine((v) => v.to.length > 0, { message: "Add at least one recipient", path: ["to"] });
+/** A test of the held-products or $0.00-price email, to the addresses on the form. */
+export const notifyTestSchema = z.object({ kind: z.enum(["held", "zeroPrice"]).default("held"), ...notifyAddresses }).refine((v) => v.to.length > 0, { message: "Add at least one recipient", path: ["to"] });
 
 export const runStartSchema = z.object({
   /** One store, or every enabled store when left out. */
@@ -61,8 +61,8 @@ export function parseSkus(text: string): string[] {
   return [...seen];
 }
 
-const ACTIONS: ListingAction[] = ["PUBLISH", "DELETE"];
-const STATUSES: ListingChangeStatus[] = ["DONE", "PREVIEW", "FAILED", "HELD_CAP", "SKIPPED_EXCLUDED"];
+const ACTIONS: ListingAction[] = ["PUBLISH", "DELETE", "DRAFT"];
+const STATUSES: ListingChangeStatus[] = ["DONE", "PREVIEW", "FAILED", "HELD_CAP", "SKIPPED_EXCLUDED", "ZERO_PRICE"];
 
 /** The Log's filters, from the query string. */
 export function changeFilter(q: URLSearchParams): Prisma.ListingChangeWhereInput {

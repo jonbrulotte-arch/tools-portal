@@ -1,5 +1,6 @@
 // Pure rules: which products the Listing Manager acts on. No network or database, so every rule is unit tested.
 //   Excluded:  any variant SKU on the exclusion list → never touched.
+//   $0.00:     ACTIVE with any variant priced $0.00 → move to Draft (before Group 1, so it isn't added to channels).
 //   Group 1:   ACTIVE and on no sales channel → add to the store's chosen channels.
 //   Group 2:   DRAFT, with at least one SKU, and every SKU Discontinued in Salsify → delete.
 // A SKU missing from Salsify, or with no value, is not Discontinued, so its product is never deleted.
@@ -12,9 +13,12 @@ export type ScannedProduct = {
   skus: string[];
   /** Whether it's on at least one sales channel. */
   onAnyChannel: boolean;
+  /** Each variant's price, in the same order as `skus` (Shopify's decimal string, e.g. "0.00"). */
+  prices?: string[];
 };
 
 export type Classification =
+  | { group: "draft"; excluded: boolean; zeroSkus: string[] }
   | { group: "publish"; excluded: boolean }
   | { group: "delete"; excluded: boolean }
   | { group: null; excluded: boolean; reason?: string };
@@ -46,8 +50,20 @@ export function allDiscontinued(skus: string[], statuses: SalsifyStatuses, disco
   return { ok: true };
 }
 
+/** A price of zero ("0.00", "0", "0.0"); a blank or unreadable price isn't treated as zero. */
+export const isZeroPrice = (price: string | null | undefined) => price != null && price.trim() !== "" && Number(price) === 0;
+
+/** The SKUs (or "(no SKU)") of the variants priced $0.00. */
+export function zeroPriceSkus(p: Pick<ScannedProduct, "skus" | "prices">): string[] {
+  return (p.prices ?? []).flatMap((price, i) => (isZeroPrice(price) ? [p.skus[i]?.trim() || "(no SKU)"] : []));
+}
+
 export function classify(p: ScannedProduct, exclusions: Set<string>, statuses: SalsifyStatuses, discontinued: string): Classification {
   const excluded = p.skus.some((s) => s.trim() && exclusions.has(normSku(s)));
+  if (p.status === "ACTIVE") {
+    const zeroSkus = zeroPriceSkus(p);
+    if (zeroSkus.length) return { group: "draft", excluded, zeroSkus };
+  }
   if (p.status === "ACTIVE" && !p.onAnyChannel) return { group: "publish", excluded };
   if (isDraft(p)) {
     const d = allDiscontinued(p.skus, statuses, discontinued);

@@ -6,14 +6,15 @@ import { errorMessage } from "@/lib/api";
 import { isDue } from "@/lib/timezone";
 import { classify, isDraft, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 import { connectionFor } from "@/lib/shopify-listings/stores";
-import { notifyHeld } from "@/lib/shopify-listings/notify";
-import { deleteProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
+import { adminProductUrl, notifyHeld, notifyZeroPrice } from "@/lib/shopify-listings/notify";
+import { deleteProduct, draftProduct, fetchProduct, productSnapshot, publishProduct, scanProducts } from "@/lib/shopify-listings/shopify";
 import { draftStatuses, hideInSalsify, hideTarget, resolveListingsKey, salsifyStatuses, type HideResult, type HideTarget } from "@/lib/shopify-listings/salsify";
 import type { ShopifyListingsSettings } from "@/lib/settings";
+import type { ZeroPriceProduct } from "@/lib/email-templates";
 
-// One run per store: read every active and draft product, classify them, then publish (Group 1) and delete
-// (Group 2, capped) — or, in preview, only record what would happen. Every change is a ListingChange row and an
-// audit entry.
+// One run per store: read every active and draft product, classify them, then move active products priced $0.00
+// to Draft (logged as an error, and emailed), publish (Group 1) and delete (Group 2, capped) — or, in preview, only
+// record what would happen. Every change is a ListingChange row and an audit entry.
 
 export type Actor = { id: string | null; email: string };
 export const LISTINGS_SCHEDULE_ACTOR: Actor = { id: null, email: "listing schedule" };
@@ -117,11 +118,12 @@ function makeHider(s: ShopifyListingsSettings, key: string): Hider {
 const hideText = (s: ShopifyListingsSettings) =>
   s.salsify.hideOnDelete ? `, and set ${s.salsify.hideProperty} to ${s.salsify.hideValue} in Salsify${s.salsify.parentIdProperty.trim() ? " (and the parent record, if every variant is discontinued)" : ""}` : "";
 
-type Counts = { scanned: number; published: number; deleted: number; held: number; excluded: number; failed: number };
+type Counts = { scanned: number; published: number; deleted: number; held: number; excluded: number; failed: number; drafted: number };
 
 async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | "LIVE", actor: Actor) {
   const conn = connectionFor(store);
-  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0 };
+  const startedAt = new Date();
+  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0, drafted: 0 };
   const notes: string[] = [];
   // Saves the counts and what the run is doing; at most every few seconds unless forced. Each save also checks
   // whether someone pressed Stop.
@@ -168,13 +170,16 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
     }
 
     // 3. classify
+    const toDraft: { p: ScannedProduct; zeroSkus: string[] }[] = [];
     const publish: ScannedProduct[] = [];
     const remove: ScannedProduct[] = [];
-    const excludedRows: { p: ScannedProduct; action: "PUBLISH" | "DELETE" }[] = [];
+    const ACTION_OF = { draft: "DRAFT", publish: "PUBLISH", delete: "DELETE" } as const;
+    const excludedRows: { p: ScannedProduct; action: "PUBLISH" | "DELETE" | "DRAFT" }[] = [];
     for (const p of products) {
       const c = classify(p, exclusions, statuses, s.salsify.discontinuedValue);
       if (!c.group) continue;
-      if (c.excluded) excludedRows.push({ p, action: c.group === "publish" ? "PUBLISH" : "DELETE" });
+      if (c.excluded) excludedRows.push({ p, action: ACTION_OF[c.group] });
+      else if (c.group === "draft") toDraft.push({ p, zeroSkus: c.zeroSkus });
       else (c.group === "publish" ? publish : remove).push(p);
     }
     counts.excluded = excludedRows.length;
@@ -183,7 +188,31 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
       await prisma.listingChange.createMany({ data: excludedRows.map(({ p, action }) => ({ ...base(p), action, status: "SKIPPED_EXCLUDED" as const, detail: "A SKU is on the exclusion list" })) });
     }
 
-    // 4. Group 1: add to the store's channels
+    // 4. active products priced $0.00: move to Draft so they can't be sold for free (an error in the Log, and emailed)
+    const zeroPriced: ZeroPriceProduct[] = [];
+    const zeroText = (skus: string[]) => `$0.00 price on ${skus.join(", ")}`;
+    if (toDraft.length) await setPhase(mode === "PREVIEW" ? "Recording planned changes" : "Moving $0.00 products to Draft");
+    for (const [i, { p, zeroSkus }] of toDraft.entries()) {
+      await save(of(i, toDraft.length));
+      if (mode === "PREVIEW") {
+        await prisma.listingChange.create({ data: { ...base(p), action: "DRAFT", status: "PREVIEW", detail: `Would move to Draft: ${zeroText(zeroSkus)}` } });
+        continue;
+      }
+      try {
+        await draftProduct(conn, p.id);
+        counts.drafted++;
+        zeroPriced.push({ title: p.title, zeroSkus, adminUrl: adminProductUrl(store.shopDomain, p.id) });
+        await prisma.listingChange.create({ data: { ...base(p), action: "DRAFT", status: "ZERO_PRICE", detail: "Moved to Draft", error: `${zeroText(zeroSkus)}. Set the price, then make it Active again.` } });
+        await audit(actor, "shopify_listings.zero_price_drafted", true, store.id, { runId, productId: p.id, title: p.title, skus: p.skus, zeroSkus });
+      } catch (err) {
+        counts.failed++;
+        await prisma.listingChange.create({ data: { ...base(p), action: "DRAFT", status: "FAILED", detail: `Move to Draft (${zeroText(zeroSkus)})`, error: errorMessage(err).slice(0, 1000) } });
+        await audit(actor, "shopify_listings.zero_price_drafted", false, store.id, { runId, productId: p.id, title: p.title, zeroSkus, error: errorMessage(err) });
+      }
+    }
+    if (mode === "LIVE" && toDraft.length > counts.drafted) notes.push(`${toDraft.length - counts.drafted} product(s) priced $0.00 couldn't be moved to Draft and may still be on sale; see the log.`);
+
+    // 5. Group 1: add to the store's channels
     if (publish.length && !store.channelIds.length) notes.push("No sales channels are chosen for this store (Settings → Stores), so no products were added to channels.");
     const channelText = store.channelNames.join(", ");
     const toPublish = store.channelIds.length ? publish : [];
@@ -206,7 +235,7 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
       }
     }
 
-    // 5. Group 2: delete, up to the cap; the rest wait for a person to release them
+    // 6. Group 2: delete, up to the cap; the rest wait for a person to release them
     if (remove.length) await setPhase(mode === "PREVIEW" ? "Recording planned changes" : "Deleting");
     for (const [i, p] of remove.entries()) {
       await save(of(i, remove.length));
@@ -222,6 +251,12 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
       await deleteOne(conn, store, runId, p, actor, counts, base(p), salsifyKey ? makeHider(s, salsifyKey) : null);
     }
 
+    // $0.00 products moved to Draft: someone has to set the price and make them Active again
+    if (mode === "LIVE" && zeroPriced.length) {
+      const note = await notifyZeroPrice(s, runId, store, startedAt, zeroPriced, actor);
+      if (note) notes.push(note);
+    }
+
     // over the deletion cap: tell someone, since held products wait for a person to release them
     if (mode === "LIVE" && counts.held > 0) {
       const note = await notifyHeld(s, runId, store, counts.deleted, actor);
@@ -229,7 +264,7 @@ async function executeRun(runId: string, store: ListingStore, mode: "PREVIEW" | 
     }
 
     await prisma.listingRun.update({ where: { id: runId }, data: { ...counts, status: "DONE", phase: null, progress: null, error: notes.join(" ") || null, finishedAt: new Date() } });
-    await audit(actor, "shopify_listings.run_finished", true, store.id, { runId, store: store.name, mode, ...counts, publishCandidates: publish.length, deleteCandidates: remove.length, notes });
+    await audit(actor, "shopify_listings.run_finished", true, store.id, { runId, store: store.name, mode, ...counts, zeroPriceCandidates: toDraft.length, publishCandidates: publish.length, deleteCandidates: remove.length, notes });
   } catch (err) {
     const msg = errorMessage(err);
     const stopped = err instanceof RunStopped;
@@ -295,7 +330,7 @@ export async function releaseHeld(runId: string, actor: Actor) {
   const exclusions = new Set((await prisma.listingExclusion.findMany({ select: { sku: true } })).map((e) => normSku(e.sku)));
   const { key } = await resolveListingsKey(s, actor);
   const hider = makeHider(s, key);
-  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0 };
+  const counts: Counts = { scanned: 0, published: 0, deleted: 0, held: 0, excluded: 0, failed: 0, drafted: 0 };
   let skipped = 0;
   for (const h of held) {
     const p = await fetchProduct(conn, h.productId).catch(() => null);

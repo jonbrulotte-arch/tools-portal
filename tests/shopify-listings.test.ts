@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allDiscontinued, classify, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
+import { allDiscontinued, classify, isZeroPrice, normSku, type SalsifyStatuses, type ScannedProduct } from "@/lib/shopify-listings/classify";
 import { defaultChannels } from "@/lib/shopify-listings/shopify";
 import { listingStoreUpdateSchema } from "@/lib/shopify-listings/stores";
 
@@ -51,5 +51,21 @@ describe("listing rules", () => {
     expect(listingStoreUpdateSchema.safeParse({ channels: [{ id: "gid://shopify/Publication/12", name: "Shop" }] }).success).toBe(true);
     expect(listingStoreUpdateSchema.safeParse({ channels: [{ id: "gid://shopify/Product/12", name: "x" }] }).success).toBe(false);
     expect(listingStoreUpdateSchema.safeParse({ maxDeletesPerRun: -1 }).success).toBe(false);
+  });
+
+  it("an active product with any variant priced $0.00 goes to Draft, before being added to channels", () => {
+    expect(isZeroPrice("0.00")).toBe(true);
+    expect(isZeroPrice("0")).toBe(true);
+    expect(isZeroPrice("0.01")).toBe(false);
+    expect(isZeroPrice("")).toBe(false);
+    expect(isZeroPrice(null)).toBe(false);
+    expect(classify(p({ skus: ["A", "B"], prices: ["5.00", "0.00"] }), none, st({}), "Discontinued")).toEqual({ group: "draft", excluded: false, zeroSkus: ["B"] });
+    expect(classify(p({ onAnyChannel: true, skus: ["A", ""], prices: ["0", "0"] }), none, st({}), "Discontinued")).toEqual({ group: "draft", excluded: false, zeroSkus: ["A", "(no SKU)"] });
+    expect(classify(p({ prices: ["12.50"] }), none, st({}), "Discontinued").group).toBe("publish");
+    expect(classify(p({ prices: undefined }), none, st({}), "Discontinued").group).toBe("publish");
+    // drafts and archived products at $0.00 are left alone
+    expect(classify(p({ status: "DRAFT", skus: ["X"], prices: ["0.00"] }), none, st({ X: ["Active"] }), "Discontinued").group).toBeNull();
+    expect(classify(p({ status: "ARCHIVED", prices: ["0.00"] }), none, st({}), "Discontinued").group).toBeNull();
+    expect(classify(p({ skus: ["AB-1"], prices: ["0.00"] }), new Set(["AB-1"]), st({}), "Discontinued")).toMatchObject({ group: "draft", excluded: true });
   });
 });

@@ -829,6 +829,8 @@ enum ListingRunStatus {
 enum ListingAction {
   PUBLISH
   DELETE
+  /// An active product with a $0.00 price moved to Draft.
+  DRAFT
 }
 
 enum ListingChangeStatus {
@@ -837,6 +839,8 @@ enum ListingChangeStatus {
   FAILED
   HELD_CAP
   SKIPPED_EXCLUDED
+  /// Moved to Draft because a variant was priced $0.00 (shown as an error in the Log).
+  ZERO_PRICE
 }
 
 /// A Shopify store the Listing Manager works on (its own credentials, separate from other tools).
@@ -888,6 +892,8 @@ model ListingRun {
   held            Int              @default(0)
   excluded        Int              @default(0)
   failed          Int              @default(0)
+  /// Active products with a $0.00 price moved to Draft.
+  drafted         Int              @default(0)
   error           String?
   /// What the run is doing now, e.g. "Checking Salsify", and how far it is.
   phase           String?

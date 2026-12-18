@@ -70,7 +70,7 @@ type ProductNode = {
   id: string;
   title: string;
   status: string;
-  variants: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { sku: string | null }[] };
+  variants: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { sku: string | null; price?: string | null }[] };
   resourcePublicationsV2: { nodes: { publication: { id: string } | null }[] };
 };
 
@@ -79,36 +79,42 @@ const PRODUCTS_QUERY = `query($after: String, $first: Int!) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id title status
-      variants(first: ${VARIANTS}) { pageInfo { hasNextPage endCursor } nodes { sku } }
+      variants(first: ${VARIANTS}) { pageInfo { hasNextPage endCursor } nodes { sku price } }
       resourcePublicationsV2(first: 1, catalogType: APP) { nodes { publication { id } } }
     }
   }
 }`;
 
-/** A product's remaining variant SKUs, past the first page. */
-async function moreSkus(conn: ShopifyConnection, id: string, after: string): Promise<string[]> {
-  const out: string[] = [];
+type VariantRow = { sku: string | null; price?: string | null };
+
+/** A product's remaining variants (SKU and price), past the first page. */
+async function moreSkus(conn: ShopifyConnection, id: string, after: string): Promise<VariantRow[]> {
+  const out: VariantRow[] = [];
   let cursor: string | null = after;
   for (let i = 0; cursor && i < 20; i++) {
-    const data: { product: { variants: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { sku: string | null }[] } } | null } = await adminGraphql(
+    const data: { product: { variants: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: VariantRow[] } } | null } = await adminGraphql(
       conn,
-      `query($id: ID!, $after: String) { product(id: $id) { variants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { sku } } } }`,
+      `query($id: ID!, $after: String) { product(id: $id) { variants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { sku price } } } }`,
       { id, after: cursor },
     );
     if (!data.product) break;
-    out.push(...data.product.variants.nodes.map((v) => v.sku ?? ""));
+    out.push(...data.product.variants.nodes);
     cursor = data.product.variants.pageInfo.hasNextPage ? data.product.variants.pageInfo.endCursor : null;
   }
   return out;
 }
 
-const toScanned = (n: ProductNode, extra: string[] = []): ScannedProduct => ({
-  id: n.id,
-  title: n.title,
-  status: n.status,
-  skus: [...n.variants.nodes.map((v) => v.sku ?? ""), ...extra],
-  onAnyChannel: n.resourcePublicationsV2.nodes.length > 0,
-});
+const toScanned = (n: ProductNode, extra: VariantRow[] = []): ScannedProduct => {
+  const variants = [...n.variants.nodes, ...extra];
+  return {
+    id: n.id,
+    title: n.title,
+    status: n.status,
+    skus: variants.map((v) => v.sku ?? ""),
+    onAnyChannel: n.resourcePublicationsV2.nodes.length > 0,
+    prices: variants.map((v) => v.price ?? ""),
+  };
+};
 
 /** Every active and draft product, a page at a time. */
 export async function* scanProducts(conn: ShopifyConnection, opts: { first?: number; maxPages?: number } = {}): AsyncGenerator<ScannedProduct[]> {
@@ -127,7 +133,7 @@ export async function* scanProducts(conn: ShopifyConnection, opts: { first?: num
 export async function fetchProduct(conn: ShopifyConnection, id: string): Promise<ScannedProduct | null> {
   const data: { product: ProductNode | null } = await adminGraphql(
     conn,
-    `query($id: ID!) { product(id: $id) { id title status variants(first: ${VARIANTS}) { pageInfo { hasNextPage endCursor } nodes { sku } } resourcePublicationsV2(first: 1, catalogType: APP) { nodes { publication { id } } } } }`,
+    `query($id: ID!) { product(id: $id) { id title status variants(first: ${VARIANTS}) { pageInfo { hasNextPage endCursor } nodes { sku price } } resourcePublicationsV2(first: 1, catalogType: APP) { nodes { publication { id } } } } }`,
     { id },
   );
   const n = data.product;
@@ -202,6 +208,17 @@ export async function productSnapshot(conn: ShopifyConnection, id: string): Prom
     variants: p.variants.nodes.map((v) => ({ id: v.id, title: v.title, sku: v.sku, barcode: v.barcode, price: v.price, compareAtPrice: v.compareAtPrice, options: v.selectedOptions })),
     images: p.media.nodes.flatMap((m) => (m.image ? [{ url: m.image.url, altText: m.image.altText }] : [])),
   };
+}
+
+/** Sets a product's status to Draft (it disappears from every sales channel until it's made Active again). */
+export async function draftProduct(conn: ShopifyConnection, id: string): Promise<void> {
+  const data: { productUpdate: { product: { id: string; status: string } | null; userErrors: UserErrors } } = await adminGraphql(
+    conn,
+    `mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id status } userErrors { field message } } }`,
+    { product: { id, status: "DRAFT" } },
+  );
+  if (data.productUpdate.userErrors.length) throw new Error(errorsText(data.productUpdate.userErrors));
+  if (data.productUpdate.product?.status !== "DRAFT") throw new Error("Shopify didn't confirm the change to Draft");
 }
 
 /** Deletes a product (irreversible). */

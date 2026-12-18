@@ -3,6 +3,8 @@ The Shopify Listing Manager keeps our stores' product listings tidy, on a schedu
 - **Group 1: active products on no sales channel.** A product whose status is *Active* but which is on no sales channel can't be seen or bought anywhere. The tool adds it to the store's chosen channels, normally **Online Store**, **Facebook & Instagram**, **Shop** and **Google & YouTube**. This is the same as Shopify's *Include in sales channels*.
 - **Group 2: draft products discontinued in Salsify.** A product whose status is *Draft*, and whose **every** SKU is *Discontinued* in Salsify (the *Inventory Status* property), is **deleted** from the store. Just before, the tool sets **Display on Website** to **No** in Salsify for each of its SKUs, so Salsify doesn't publish it again.
 
+- **Active products priced $0.00.** A product whose status is *Active* and which has **any** variant priced **$0.00** could be bought for free. The tool moves it to **Draft**, which takes it off every sales channel. The Log shows it as an error (**Error: $0.00 price**, with the $0.00 SKUs), and an email goes out (see [below](#active-products-priced-000)). It is never added to channels while it's $0.00.
+
 It never touches a product with a SKU on the [exclusion list](#exclusions), and it never touches archived products.
 
 ## Preview and Live
@@ -40,6 +42,12 @@ A sudden large number of held products usually means something changed in Salsif
 
 When a **live** run holds products, an email goes to the addresses under Settings → Notifications (ecommerce@jsproducts.com by default). It names the store, says how many were deleted and held, lists up to 20 of the held products, and links to that run's held products in the Log. Previews never send it. If the email can't be sent, the run still finishes and the reason appears in its notes.
 
+## Active products priced $0.00
+
+At each run, any **Active** product with a variant priced **$0.00** is moved to **Draft** (in a preview, the Log only says it *would* be). Only the status changes: the price, the variants and everything else stay as they are. To put it back on sale, set the correct price in Shopify (or in the system that feeds it) and make the product Active again. A draft at $0.00 is left alone, so it's only reported once.
+
+After a **live** run that moved products to Draft, an email goes to the same addresses as the held-products email (Settings → Notifications). It names the store, lists each product with its $0.00 SKUs and a link to it in Shopify admin, and links to the run's entries in the Log. It can be turned off in Settings. If Shopify refuses the change, the product is logged as *Failed* with the reason, the run's notes say it may still be on sale, and the next run tries again.
+
 ## When is a product deleted?
 
 All of these must be true:
@@ -68,6 +76,7 @@ Before deleting, the tool saves a copy of the product in the Log: title, handle,
 | Preview | Would be changed; the store was in preview, or someone ran a preview. |
 | Held (cap) | Over the store's deletion cap; waiting for someone to delete it from the Overview. |
 | Excluded | Would have been changed, but a SKU is on the exclusion list. |
+| Error: $0.00 price | An active product had a variant priced $0.00, so it was moved to Draft. Set the price, then make it Active again. |
 | Failed | Shopify refused the change, or a held product no longer qualified. The reason is shown. |
 
 Filter by store, action, status and dates, or search by SKU or product name. Click a deleted product to see the copy saved before it was deleted.

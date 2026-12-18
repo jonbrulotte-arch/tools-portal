@@ -32,6 +32,8 @@ export type RunRow = {
   held: number;
   excluded: number;
   failed: number;
+  /** Active products priced $0.00 moved to Draft. */
+  drafted: number;
   error: string | null;
   /** While running: what it's doing and how far it is. */
   phase: string | null;
@@ -76,6 +78,15 @@ function RunSummary({ r }: { r: RunRow }) {
   return (
     <span className="text-gray-700">
       {n(r.scanned)} products checked · {preview ? "planned changes are in the log" : `${n(r.published)} added to channels · ${n(r.deleted)} deleted`}
+      {r.drafted > 0 && (
+        <>
+          {" "}
+          ·{" "}
+          <Link href={`/tools/shopify-listings/log?run=${r.id}&status=ZERO_PRICE`} className="font-medium text-red-700 underline">
+            {n(r.drafted)} priced $0.00 moved to Draft
+          </Link>
+        </>
+      )}
       {r.held > 0 && <> · <span className="font-medium text-amber-700">{n(r.held)} held</span></>}
       {r.excluded > 0 && <> · {n(r.excluded)} excluded</>}
       {r.failed > 0 && <> · <span className="font-medium text-red-700">{n(r.failed)} failed</span></>}

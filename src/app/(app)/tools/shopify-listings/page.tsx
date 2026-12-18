@@ -33,6 +33,7 @@ export default async function ShopifyListingsPage() {
     held: r.held,
     excluded: r.excluded,
     failed: r.failed,
+    drafted: r.drafted,
     error: r.error,
     phase: r.phase,
     progress: r.progress,
