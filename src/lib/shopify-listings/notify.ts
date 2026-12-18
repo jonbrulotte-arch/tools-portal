@@ -48,7 +48,7 @@ const pacific = (d: Date) => d.toLocaleString("en-US", { dateStyle: "medium", ti
 export const adminProductUrl = (shopDomain: string, productId: string) => `https://${shopDomain}/admin/products/${productId.split("/").pop()}`;
 
 /** Sends the $0.00-price email. Throws when email isn't set up or Graph refuses it. */
-export async function sendZeroPriceEmail(n: ShopifyListingsSettings["notify"], info: { runId: string; store: string; runAt: Date; products: ZeroPriceProduct[]; test?: boolean }) {
+export async function sendZeroPriceEmail(n: ShopifyListingsSettings["notify"], info: { runId: string; store: string; runAt: Date; products: ZeroPriceProduct[]; salsifyOrgId: string; test?: boolean }) {
   const cfg = await resolveGraphConfig();
   if (!cfg) throw new Error("the platform's email isn't set up (Admin → Settings → Email)");
   if (!n.to.length) throw new Error("no recipients are set (Settings → Notifications)");
@@ -65,7 +65,7 @@ export async function notifyZeroPrice(s: ShopifyListingsSettings, runId: string,
   if (!s.notify.zeroPrice || !products.length) return null;
   const meta = { runId, store: store.name, products: products.length, to: s.notify.to, replyTo: s.notify.replyTo };
   try {
-    await sendZeroPriceEmail(s.notify, { runId, store: store.name, runAt, products });
+    await sendZeroPriceEmail(s.notify, { runId, store: store.name, runAt, products, salsifyOrgId: s.salsify.orgId });
     await logAudit({ action: "shopify_listings.zero_price_notified", category: "SHOPIFY", actorId: actor.id, actorEmail: actor.email, success: true, targetType: "ListingStore", targetId: store.id, metadata: meta });
     return null;
   } catch (err) {

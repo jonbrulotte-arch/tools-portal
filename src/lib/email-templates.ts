@@ -1,4 +1,5 @@
 import type { BrandingSettings } from "@/lib/settings";
+import { salsifyProductUrl } from "@/lib/salsify";
 
 export function appUrl(path = ""): string {
   const base = (process.env.APP_URL || process.env.AUTH_URL || "http://localhost:8016").replace(/\/$/, "");
@@ -90,12 +91,24 @@ ${rows ? `<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th a
 export type ZeroPriceProduct = { title: string; zeroSkus: string[]; adminUrl: string };
 
 /** Shopify Listing Manager: active products priced $0.00 that a live run moved to Draft. */
-export function listingsZeroPriceEmail(branding: BrandingSettings, opts: { store: string; runAt: string; products: ZeroPriceProduct[]; url: string; test?: boolean }) {
+/**
+ * Shopify Listing Manager: active products priced $0.00 that a live run moved to Draft. Each $0.00 SKU links to its
+ * record in Salsify when the Salsify organization is set.
+ */
+export function listingsZeroPriceEmail(branding: BrandingSettings, opts: { store: string; runAt: string; products: ZeroPriceProduct[]; url: string; salsifyOrgId?: string | null; test?: boolean }) {
   const n = (v: number) => v.toLocaleString("en-US");
   const count = opts.products.length;
   const shown = opts.products.slice(0, 50);
   const rows = shown
-    .map((p) => `<tr><td style="padding:4px 12px 4px 0;font-size:13px"><a href="${esc(p.adminUrl)}" style="color:#111827">${esc(p.title)}</a></td><td style="padding:4px 0;font-size:13px;color:#b91c1c">${esc(p.zeroSkus.join(", "))}</td></tr>`)
+    .map((p) => {
+      const skus = p.zeroSkus
+        .map((sku) => {
+          const url = sku === "(no SKU)" ? null : salsifyProductUrl(opts.salsifyOrgId, sku);
+          return url ? `<a href="${esc(url)}" style="color:#b91c1c">${esc(sku)}</a>` : esc(sku);
+        })
+        .join(", ");
+      return `<tr><td style="padding:4px 12px 4px 0;font-size:13px"><a href="${esc(p.adminUrl)}" style="color:#111827">${esc(p.title)}</a></td><td style="padding:4px 0;font-size:13px;color:#b91c1c">${skus}</td></tr>`;
+    })
     .join("");
   const more = count > shown.length ? `<p style="font-size:13px;color:#6b7280">…and ${n(count - shown.length)} more.</p>` : "";
   const subject = `${opts.test ? "[Test] " : ""}Action needed: ${n(count)} product${count === 1 ? "" : "s"} priced $0.00 moved to Draft on ${opts.store}`;
@@ -105,7 +118,8 @@ export function listingsZeroPriceEmail(branding: BrandingSettings, opts: { store
     `${opts.test ? `<p style="font-size:13px;line-height:1.6;background:#fef3c7;padding:8px 12px;border-radius:6px">This is a test of the $0.00-price email; the products below are examples.</p>` : ""}
 <p style="font-size:14px;line-height:1.6">The live run on <strong>${esc(opts.store)}</strong> (${esc(opts.runAt)}) found <strong>${n(count)} active product${count === 1 ? "" : "s"}</strong> with a variant priced <strong>$0.00</strong>, and moved ${count === 1 ? "it" : "them"} to <strong>Draft</strong> so ${count === 1 ? "it" : "they"} can't be sold for free.</p>
 <p style="font-size:14px;line-height:1.6">Please set the correct price in Shopify (or in the system that feeds it), then make the product Active again.</p>
-<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th align="left" style="font-size:12px;color:#6b7280;padding-right:12px">Product</th><th align="left" style="font-size:12px;color:#6b7280">SKUs at $0.00</th></tr>${rows}</table>${more}`,
+<table cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><th align="left" style="font-size:12px;color:#6b7280;padding-right:12px">Product</th><th align="left" style="font-size:12px;color:#6b7280">SKUs at $0.00</th></tr>${rows}</table>${more}
+<p style="font-size:12px;line-height:1.6;color:#6b7280">Each product links to it in Shopify admin${salsifyProductUrl(opts.salsifyOrgId, "x") ? ", and each SKU to its record in Salsify" : ""}.</p>`,
     { label: "Open the Log", url: opts.url },
   );
   return { subject, html };

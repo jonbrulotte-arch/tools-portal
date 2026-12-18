@@ -10,6 +10,14 @@ const TIMEOUT_MS = 30_000;
 /** List pages: Salsify works out list membership and returns full records, which can take a while. */
 const LIST_TIMEOUT_MS = 120_000;
 const LIST_PAGE_SIZE = 25;
+
+/** A product's page in Salsify's web app (the product ID is the SKU); null without an organization ID or SKU. */
+export function salsifyProductUrl(orgId: string | null | undefined, productId: string): string | null {
+  const org = orgId?.trim();
+  const id = productId.trim();
+  if (!org || !id) return null;
+  return `https://app.salsify.com/app/orgs/${encodeURIComponent(org)}/products/${encodeURIComponent(id)}`;
+}
 /** Waits before each retry of a list page (unless Salsify sends Retry-After). */
 const LIST_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 

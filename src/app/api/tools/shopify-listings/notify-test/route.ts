@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guard } from "@/lib/rbac";
 import { errorMessage, jsonError, parseBody } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
+import { getSetting } from "@/lib/settings";
 import { LISTINGS_SETTINGS_PERMISSION, LISTINGS_TOOL } from "@/lib/shopify-listings/access";
 import { notifyTestSchema } from "@/lib/shopify-listings/schemas";
 import { adminProductUrl, sendHeldEmail, sendZeroPriceEmail } from "@/lib/shopify-listings/notify";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
           { title: "Example product", zeroSkus: ["EXAMPLE-1"], adminUrl: adminProductUrl("example.myshopify.com", "gid://shopify/Product/1") },
           { title: "Another example", zeroSkus: ["EXAMPLE-2", "EXAMPLE-3"], adminUrl: adminProductUrl("example.myshopify.com", "gid://shopify/Product/2") },
         ],
+        salsifyOrgId: (await getSetting("shopifyListings")).salsify.orgId,
         test: true,
       });
     } else {

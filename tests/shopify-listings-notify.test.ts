@@ -53,6 +53,11 @@ describe("$0.00-price email", () => {
     expect(html).toContain("Z1, Z2");
     expect(html).toContain('href="https://s.myshopify.com/admin/products/10"');
     expect(html).toContain('href="https://portal/tools/shopify-listings/log?run=r1&amp;status=ZERO_PRICE"');
+    expect(html).not.toContain("app.salsify.com"); // no organization: SKUs aren't linked
+    const linked = listingsZeroPriceEmail(branding, { store: "Main", runAt: "x", products: [{ ...products[0], zeroSkus: ["Z 1", "(no SKU)"] }], url: "u", salsifyOrgId: "s-123" }).html;
+    expect(linked).toContain('href="https://app.salsify.com/app/orgs/s-123/products/Z%201"');
+    expect(linked).toContain(">Z 1</a>, (no SKU)<"); // nothing to link to
+    expect(linked).toContain("each SKU to its record in Salsify");
     expect(listingsZeroPriceEmail(branding, { store: "Main", runAt: "x", products: [...products, ...products], url: "u", test: true }).subject).toBe("[Test] Action needed: 2 products priced $0.00 moved to Draft on Main");
   });
 });

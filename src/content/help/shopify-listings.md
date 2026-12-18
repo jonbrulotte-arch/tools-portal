@@ -46,7 +46,7 @@ When a **live** run holds products, an email goes to the addresses under Setting
 
 At each run, any **Active** product with a variant priced **$0.00** is moved to **Draft** (in a preview, the Log only says it *would* be). Only the status changes: the price, the variants and everything else stay as they are. To put it back on sale, set the correct price in Shopify (or in the system that feeds it) and make the product Active again. A draft at $0.00 is left alone, so it's only reported once.
 
-After a **live** run that moved products to Draft, an email goes to the same addresses as the held-products email (Settings → Notifications). It names the store, lists each product with its $0.00 SKUs and a link to it in Shopify admin, and links to the run's entries in the Log. It can be turned off in Settings. If Shopify refuses the change, the product is logged as *Failed* with the reason, the run's notes say it may still be on sale, and the next run tries again.
+After a **live** run that moved products to Draft, an email goes to the same addresses as the held-products email (Settings → Notifications). It names the store, lists each product with a link to it in Shopify admin and its $0.00 SKUs, each linked to its record in Salsify (when the Salsify organization ID is set in Settings), and links to the run's entries in the Log. It can be turned off in Settings. If Shopify refuses the change, the product is logged as *Failed* with the reason, the run's notes say it may still be on sale, and the next run tries again.
 
 ## When is a product deleted?
 

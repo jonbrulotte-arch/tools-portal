@@ -441,8 +441,8 @@ export function SettingsClient({ initial, stores, keyUsers, defaultApiVersion, e
             </div>
           </div>
           <p className="text-xs text-gray-500">
-            The held-products email lists the held products and links to that run&apos;s change report, where they can be reviewed before pressing Delete held on the Overview. The $0.00 email lists each product moved to Draft, its
-            $0.00 SKUs and a link to it in Shopify.
+            The held-products email lists the held products and links to that run&apos;s change report, where they can be reviewed before pressing Delete held on the Overview. The $0.00 email lists each product moved to Draft with a link to
+            it in Shopify, and its $0.00 SKUs with links to their Salsify records.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => sendTest("held")} disabled={!!busy || !emailConfigured || splitEmails(toText).length === 0}>

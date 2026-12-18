@@ -318,6 +318,7 @@ describe.skipIf(!enabled)("Shopify Listing Manager (database)", async () => {
       expect(m.to).toEqual([{ email: "ecommerce@jsproducts.com" }]);
       expect(m.html).toContain(`/tools/shopify-listings/log?run=${runId}&amp;status=ZERO_PRICE`);
       expect(m.html).toContain("https://test.myshopify.com/admin/products/10");
+      expect(m.html).toContain('href="https://app.salsify.com/app/orgs/org/products/Z2"'); // the $0.00 SKU's Salsify record
       expect(m.html).toContain("Free listed");
       expect(await prisma.auditLog.count({ where: { action: "shopify_listings.zero_price_notified", success: true, targetId: storeId } })).toBe(1);
       // next run: they're drafts now, so nothing more happens to them
