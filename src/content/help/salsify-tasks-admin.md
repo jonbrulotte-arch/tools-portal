@@ -9,7 +9,7 @@ For managers of the Salsify Task Manager: people with the tool's **Manage tool s
 ## Salsify
 
 - **Organization ID**: your Salsify organization (it starts with `s-`). Until it's saved, the one the Shopify Listing Manager uses is filled in.
-- **Language property**: lists the languages a product needs (default *Translation Language*). A product with a blank value is never translated.
+- **Language property**: lists the languages a product needs (default *Translation Language*). When it's blank on a product that has English content, a run sets it to every language in the Languages table, then translates. The Salsify key needs to be able to edit this property too.
 - **Status property** and **Leave out products with this status**: by default, products whose *Inventory Status* is *Discontinued* are left out.
 - **Whose Salsify key scheduled runs use**: only people who saved a Salsify key in **My Profile** are listed. A run someone starts uses their own key when they have one. The key needs **edit rights** in Salsify, since runs write the translations.
 
@@ -24,7 +24,7 @@ For managers of the Salsify Task Manager: people with the tool's **Manage tool s
 
   The defaults are French (fr-CA, fr) and Spanish (es-MX, es). To add a language, add a row, then use that name in the language property in Salsify.
 
-Changing a property list or a language doesn't retranslate anything already done; a new language or property is filled in where it's missing on the next run.
+Changing a property list or a language doesn't retranslate anything already done; a new language or property is filled in where it's missing on the next run. Adding a language here doesn't add it to products whose Translation Language is already set; only blank ones get every language.
 
 ## Schedule
 
@@ -41,6 +41,8 @@ The test reads the product from Salsify and shows, for each property and languag
 - the value there now;
 - Google's translation;
 - what a run would do: *Would translate*, *Kept (recorded as current)* or *Up to date*.
+
+When the product's Translation Language is blank, the test also says which languages a run would set.
 
 Nothing is written to Salsify. Turn on **Translate every value** to see Google's translation of values that are already up to date too (handy for checking quality). The test also checks that the server can reach Google Translate.
 

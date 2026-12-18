@@ -22,9 +22,10 @@ describe("requestedLanguages", () => {
     expect(requestedLanguages(["es"], LANGS).languages).toEqual([ES]);
   });
   it("blank means none; unknown names are reported", () => {
-    expect(requestedLanguages(null, LANGS)).toEqual({ languages: [], unknown: [] });
+    expect(requestedLanguages(null, LANGS)).toEqual({ languages: [], unknown: [], blank: true });
+    expect(requestedLanguages([""], LANGS).blank).toBe(true);
     expect(requestedLanguages([], LANGS).languages).toEqual([]);
-    expect(requestedLanguages(["German", "French"], LANGS)).toEqual({ languages: [FR], unknown: ["German"] });
+    expect(requestedLanguages(["German", "French"], LANGS)).toEqual({ languages: [FR], unknown: ["German"], blank: false });
   });
 });
 
@@ -51,8 +52,20 @@ describe("planProduct", () => {
     const p = plan({ "Translation Language": ["French"], "Item Name": { "en-US": "Hose clamp" } });
     expect(p.items).toEqual([expect.objectContaining({ property: "Item Name", action: "translate", reason: "MISSING", source: "Hose clamp", before: null })]);
   });
-  it("no Translation Language: nothing to do", () => {
-    expect(plan({ "Item Name": { "en-US": "Hose clamp" } }).items).toEqual([]);
+  it("a blank Translation Language gets every language, then the values are translated", () => {
+    for (const lang of [undefined, [], "", [""]]) {
+      const p = plan({ "Translation Language": lang, "Item Name": { "en-US": "Hose clamp", "es-MX": "Abrazadera" } });
+      expect(p).toMatchObject({ languagesAdded: true, languageNames: ["French", "Spanish"] });
+      expect(p.items.map((i) => `${i.language.locale}/${i.action}`)).toEqual(["fr-CA/translate", "es-MX/baseline"]);
+    }
+  });
+  it("a blank Translation Language with no English anywhere: left alone", () => {
+    const p = plan({ "Translation Language": [], "Item Name": { "en-US": "", "fr-CA": "Collier" }, Color: "" });
+    expect(p).toMatchObject({ languagesAdded: false, languageNames: [], items: [] });
+  });
+  it("an unknown language name isn't replaced", () => {
+    const p = plan({ "Translation Language": ["German"], "Item Name": { "en-US": "Hose clamp" } });
+    expect(p).toMatchObject({ languagesAdded: false, items: [], unknownLanguages: ["German"] });
   });
   it("an existing translation seen for the first time is baselined, not translated", () => {
     const p = plan({ "Translation Language": ["French"], "Item Name": { "en-US": "Hose clamp", "fr-CA": "Collier" } });
@@ -101,9 +114,9 @@ describe("buildPayload", () => {
 });
 
 describe("translationFilter", () => {
-  it("has a language and isn't Discontinued (a comma is AND, ^ is not)", () => {
-    expect(translationFilter(S)).toBe("='Translation Language':*,'Inventory Status':^'Discontinued'");
-    expect(translationFilter({ ...S, salsify: { ...S.salsify, excludeValue: "It's gone" } })).toBe("='Translation Language':*,'Inventory Status':^'It\\'s gone'");
+  it("every product that isn't Discontinued (^ is not)", () => {
+    expect(translationFilter(S)).toBe("='Inventory Status':^'Discontinued'");
+    expect(translationFilter({ ...S, salsify: { ...S.salsify, excludeValue: "It's gone" } })).toBe("='Inventory Status':^'It\\'s gone'");
     expect(sourceCode(S)).toBe("en");
   });
 });
@@ -159,6 +172,7 @@ describe("settings schema", () => {
   });
   it("the Log filter reads the query string", () => {
     const w = translationChangeFilter(new URLSearchParams("run=r1&locale=fr-CA&reason=MISSING&status=BOGUS&q=ABC"));
+    expect(translationChangeFilter(new URLSearchParams("reason=LANGUAGES_SET"))).toEqual({ reason: "LANGUAGES_SET" });
     expect(w).toEqual({ runId: "r1", locale: "fr-CA", reason: "MISSING", productId: { contains: "ABC", mode: "insensitive" } });
   });
 });

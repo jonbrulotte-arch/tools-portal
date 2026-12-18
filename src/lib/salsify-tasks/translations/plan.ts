@@ -66,7 +66,7 @@ export function hashValue(v: LocaleValue): string {
  * comma-separated text, or a localized value. "Both" (or "All") means every configured language. A language can
  * also be named by its locale (fr-CA) or Google code (fr). Unknown names are returned separately.
  */
-export function requestedLanguages(value: unknown, languages: TranslationLanguage[]): { languages: TranslationLanguage[]; unknown: string[] } {
+export function requestedLanguages(value: unknown, languages: TranslationLanguage[]): { languages: TranslationLanguage[]; unknown: string[]; blank: boolean } {
   const words: string[] = [];
   const collect = (v: unknown) => {
     if (v == null) return;
@@ -89,7 +89,7 @@ export function requestedLanguages(value: unknown, languages: TranslationLanguag
     else if (!unknown.includes(w)) unknown.push(w);
   }
   // in the configured order
-  return { languages: languages.filter((l) => picked.has(l.locale)), unknown };
+  return { languages: languages.filter((l) => picked.has(l.locale)), unknown, blank: words.length === 0 };
 }
 
 export type PlanAction = "translate" | "baseline" | "skip";
@@ -112,6 +112,10 @@ export type ProductPlan = {
   items: PlanItem[];
   /** Each property's values by locale, as read (the PUT keeps the other locales). */
   values: Record<string, Localized>;
+  /** The language property was blank: every configured language is added to it (when the product has English). */
+  languagesAdded: boolean;
+  /** The value to write to the language property when languagesAdded, e.g. ["French", "Spanish"]. */
+  languageNames: string[];
 };
 
 export const stateKey = (property: string, locale: string) => `${property}\u0000${locale}`;
@@ -126,6 +130,9 @@ export const stateKey = (property: string, locale: string) => `${property}\u0000
  * - the English changed since → translate (ENGLISH_CHANGED), replacing the old translation;
  * - otherwise → skip.
  * A property with no English is left alone (a translation is never cleared).
+ *
+ * A blank language property means every configured language: the product gets them added (languagesAdded), unless
+ * it has no English in any property yet, when it's left alone until it does.
  */
 export function planProduct(
   record: Record<string, unknown>,
@@ -134,14 +141,18 @@ export function planProduct(
   const req = requestedLanguages(record[opts.languageProperty], opts.languages);
   const values: Record<string, Localized> = {};
   const items: PlanItem[] = [];
-  if (!req.languages.length) return { languages: [], unknownLanguages: req.unknown, items, values };
+  const none = { languages: [], unknownLanguages: req.unknown, items, values, languagesAdded: false, languageNames: [] };
+  for (const property of opts.properties) values[property] = localizedValues(record[property], opts.sourceLocale);
+  const hasEnglish = opts.properties.some((p) => !isBlank(values[p][opts.sourceLocale]));
+  const languagesAdded = req.blank && hasEnglish && opts.languages.length > 0;
+  const languages = languagesAdded ? opts.languages : req.languages;
+  if (!languages.length || !hasEnglish) return none;
   for (const property of opts.properties) {
-    const loc = localizedValues(record[property], opts.sourceLocale);
-    values[property] = loc;
+    const loc = values[property];
     const source = loc[opts.sourceLocale];
     if (source == null || isBlank(source)) continue;
     const sourceHash = hashValue(source);
-    for (const language of req.languages) {
+    for (const language of languages) {
       const before = loc[language.locale] ?? null;
       const known = opts.states.get(stateKey(property, language.locale));
       let action: PlanAction;
@@ -160,7 +171,7 @@ export function planProduct(
       items.push({ property, language, action, reason, source, before, sourceHash });
     }
   }
-  return { languages: req.languages, unknownLanguages: req.unknown, items, values };
+  return { languages, unknownLanguages: req.unknown, items, values, languagesAdded, languageNames: languagesAdded ? languages.map((l) => l.name) : [] };
 }
 
 /** Text worth sending to the translator: has at least one letter (sizes like "12" or "3/4" stay as they are). */
@@ -211,10 +222,10 @@ export function valueText(v: unknown): string {
 
 const quote = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 
-/** The products a run reads: a Translation Language set, and not Discontinued. */
+/** The products a run reads: every product that isn't Discontinued (a blank language property gets every language). */
 export function translationFilter(s: SalsifyTasksSettings): string {
-  const { languageProperty, statusProperty, excludeValue } = s.salsify;
-  return `=${quote(languageProperty)}:*,${quote(statusProperty)}:^${quote(excludeValue)}`;
+  const { statusProperty, excludeValue } = s.salsify;
+  return `=${quote(statusProperty)}:^${quote(excludeValue)}`;
 }
 
 /** Google's code for the source locale ("en-US" → "en"). */

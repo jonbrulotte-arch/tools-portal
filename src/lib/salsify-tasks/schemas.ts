@@ -53,7 +53,7 @@ export const salsifyTasksSettingsSchema = z.object({
 /** Test translation: one product, nothing written. */
 export const translationTestSchema = z.object({ productId: z.string().trim().min(1, "Enter a SKU").max(200), all: z.boolean().optional() });
 
-const REASONS: TranslationReason[] = ["MISSING", "ENGLISH_CHANGED"];
+const REASONS: TranslationReason[] = ["MISSING", "ENGLISH_CHANGED", "LANGUAGES_SET"];
 const STATUSES: TranslationChangeStatus[] = ["DONE", "FAILED"];
 
 /** The Log's filters, from the query string. */

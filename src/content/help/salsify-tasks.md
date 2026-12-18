@@ -2,11 +2,15 @@ The Salsify Task Manager runs recurring jobs that keep our product content in Sa
 
 ## Which products
 
-A run reads every Salsify product that:
-- has a value in **Translation Language**, and
-- isn't **Discontinued** (its Inventory Status).
+A run reads every Salsify product that isn't **Discontinued** (its Inventory Status).
 
-A product with a blank Translation Language is never changed. Translation Language can list one language or several (for example *French* and *Spanish*); **Both** means every language the tool knows.
+**Translation Language** says which languages a product gets. It can list one language or several (for example *French* and *Spanish*); **Both** means every language the tool knows.
+
+When a product's Translation Language is **blank**, the run sets it to every language in Settings (today French and Spanish), then translates the product. The language is set in the same Salsify update as the translations, and shows in the Log as *Languages added*. Two exceptions:
+- A product with no English in any of the properties below is left alone until it has some.
+- If none of its translations can be made (for example Google is refusing requests), the language isn't set either; the next run tries again.
+
+A Translation Language that only names a language the tool doesn't know (for example *German*) isn't changed; the run's notes list it.
 
 ## What's translated
 
@@ -37,7 +41,7 @@ For each property and each language:
 
 So a translation someone has corrected by hand in Salsify stays, until the English it was made from changes.
 
-The **first run** mostly records the translations that are already in Salsify. Later runs only translate what's missing or what changed, so they're much quicker.
+The **first run** records the translations that are already in Salsify, and fully translates the products whose Translation Language was blank (about 2,700 when this was set up), so it takes several hours. Later runs only translate what's missing or what changed, so they're much quicker.
 
 Translations are written straight to Salsify; there's no review step. Every value written is in the Log with the value it replaced, so a wrong translation can be found and corrected in Salsify.
 
@@ -47,6 +51,7 @@ Translations are written straight to Salsify; there's no review step. Every valu
 - The **Schedule** line shows when the next scheduled run is (if the schedule is on).
 - **Recent runs** lists the last 25 runs:
   - **Products**: products read, and how many were updated;
+  - **Languages added**: products whose blank Translation Language was set to every language;
   - **Translated**: values written;
   - **Recorded**: existing translations recorded as current;
   - **Up to date**: products with nothing to translate;
@@ -67,5 +72,7 @@ The **Log** tab lists every value written to Salsify (or that failed), newest fi
 - the property and language;
 - the English, the translation, and the value it replaced;
 - why it was translated (Missing or English changed), and the result, with the reason for a failure.
+
+A product whose Translation Language was filled in also has a *Languages added* row, showing the languages set.
 
 Filter by property, language, why, result, dates or SKU. **Export to Excel** downloads the filtered list. Values that were recorded or up to date aren't listed. Log entries are kept for 180 days.

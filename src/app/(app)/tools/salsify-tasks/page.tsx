@@ -31,7 +31,7 @@ export default async function SalsifyTranslationsPage() {
     phase: r.phase,
     progress: r.progress,
     error: r.error,
-    counts: { scanned: r.scanned, productsUpdated: r.productsUpdated, translated: r.translated, baselined: r.baselined, skipped: r.skipped, failed: r.failed },
+    counts: { scanned: r.scanned, productsUpdated: r.productsUpdated, translated: r.translated, baselined: r.baselined, skipped: r.skipped, failed: r.failed, languagesAdded: r.languagesAdded },
   }));
   return (
     <TranslationsClient

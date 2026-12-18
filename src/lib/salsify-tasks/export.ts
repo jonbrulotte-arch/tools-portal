@@ -4,7 +4,7 @@ import { valueText } from "@/lib/salsify-tasks/translations/plan";
 
 // The Translations Log as an Excel workbook: one row per value written (or failed).
 
-export const REASON_LABEL: Record<string, string> = { MISSING: "Missing", ENGLISH_CHANGED: "English changed" };
+export const REASON_LABEL: Record<string, string> = { MISSING: "Missing", ENGLISH_CHANGED: "English changed", LANGUAGES_SET: "Languages added" };
 export const CHANGE_STATUS_LABEL: Record<string, string> = { DONE: "Written", FAILED: "Failed" };
 
 export async function translationsWorkbook(rows: SalsifyTranslationChange[], salsifyUrl: (productId: string) => string | null): Promise<Buffer> {

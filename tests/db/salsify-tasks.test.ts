@@ -69,10 +69,12 @@ describe.skipIf(!enabled)("Salsify translations (database)", async () => {
       "Feature Bullets": { "en-US": ["Strong", "Light"] },
       "Warning Description": { "en-US": ["Warning | Keep dry"] },
     };
-    salsify["B-2"] = { "Translation Language": [], "Item Name": { "en-US": "Nothing" } };
+    salsify["B-2"] = { "Translation Language": ["German"], "Item Name": { "en-US": "Nothing" } };
     const r = await run();
-    expect(lastFilter).toBe("='Translation Language':*,'Inventory Status':^'Discontinued'");
-    expect(r).toMatchObject({ status: "DONE", scanned: 2, productsUpdated: 1, translated: 5, baselined: 1, skipped: 1, failed: 0 });
+    expect(lastFilter).toBe("='Inventory Status':^'Discontinued'");
+    expect(r).toMatchObject({ status: "DONE", scanned: 2, productsUpdated: 1, translated: 5, baselined: 1, skipped: 1, failed: 0, languagesAdded: 0 });
+    expect(r.error).toContain('"German" (1 product)');
+    expect(salsify["B-2"]["Translation Language"]).toEqual(["German"]);
     // one update, whole localized values
     expect(writes).toHaveLength(1);
     expect(writes[0].props["Item Name"]).toEqual({ "en-US": "Hose clamp", "es-MX": "Abrazadera", "fr-CA": "fr:Hose clamp" });
@@ -93,6 +95,37 @@ describe.skipIf(!enabled)("Salsify translations (database)", async () => {
     const again = await run();
     expect(again).toMatchObject({ status: "DONE", translated: 0, baselined: 0, skipped: 2 });
     expect(writes).toHaveLength(0);
+  });
+
+  it("a blank Translation Language is set to every language, with the translations, in one update", async () => {
+    salsify["L-1"] = { "Translation Language": [], "Item Name": { "en-US": "Clamp" }, Color: { "en-US": "Red" } };
+    salsify["L-2"] = { "Item Name": { "en-US": "Hook", "fr-CA": "Crochet", "es-MX": "Gancho" } };
+    salsify["L-3"] = { "Translation Language": [], "Item Name": { "en-US": "" } };
+    const r = await run();
+    expect(r).toMatchObject({ status: "DONE", languagesAdded: 2, productsUpdated: 2, translated: 4, baselined: 2, skipped: 1, failed: 0 });
+    const w1 = writes.find((w) => w.id === "L-1")!;
+    expect(w1.props["Translation Language"]).toEqual(["French", "Spanish"]);
+    expect(w1.props["Item Name"]).toEqual({ "en-US": "Clamp", "fr-CA": "fr:Clamp", "es-MX": "es:Clamp" });
+    // every language already translated: the language alone is written
+    expect(writes.find((w) => w.id === "L-2")!.props).toEqual({ "Translation Language": ["French", "Spanish"] });
+    // no English: untouched
+    expect(writes.some((w) => w.id === "L-3")).toBe(false);
+    expect(salsify["L-3"]["Translation Language"]).toEqual([]);
+    const langRows = r.changes.filter((c) => c.reason === "LANGUAGES_SET");
+    expect(langRows.map((c) => [c.productId, c.property, c.locale, c.after, c.status])).toEqual([
+      ["L-1", "Translation Language", "", ["French", "Spanish"], "DONE"],
+      ["L-2", "Translation Language", "", ["French", "Spanish"], "DONE"],
+    ]);
+    // next run: the languages are there and everything is up to date
+    expect(await run()).toMatchObject({ languagesAdded: 0, translated: 0, skipped: 3 });
+  });
+
+  it("when every translation fails, a blank Translation Language stays blank", async () => {
+    salsify["M-1"] = { "Translation Language": [], Color: { "en-US": "Red" } };
+    const r = await run(broken);
+    expect(r).toMatchObject({ languagesAdded: 0, failed: 2 });
+    expect(writes).toHaveLength(0);
+    expect(salsify["M-1"]["Translation Language"]).toEqual([]);
   });
 
   it("a changed English value is translated again, replacing the old translation", async () => {
@@ -168,7 +201,7 @@ describe.skipIf(!enabled)("Salsify translations (database)", async () => {
   it("test translation writes nothing", async () => {
     salsify["G-1"] = { "Translation Language": ["French"], "Inventory Status": "Discontinued", "Item Name": { "en-US": "Clamp", "fr-CA": "Collier" }, Color: { "en-US": "Red" } };
     const t = await runner.testTranslation("G-1", actor, { translator: fake });
-    expect(t).toMatchObject({ excluded: true, languages: ["French"] });
+    expect(t).toMatchObject({ excluded: true, languages: ["French"], languagesAdded: false });
     expect(t.rows.map((x) => [x.property, x.action, x.after])).toEqual([
       ["Item Name", "baseline", null],
       ["Color", "translate", "fr:Red"],
@@ -177,6 +210,9 @@ describe.skipIf(!enabled)("Salsify translations (database)", async () => {
     expect(all.rows[0].after).toBe("fr:Clamp");
     expect(writes).toHaveLength(0);
     expect(await prisma.salsifyTranslationState.count()).toBe(0);
+    salsify["G-2"] = { Color: { "en-US": "Red" } };
+    expect(await runner.testTranslation("G-2", actor, { translator: fake })).toMatchObject({ languagesAdded: true, languages: ["French", "Spanish"] });
+    expect(writes).toHaveLength(0);
     await expect(runner.testTranslation("NOPE", actor, { translator: fake })).rejects.toThrow("isn't in Salsify");
   });
 });

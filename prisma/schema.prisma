@@ -1234,6 +1234,8 @@ enum TranslationReason {
   MISSING
   /// The English changed since the last translation.
   ENGLISH_CHANGED
+  /// The language property was blank: every configured language was added.
+  LANGUAGES_SET
 }
 
 enum TranslationChangeStatus {
@@ -1261,6 +1263,8 @@ model SalsifyTaskRun {
   skipped         Int                        @default(0)
   /// Values that couldn't be translated or written.
   failed          Int                        @default(0)
+  /// Products whose blank language property was given every language.
+  languagesAdded  Int                        @default(0)
   error           String?
   phase           String?
   progress        String?

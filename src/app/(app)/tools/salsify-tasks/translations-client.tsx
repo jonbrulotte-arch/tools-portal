@@ -17,7 +17,7 @@ import { HELP } from "@/lib/salsify-tasks/help-text";
 
 const API = "/api/tools/salsify-tasks";
 
-type Counts = { scanned: number; productsUpdated: number; translated: number; baselined: number; skipped: number; failed: number };
+type Counts = { scanned: number; productsUpdated: number; translated: number; baselined: number; skipped: number; failed: number; languagesAdded: number };
 export type RunRow = { id: string; status: "RUNNING" | "DONE" | "FAILED"; trigger: string; startedBy: string | null; createdAt: string; finishedAt: string | null; phase: string | null; progress: string | null; error: string | null; counts: Counts };
 type Notice = { type: "success" | "error" | "warning" | "info"; text: string } | null;
 
@@ -109,7 +109,7 @@ export function TranslationsClient({
               <Languages className="h-5 w-5 text-blue-600" /> Translations
             </CardTitle>
             <CardDescription>
-              Translates each product&apos;s English ({sourceLocale}) content into the languages its <strong>{languageProperty}</strong> lists, and writes the translations to Salsify. Products whose {statusProperty} is {excludeValue} are left alone.
+              Translates each product&apos;s English ({sourceLocale}) content into the languages its <strong>{languageProperty}</strong> lists, and writes the translations to Salsify. A product with a blank {languageProperty} is given every language below first. Products whose {statusProperty} is {excludeValue} are left alone.
               <InfoTip label="Which products">{HELP.products}</InfoTip>
             </CardDescription>
           </div>
@@ -181,6 +181,10 @@ export function TranslationsClient({
                 <Th>Status</Th>
                 <Th className="text-right">Products</Th>
                 <Th className="text-right">
+                  Languages added
+                  <InfoTip label="Languages added">{HELP.languagesAdded}</InfoTip>
+                </Th>
+                <Th className="text-right">
                   Translated
                   <InfoTip label="Translated">{HELP.translated}</InfoTip>
                 </Th>
@@ -200,7 +204,7 @@ export function TranslationsClient({
               </tr>
             </thead>
             <tbody>
-              {!runs.length && <EmptyRow colSpan={8}>No run yet. {canRun ? "Use Test translation in Settings on one product first, then Run now." : ""}</EmptyRow>}
+              {!runs.length && <EmptyRow colSpan={9}>No run yet. {canRun ? "Use Test translation in Settings on one product first, then Run now." : ""}</EmptyRow>}
               {runs.map((r) => (
                 <Tr key={r.id}>
                   <Td className="whitespace-nowrap">
@@ -224,12 +228,13 @@ export function TranslationsClient({
                     {n(r.counts.scanned)}
                     {r.counts.productsUpdated > 0 && <div className="text-xs text-gray-500">{n(r.counts.productsUpdated)} updated</div>}
                   </Td>
+                  <Td className="text-right tabular-nums">{n(r.counts.languagesAdded)}</Td>
                   <Td className="text-right tabular-nums">{n(r.counts.translated)}</Td>
                   <Td className="text-right tabular-nums">{n(r.counts.baselined)}</Td>
                   <Td className="text-right tabular-nums">{n(r.counts.skipped)}</Td>
                   <Td className={`text-right tabular-nums ${r.counts.failed ? "text-red-700" : ""}`}>{n(r.counts.failed)}</Td>
                   <Td className="text-right">
-                    {(r.counts.translated > 0 || r.counts.failed > 0) && (
+                    {(r.counts.translated > 0 || r.counts.failed > 0 || r.counts.languagesAdded > 0) && (
                       <Link href={`/tools/salsify-tasks/log?run=${r.id}`} className="text-sm text-blue-600 hover:underline">
                         Log
                       </Link>

@@ -20,10 +20,10 @@ const API = "/api/tools/salsify-tasks";
 const ANY = "__any";
 type Filters = { run: string; property: string; locale: string; reason: string; status: string; from: string; to: string; q: string };
 type Value = string | string[] | null;
-type Row = { id: string; createdAt: string; runId: string | null; productId: string; property: string; locale: string; reason: "MISSING" | "ENGLISH_CHANGED"; source: Value; before: Value; after: Value; status: "DONE" | "FAILED"; error: string | null };
+type Row = { id: string; createdAt: string; runId: string | null; productId: string; property: string; locale: string; reason: "MISSING" | "ENGLISH_CHANGED" | "LANGUAGES_SET"; source: Value; before: Value; after: Value; status: "DONE" | "FAILED"; error: string | null };
 type Result = { key: string; total: number; pageSize: number; rows: Row[] } | { key: string; error: string };
 
-const REASON: Record<string, string> = { MISSING: "Missing", ENGLISH_CHANGED: "English changed" };
+const REASON: Record<string, string> = { MISSING: "Missing", ENGLISH_CHANGED: "English changed", LANGUAGES_SET: "Languages added" };
 const STATUS: Record<string, { label: string; variant: "success" | "destructive" }> = { DONE: { label: "Written", variant: "success" }, FAILED: { label: "Failed", variant: "destructive" } };
 
 function query(f: Filters, page: number) {
@@ -105,7 +105,7 @@ export function LogClient({ initial, properties, languages, orgId, retentionDays
         <div className="max-w-3xl">
           <CardTitle>Log</CardTitle>
           <CardDescription>
-            Every translated value written to Salsify (or that failed), newest first, with the English it came from and the value it replaced. Kept {retentionDays} days. Values recorded as current or already up to date aren&apos;t listed.
+            Every translated value, and every blank Translation Language filled in, written to Salsify (or that failed), newest first, with the English it came from and the value it replaced. Kept {retentionDays} days. Values recorded as current or already up to date aren&apos;t listed.
             <InfoTip label="Why a value is translated">{HELP.rules}</InfoTip>
           </CardDescription>
         </div>
@@ -184,13 +184,13 @@ export function LogClient({ initial, properties, languages, orgId, retentionDays
                   </Td>
                   <Td className="text-sm">
                     {r.property}
-                    <div className="text-xs text-gray-500">
-                      {langName.get(r.locale) ?? r.locale} ({r.locale})
-                    </div>
+                    {r.locale && (
+                      <div className="text-xs text-gray-500">
+                        {langName.get(r.locale) ?? r.locale} ({r.locale})
+                      </div>
+                    )}
                   </Td>
-                  <Td className="max-w-xs">
-                    <ValueCell v={r.source} muted />
-                  </Td>
+                  <Td className="max-w-xs">{r.reason === "LANGUAGES_SET" ? <span className="text-xs text-gray-400">(was blank)</span> : <ValueCell v={r.source} muted />}</Td>
                   <Td className="max-w-xs">
                     <ValueCell v={r.after} />
                   </Td>

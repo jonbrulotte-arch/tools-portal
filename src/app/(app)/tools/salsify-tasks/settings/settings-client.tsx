@@ -27,7 +27,7 @@ type Notice = { type: "success" | "error" | "warning" | "info"; text: string } |
 type Schedule = SalsifyTasksSettings["translations"]["schedule"];
 type Value = string | string[] | null;
 type TestRow = { property: string; locale: string; language: string; action: "translate" | "baseline" | "skip"; reason: "MISSING" | "ENGLISH_CHANGED" | null; source: Value; before: Value; after: Value; error: string | null };
-type TestResult = { productId: string; excluded: boolean; status: string | null; languageValue: unknown; languages: string[]; unknownLanguages: string[]; rows: TestRow[] };
+type TestResult = { productId: string; excluded: boolean; status: string | null; languageValue: unknown; languages: string[]; languagesAdded: boolean; unknownLanguages: string[]; rows: TestRow[] };
 
 const ACTION_LABEL: Record<TestRow["action"], { label: string; variant: "default" | "secondary" | "outline" }> = {
   translate: { label: "Would translate", variant: "default" },
@@ -333,8 +333,13 @@ export function SettingsClient({ initial, keyUsers }: { initial: SalsifyTasksSet
           {test && (
             <div className="space-y-3">
               {test.excluded && <Alert variant="warning">This product&apos;s status is {test.status}, so runs leave it alone. The test shows what would happen otherwise.</Alert>}
-              {!test.languages.length && <Alert variant="info">This product&apos;s {s.salsify.languageProperty} {test.unknownLanguages.length ? `(${test.unknownLanguages.join(", ")}) matches no language above` : "is blank"}, so it isn&apos;t translated.</Alert>}
-              {test.languages.length > 0 && (
+              {!test.languages.length && <Alert variant="info">This product&apos;s {s.salsify.languageProperty} {test.unknownLanguages.length ? `(${test.unknownLanguages.join(", ")}) matches no language above` : "is blank and it has no English to translate yet"}, so it isn&apos;t translated.</Alert>}
+              {test.languagesAdded && (
+                <Alert variant="info">
+                  This product&apos;s {s.salsify.languageProperty} is blank: a run would set it to <strong>{test.languages.join(", ")}</strong> and translate into them.
+                </Alert>
+              )}
+              {test.languages.length > 0 && !test.languagesAdded && (
                 <p className="text-sm text-gray-700">
                   Languages: <strong>{test.languages.join(", ")}</strong>
                   {test.unknownLanguages.length > 0 && <span className="text-amber-700"> (ignored: {test.unknownLanguages.join(", ")})</span>}

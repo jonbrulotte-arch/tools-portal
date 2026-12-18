@@ -1,7 +1,9 @@
 // The ⓘ explanations on the Salsify Task Manager's pages, in one place so they stay consistent.
 
 export const HELP = {
-  products: "Every Salsify product whose Translation Language has a value and whose Inventory Status isn't Discontinued (both property names are in Settings → Salsify). A product with a blank Translation Language is never changed.",
+  products:
+    "Every Salsify product whose Inventory Status isn't Discontinued (the property names are in Settings → Salsify). A product with a blank Translation Language is given every language in Settings, then translated; one with no English content yet is left alone until it has some.",
+  languagesAdded: "Products whose Translation Language was blank and was set to every language in Settings (in the same update as their translations).",
   rules:
     "For each property and each language the product lists: if the language has no value, the English is translated (Missing). If the English changed since it was last translated, it's translated again (English changed), replacing the old translation. Otherwise the value is left as it is, so a translation someone corrected by hand stays.",
   baselined:

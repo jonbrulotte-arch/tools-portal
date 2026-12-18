@@ -4,14 +4,15 @@ import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
 import { isDue } from "@/lib/timezone";
 import { getUserSecret } from "@/lib/user-credentials";
-import { iterateSalsifyFilter, plainValue, readSalsifyRecord, updateSalsifyProperties } from "@/lib/salsify";
+import { iterateSalsifyFilter, plainValue, readSalsifyRecord, updateSalsifyProperties, type SalsifyWriteValue } from "@/lib/salsify";
 import { googleTranslator, type Translator } from "@/lib/salsify-tasks/google-translate";
 import { buildPayload, planProduct, sourceCode, stateKey, translateValue, translationFilter, type LocaleValue, type PlanItem } from "@/lib/salsify-tasks/translations/plan";
 
-// Translations: every Salsify product that isn't excluded (Discontinued) and has a Translation Language gets its
-// English (source locale) values translated into each language it lists, when the language has no value or the
-// English changed since it was translated. One Salsify update per product, with each changed property's whole
-// localized value (other locales kept). Every value written (or failed) is a SalsifyTranslationChange row.
+// Translations: every Salsify product that isn't excluded (Discontinued) gets its English (source locale) values
+// translated into each language its Translation Language lists (a blank one is given every language first, when
+// the product has English), when the language has no value or the English changed since it was translated. One
+// Salsify update per product, with each changed property's whole localized value (other locales kept). Every value
+// written (or failed) is a SalsifyTranslationChange row.
 
 export type Actor = { id: string | null; email: string };
 export const TRANSLATIONS_TASK = "TRANSLATIONS";
@@ -109,7 +110,7 @@ export async function runTranslations(opts: RunOptions): Promise<string> {
   return runId;
 }
 
-type Counts = { scanned: number; productsUpdated: number; translated: number; baselined: number; skipped: number; failed: number };
+type Counts = { scanned: number; productsUpdated: number; translated: number; baselined: number; skipped: number; failed: number; languagesAdded: number };
 type Written = { item: PlanItem; value: LocaleValue };
 
 /** Translates one plan item's English value into its language. */
@@ -117,7 +118,7 @@ const translateItem = (translator: Translator, item: PlanItem) => translateValue
 
 async function executeRun(runId: string, opts: RunOptions) {
   const { actor } = opts;
-  const counts: Counts = { scanned: 0, productsUpdated: 0, translated: 0, baselined: 0, skipped: 0, failed: 0 };
+  const counts: Counts = { scanned: 0, productsUpdated: 0, translated: 0, baselined: 0, skipped: 0, failed: 0, languagesAdded: 0 };
   const notes: string[] = [];
   let phase = "Starting";
   let lastSave = 0;
@@ -135,6 +136,7 @@ async function executeRun(runId: string, opts: RunOptions) {
     const { key } = await resolveTasksKey(s, actor);
     const translator = opts.translator ?? googleTranslator({ source: sourceCode(s) });
     const { properties, sourceLocale, languages } = s.translations;
+    const { languageProperty } = s.salsify;
     const unknown = new Map<string, number>();
     let translateFailures = 0;
     let writeFailures = 0;
@@ -165,7 +167,7 @@ async function executeRun(runId: string, opts: RunOptions) {
         }
 
         const todo = plan.items.filter((i) => i.action === "translate");
-        if (!todo.length) {
+        if (!todo.length && !plan.languagesAdded) {
           counts.skipped++;
           await save(`${n(counts.scanned)}${total != null ? ` of ${n(total)}` : ""} products`);
           continue;
@@ -188,18 +190,27 @@ async function executeRun(runId: string, opts: RunOptions) {
           }
         }
 
-        if (written.length) {
-          const payload = buildPayload(
+        // a blank language property gets every language, in the same update as the translations (not when every
+        // translation failed: it stays blank and the next run tries again)
+        const setLanguages = plan.languagesAdded && (!todo.length || written.length > 0);
+        const languageRow = (status: "DONE" | "FAILED", error?: string) => ({ runId, productId: id, property: languageProperty, locale: "", reason: "LANGUAGES_SET" as const, source: plan.languageNames, after: plan.languageNames, status, ...(error ? { error } : {}) });
+        if (written.length || setLanguages) {
+          const payload: Record<string, SalsifyWriteValue> = buildPayload(
             plan.values,
             written.map((w) => ({ property: w.item.property, locale: w.item.language.locale, value: w.value })),
           );
+          if (setLanguages) payload[languageProperty] = plan.languageNames;
           try {
             await updateSalsifyProperties(key, orgId, id, payload, opts.wait);
             writeFailures = 0;
             counts.productsUpdated++;
             counts.translated += written.length;
+            if (setLanguages) counts.languagesAdded++;
             await prisma.salsifyTranslationChange.createMany({
-              data: written.map((w) => ({ runId, productId: id, property: w.item.property, locale: w.item.language.locale, reason: w.item.reason!, source: w.item.source, before: w.item.before ?? undefined, after: w.value, status: "DONE" as const })),
+              data: [
+                ...(setLanguages ? [languageRow("DONE")] : []),
+                ...written.map((w) => ({ runId, productId: id, property: w.item.property, locale: w.item.language.locale, reason: w.item.reason!, source: w.item.source, before: w.item.before ?? undefined, after: w.value, status: "DONE" as const })),
+              ],
             });
             for (const w of written) {
               await prisma.salsifyTranslationState.upsert({
@@ -208,14 +219,18 @@ async function executeRun(runId: string, opts: RunOptions) {
                 create: { productId: id, property: w.item.property, locale: w.item.language.locale, sourceHash: w.item.sourceHash },
               });
             }
-            await audit(actor, "salsify_tasks.translations.product_updated", true, runId, { productId: id, values: written.map((w) => `${w.item.property} (${w.item.language.locale})`) });
+            await audit(actor, "salsify_tasks.translations.product_updated", true, runId, { productId: id, values: written.map((w) => `${w.item.property} (${w.item.language.locale})`), ...(setLanguages ? { languagesAdded: plan.languageNames } : {}) });
           } catch (err) {
             // nothing remembered, so the next run tries again
             counts.failed += written.length;
             writeFailures++;
             const msg = `Salsify update: ${errorMessage(err)}`.slice(0, 1000);
+            if (setLanguages) counts.failed++;
             await prisma.salsifyTranslationChange.createMany({
-              data: written.map((w) => ({ runId, productId: id, property: w.item.property, locale: w.item.language.locale, reason: w.item.reason!, source: w.item.source, before: w.item.before ?? undefined, after: w.value, status: "FAILED" as const, error: msg })),
+              data: [
+                ...(setLanguages ? [languageRow("FAILED", msg)] : []),
+                ...written.map((w) => ({ runId, productId: id, property: w.item.property, locale: w.item.language.locale, reason: w.item.reason!, source: w.item.source, before: w.item.before ?? undefined, after: w.value, status: "FAILED" as const, error: msg })),
+              ],
             });
             await audit(actor, "salsify_tasks.translations.product_updated", false, runId, { productId: id, error: errorMessage(err) });
             if (writeFailures >= MAX_FAILURES_IN_A_ROW) throw new Error(`Salsify updates failed ${MAX_FAILURES_IN_A_ROW} times in a row (${errorMessage(err)}). The run stopped; the next run tries again.`);
@@ -290,6 +305,7 @@ export async function testTranslation(productId: string, actor: Actor, opts: { a
     status,
     languageValue: plainValue(record[s.salsify.languageProperty]) == null ? null : record[s.salsify.languageProperty],
     languages: plan.languages.map((l) => l.name),
+    languagesAdded: plan.languagesAdded,
     unknownLanguages: plan.unknownLanguages,
     rows,
   };
