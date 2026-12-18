@@ -30,6 +30,13 @@ export type ProductResult = {
   weight: number;
   foldable: boolean;
   shipsOwn: boolean;
+  /**
+   * Case Pack Program: the core SKU, how many units, and the source (UNITS: the size above is one core unit and
+   * the fit is for `caseQty` of them; INNER/MASTER: the size above is that carton). Missing on older reports.
+   */
+  caseOf?: string | null;
+  caseQty?: number | null;
+  caseSource?: string | null;
   /** Best packaging (null: ships in own carton, or nothing fits). */
   packagingId: string | null;
   packagingName: string | null;
@@ -109,7 +116,12 @@ export async function analyzeCatalog(products: Product[], packaging: Packaging[]
 
   for (let i = 0; i < products.length; i++) {
     const p = products[i];
-    const base = { partNumber: p.partNumber, name: p.name, height: p.height, width: p.width, length: p.length, weight: p.weight, foldable: p.foldable, shipsOwn: p.shipsOwn };
+    const base = {
+      partNumber: p.partNumber, name: p.name, height: p.height, width: p.width, length: p.length, weight: p.weight, foldable: p.foldable, shipsOwn: p.shipsOwn,
+      ...(p.caseOf ? { caseOf: p.caseOf, caseQty: p.caseQty ?? null, caseSource: p.caseSource ?? null } : {}),
+    };
+    // a case pack sized as units of its core SKU is checked as that many units
+    const units = p.caseUnits ?? 1;
 
     if (p.shipsOwn) {
       covered++;
@@ -122,13 +134,13 @@ export async function analyzeCatalog(products: Product[], packaging: Packaging[]
       results.push({ ...base, packagingId: null, packagingName: "Ships in own packaging", fitQuality: null, volumeUtilization: null, actualWeight: p.weight, dimWeight, billedWeight: billedOn(shipping, p.weight, dimWeight), dimExposed: exposed, options: 0, shippedDims: { height: p.height, width: p.width, length: p.length }, cheapest: cheapestOf(shipping), dimMethods: dimRows(shipping) });
     } else {
       const fits = packaging
-        .map((pkg) => packIn([{ product: p, quantity: 1 }], pkg, s, parcel))
+        .map((pkg) => packIn([{ product: p, quantity: units }], pkg, s, parcel))
         .filter((r) => r != null)
         .sort((a, b) => Number(a.overweight) - Number(b.overweight) || b.volumeUtilization - a.volumeUtilization);
       if (!fits.length) {
         noFit++;
         const f = foldedProduct(p);
-        results.push({ ...base, packagingId: null, packagingName: null, fitQuality: null, volumeUtilization: null, actualWeight: p.weight, dimWeight: roundWeight((f.height * f.width * f.length) / s.dimDivisor), billedWeight: null, dimExposed: false, options: 0, shippedDims: null, cheapest: null, dimMethods: [] });
+        results.push({ ...base, packagingId: null, packagingName: null, fitQuality: null, volumeUtilization: null, actualWeight: roundWeight(p.weight * units), dimWeight: roundWeight((f.height * f.width * f.length * units) / s.dimDivisor), billedWeight: null, dimExposed: false, options: 0, shippedDims: null, cheapest: null, dimMethods: [] });
       } else {
         covered++;
         if (fits.every((r) => r.fitQuality === "loose" || r.fitQuality === "large")) looseOnly++;

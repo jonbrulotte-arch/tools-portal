@@ -1,5 +1,6 @@
 import { analyzeShipment, type Product, type ShipmentAnalysis } from "@/lib/packaging/engine";
 import { findProducts, loadEngine } from "@/lib/packaging/data";
+import { expandItems } from "@/lib/packaging/mapping";
 import type { BulkShipment } from "@/lib/packaging/io";
 
 // Shipment analysis for the Configurator and Bulk pages (products looked up by part number or UPC).
@@ -18,7 +19,7 @@ export async function analyzeByPart(items: { partNumber: string; quantity: numbe
   const [{ found, notFound, incomplete }, engine] = await Promise.all([findProducts(items.map((i) => i.partNumber)), loadEngine()]);
   if (notFound.length || incomplete.length) throw new ProductLookupError(lookupMessage(notFound, incomplete));
   return analyzeShipment(
-    items.map((i) => ({ product: found.get(i.partNumber.trim())!, quantity: i.quantity })),
+    expandItems(items.map((i) => ({ product: found.get(i.partNumber.trim())!, quantity: i.quantity }))),
     engine.packaging,
     engine.methods,
     engine.settings,
@@ -56,7 +57,7 @@ export async function analyzeBulk(groups: Map<string, { partNumber: string; quan
       continue;
     }
     const a = analyzeShipment(
-      lines.map((l) => ({ product: found.get(l.partNumber.trim())!, quantity: l.quantity })),
+      expandItems(lines.map((l) => ({ product: found.get(l.partNumber.trim())!, quantity: l.quantity }))),
       engine.packaging,
       engine.methods,
       engine.settings,

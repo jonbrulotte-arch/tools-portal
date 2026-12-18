@@ -623,6 +623,11 @@ model PackProduct {
   packedWeight Float?
   /// What's missing from Salsify (null when complete)
   error        String?
+  /// Case Pack Program (`<core>-CASE-<qty>`): the core SKU, how many of it, and where the size came from
+  /// (UNITS: the size above is one core unit; INNER/MASTER: the size above is that carton, shipped as is)
+  caseOf       String?
+  caseQty      Int?
+  caseSource   String?
   syncedAt     DateTime @default(now())
 
   @@index([upc])

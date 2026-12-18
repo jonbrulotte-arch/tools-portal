@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Box, ChevronDown, ChevronRight, Download, Loader2, Truck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { caseLabel } from "@/lib/packaging/mapping";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
@@ -185,13 +186,22 @@ export function ShipmentResults({ a, onExport, exporting, selection, notice }: {
                   <Td>
                     <span className="mr-2">{p.name}</span>
                     {p.foldable && <Badge variant="purple" className="mr-1">Foldable</Badge>}
-                    {p.shipsOwn && <Badge variant="purple">Ships in own packaging</Badge>}
+                    {p.shipsOwn && <Badge variant="purple" className="mr-1">{p.caseOf ? "Ships in carton" : "Ships in own packaging"}</Badge>}
+                    {caseLabel(p) && <Badge title="Case Pack Program: sized from the core SKU">Case pack: {caseLabel(p)}</Badge>}
                   </Td>
                   <Td className="text-right tabular-nums">
                     {p.length} × {p.width} × {p.height}
+                    {p.caseUnits ? <span className="block text-xs text-gray-500">per unit of {p.caseOf}</span> : null}
                   </Td>
                   <Td className="text-right tabular-nums">{lb(p.weight)}</Td>
-                  <Td className="text-right tabular-nums font-medium">{quantity}</Td>
+                  <Td className="text-right tabular-nums font-medium">
+                    {quantity}
+                    {p.caseUnits ? (
+                      <span className="block text-xs font-normal text-gray-500">
+                        units ({quantity / p.caseUnits} case{quantity === p.caseUnits ? "" : "s"})
+                      </span>
+                    ) : null}
+                  </Td>
                   <Td className="text-right tabular-nums">{lb(Math.round(p.weight * quantity * 1000) / 1000)}</Td>
                 </Tr>
               ))}

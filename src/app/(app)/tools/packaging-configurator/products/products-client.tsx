@@ -24,6 +24,10 @@ export type ProductRow = {
   upc: string | null;
   foldable: boolean;
   shipsOwn: boolean;
+  /** Case Pack Program: "10 × 00062" or "Inner carton of 24 (00062)". */
+  casePack: string | null;
+  /** A case sized as units of its core SKU: the size shown is one unit, the fit is for this many. */
+  caseUnits: number | null;
   error: string | null;
   /** Packaging chosen by hand and pushed to Salsify. */
   chosen: string | null;
@@ -34,7 +38,7 @@ export type ProductRow = {
 };
 
 const BASE = "/tools/packaging-configurator/products";
-const FILTER_LABELS = { all: "All", incomplete: "Missing size or weight", noFit: "No packaging fits", foldable: "Foldable", shipsOwn: "Ships in own packaging" } as const;
+const FILTER_LABELS = { all: "All", incomplete: "Missing size or weight", noFit: "No packaging fits", foldable: "Foldable", shipsOwn: "Ships in own packaging", casePack: "Case packs" } as const;
 type Filter = keyof typeof FILTER_LABELS;
 const v = (n: number | null) => (n == null ? "?" : n);
 
@@ -134,10 +138,12 @@ export function ProductsClient({
                   <Td>
                     <span className="mr-2">{p.name}</span>
                     {p.foldable && <Badge variant="purple" className="mr-1">Foldable</Badge>}
-                    {p.shipsOwn && <Badge variant="purple">Own packaging</Badge>}
+                    {p.shipsOwn && <Badge variant="purple" className="mr-1">{p.casePack ? "Ships in carton" : "Own packaging"}</Badge>}
+                    {p.casePack && <Badge title="Case Pack Program: sized from the core SKU">Case pack: {p.casePack}</Badge>}
                   </Td>
                   <Td className={cn("text-right tabular-nums", p.error && "text-amber-700")}>
                     {v(p.length)} × {v(p.width)} × {v(p.height)}
+                    {p.caseUnits && <span className="block text-xs text-gray-500">per unit, × {p.caseUnits}</span>}
                   </Td>
                   <Td className={cn("text-right tabular-nums", p.weight == null && "text-amber-700")}>{p.weight == null ? "?" : `${p.weight} lb`}</Td>
                   <Td className="font-mono text-xs text-gray-500">{p.upc ?? "—"}</Td>

@@ -18,6 +18,11 @@ export type Product = {
   upc?: string | null;
   /** How it ships today, from Salsify (only the Packaging review uses it). */
   packed?: { height: number; width: number; length: number; weight: number } | null;
+  /** Case Pack Program: the core SKU and, when the case is sized as units of it, how many units one case holds. */
+  caseOf?: string | null;
+  caseQty?: number | null;
+  caseUnits?: number | null;
+  caseSource?: string | null;
 };
 
 export type Packaging = {

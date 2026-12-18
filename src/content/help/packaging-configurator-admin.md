@@ -68,6 +68,7 @@ Saving a change re-runs the report.
 - **Whose key scheduled jobs use:** a person with a saved Salsify key. Pushing needs edit rights in Salsify.
 - **Fields:** the Salsify property names (exactly as in Salsify) for name, length, width, height, weight, and optionally UPC, Foldable and Ships in own packaging. The flags read *Yes/True/1* as yes.
 - **How products ship today (optional):** the packaged length, width, height and weight (by default the *Shipping … (Inches/Pounds)* fields, the same ones the Shipping Rates Generator reads). They're compared with our recommendation on the **Report** tab. A product needs all four to be compared. **Don't use the four properties the push writes** here (by default *Calculated Shipping …*): the Report would then compare our calculation with itself, and every product would show as configured correctly. Settings and the Report warn when they're the same.
+- **Case Pack Program SKUs:** the status property and value that mark a case pack (by default *Inventory Status* = *Case Pack Program*), and the inner and master carton fields (quantity, length, width, height, weight) read from the **core SKU**. Leave the status blank to turn case packs off. See the methodology for how they're sized.
 
 **Test the list** reads the first five products with the fields as typed (before saving) and shows how they come out. It warns if a required field isn't on any of them, which usually means a typo.
 

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { caseLabel } from "@/lib/packaging/mapping";
 import { PACKAGING_TYPE_LABELS, FIT_LABELS, type PackagingType, type ShipmentAnalysis } from "@/lib/packaging/engine";
 import type { StoredReport } from "@/lib/packaging/jobs";
 import { normalizeVerdict, VERDICT_LABELS } from "@/lib/packaging/review";
@@ -348,7 +349,7 @@ export function reportSheets(r: StoredReport, computedAt: string): Sheet[] {
     },
     {
       name: "Products",
-      headers: ["Part Number", "Name", "Height (in)", "Width (in)", "Length (in)", "Weight (lb)", "Foldable", "Ships in own packaging", "Best packaging", "Fit", "Utilization (%)", "Options", "Shipping Height (Inches)", "Shipping Width (Inches)", "Shipping Length (Inches)", "Actual (lb)", "DIM (lb)", "Billed (lb)", "DIM-billed on", "Cheapest method", "Cheapest rate ($)"],
+      headers: ["Part Number", "Name", "Height (in)", "Width (in)", "Length (in)", "Weight (lb)", "Foldable", "Ships in own packaging", "Case pack", "Best packaging", "Fit", "Utilization (%)", "Options", "Shipping Height (Inches)", "Shipping Width (Inches)", "Shipping Length (Inches)", "Actual (lb)", "DIM (lb)", "Billed (lb)", "DIM-billed on", "Cheapest method", "Cheapest rate ($)"],
       rows: r.results.map((x) => [
         x.partNumber,
         x.name,
@@ -358,6 +359,7 @@ export function reportSheets(r: StoredReport, computedAt: string): Sheet[] {
         x.weight,
         x.foldable ? "Yes" : "",
         x.shipsOwn ? "Yes" : "",
+        caseLabel(x) ?? "",
         x.packagingName ?? "No packaging fits",
         x.fitQuality ? FIT_LABELS[x.fitQuality] : "",
         pct(x.volumeUtilization),
@@ -372,7 +374,7 @@ export function reportSheets(r: StoredReport, computedAt: string): Sheet[] {
         x.cheapest?.methodName,
         x.cheapest?.rate,
       ]),
-      widths: [18, 34, 11, 11, 11, 11, 10, 20, 26, 11, 14, 9, 14, 14, 14, 11, 9, 11, 28, 22, 15],
+      widths: [18, 34, 11, 11, 11, 11, 10, 20, 28, 26, 11, 14, 9, 14, 14, 14, 11, 9, 11, 28, 22, 15],
     },
   ];
 }

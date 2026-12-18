@@ -18,13 +18,22 @@ type ProductRow = {
   packedWidth?: number | null;
   packedLength?: number | null;
   packedWeight?: number | null;
+  caseOf?: string | null;
+  caseQty?: number | null;
+  caseSource?: string | null;
 };
+
+/** A case pack sized as units of its core SKU is analysed as that many units (`caseUnits`); a carton case is one item. */
+function caseFields(r: ProductRow): Pick<Product, "caseOf" | "caseQty" | "caseUnits" | "caseSource"> {
+  if (!r.caseOf || !r.caseQty) return {};
+  return { caseOf: r.caseOf, caseQty: r.caseQty, caseSource: r.caseSource ?? null, caseUnits: r.caseSource === "UNITS" ? r.caseQty : null };
+}
 
 /** A stored product as the engine sees it, or null when Salsify is missing its size or weight. */
 export function toProduct(r: ProductRow): Product | null {
   if (r.height == null || r.width == null || r.length == null || r.weight == null) return null;
   const packed = r.packedHeight != null && r.packedWidth != null && r.packedLength != null && r.packedWeight != null ? { height: r.packedHeight, width: r.packedWidth, length: r.packedLength, weight: r.packedWeight } : null;
-  return { partNumber: r.partNumber, name: r.name, height: r.height, width: r.width, length: r.length, weight: r.weight, upc: r.upc, foldable: r.foldable, shipsOwn: r.shipsOwn, packed };
+  return { partNumber: r.partNumber, name: r.name, height: r.height, width: r.width, length: r.length, weight: r.weight, upc: r.upc, foldable: r.foldable, shipsOwn: r.shipsOwn, packed, ...caseFields(r) };
 }
 
 export async function loadPackaging(): Promise<Packaging[]> {

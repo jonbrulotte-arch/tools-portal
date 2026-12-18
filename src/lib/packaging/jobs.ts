@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getSetting, type PackagingSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/api";
-import { iterateSalsifyRecords, plainValue, updateSalsifyProperties } from "@/lib/salsify";
+import { iterateSalsifyRecords, readSalsifyRecord, updateSalsifyProperties } from "@/lib/salsify";
+import { mapPage } from "@/lib/packaging/mapping";
 import { getUserSecret } from "@/lib/user-credentials";
 import { isDue } from "@/lib/timezone";
 import { loadMethods, loadPackaging, salsifyOrg, toProduct } from "@/lib/packaging/data";
@@ -36,53 +37,8 @@ export async function resolvePackagingKey(s: PackagingSettings, actor: Actor) {
   return { key, owner };
 }
 
-// ─── Reading a Salsify record ────────────────────────────────────────────────
-
-function num(v: unknown): number | null {
-  const s = plainValue(v);
-  if (s == null) return null;
-  const n = Number(s.replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-const bool = (v: unknown) => ["1", "true", "yes", "y", "x"].includes((plainValue(v) ?? "").toLowerCase());
-
-export type MappedProduct = {
-  partNumber: string;
-  name: string;
-  height: number | null;
-  width: number | null;
-  length: number | null;
-  weight: number | null;
-  upc: string | null;
-  foldable: boolean;
-  shipsOwn: boolean;
-  /** How it ships today (optional; all four or none). */
-  packedHeight: number | null;
-  packedWidth: number | null;
-  packedLength: number | null;
-  packedWeight: number | null;
-  error: string | null;
-};
-
-/** A Salsify record in the tool's own fields. Missing size or weight is kept, with what's missing. */
-export function mapPackagingProduct(id: string, record: Record<string, unknown>, f: PackagingSettings["salsify"]["fields"]): MappedProduct {
-  const size = { height: num(record[f.height]), width: num(record[f.width]), length: num(record[f.length]), weight: num(record[f.weight]) };
-  const missing = (["length", "width", "height", "weight"] as const).filter((k) => size[k] == null);
-  const read = (field: string) => (field ? num(record[field]) : null);
-  const packed = { packedHeight: read(f.packedHeight), packedWidth: read(f.packedWidth), packedLength: read(f.packedLength), packedWeight: read(f.packedWeight) };
-  // a partial packaged size can't be compared: keep all four or none
-  const packedComplete = Object.values(packed).every((v) => v != null);
-  return {
-    partNumber: id,
-    name: plainValue(record[f.name]) ?? id,
-    ...size,
-    upc: f.upc ? plainValue(record[f.upc]) : null,
-    foldable: f.foldable ? bool(record[f.foldable]) : false,
-    shipsOwn: f.shipsOwn ? bool(record[f.shipsOwn]) : false,
-    ...(packedComplete ? packed : { packedHeight: null, packedWidth: null, packedLength: null, packedWeight: null }),
-    error: missing.length ? `Salsify has no ${missing.join(", ")} (fields "${missing.map((k) => f[k]).join('", "')}")` : null,
-  };
-}
+// Reading a Salsify record lives in mapping.ts (pure, unit-tested); re-exported for existing callers.
+export { mapPackagingProduct, type MappedProduct } from "@/lib/packaging/mapping";
 
 // ─── Sync ────────────────────────────────────────────────────────────────────
 
@@ -102,7 +58,9 @@ export async function startSync(actor: Actor) {
 
 async function executeSync(runId: string, s: PackagingSettings, orgId: string, key: string, actor: Actor) {
   const seen = new Set<string>();
-  let done = 0, created = 0, updated = 0, incomplete = 0;
+  let done = 0, created = 0, updated = 0, incomplete = 0, casePacks = 0;
+  // case packs are sized from their core SKU; a core not on the list is read once per sync
+  const cores = new Map<string, Record<string, unknown> | null>();
   try {
     const existing = new Set((await prisma.packProduct.findMany({ select: { partNumber: true } })).map((p) => p.partNumber));
     for await (const page of iterateSalsifyRecords(key, orgId, s.salsify.listId, { pageSize: 100 })) {
@@ -112,15 +70,20 @@ async function executeSync(runId: string, s: PackagingSettings, orgId: string, k
         await audit(actor, "packaging.sync_cancelled", true, "PackSyncRun", runId, { done });
         return;
       }
+      const mapped = await mapPage(page.records, s.salsify, (core) => readSalsifyRecord(key, orgId, core), cores);
       const syncedAt = new Date();
       await prisma.$transaction(
-        page.records.map(({ id, record }) => {
-          const p = mapPackagingProduct(id, record, s.salsify.fields);
+        mapped.map((p) => {
           seen.add(p.partNumber);
           if (p.error) incomplete++;
+          if (p.caseOf) casePacks++;
           if (existing.has(p.partNumber)) updated++;
           else created++;
-          const data = { name: p.name, height: p.height, width: p.width, length: p.length, weight: p.weight, upc: p.upc, foldable: p.foldable, shipsOwn: p.shipsOwn, packedHeight: p.packedHeight, packedWidth: p.packedWidth, packedLength: p.packedLength, packedWeight: p.packedWeight, error: p.error, syncedAt };
+          const data = {
+            name: p.name, height: p.height, width: p.width, length: p.length, weight: p.weight, upc: p.upc, foldable: p.foldable, shipsOwn: p.shipsOwn,
+            packedHeight: p.packedHeight, packedWidth: p.packedWidth, packedLength: p.packedLength, packedWeight: p.packedWeight, error: p.error,
+            caseOf: p.caseOf ?? null, caseQty: p.caseQty ?? null, caseSource: p.caseSource ?? null, syncedAt,
+          };
           return prisma.packProduct.upsert({ where: { partNumber: p.partNumber }, create: { partNumber: p.partNumber, ...data }, update: data });
         }),
       );
@@ -131,7 +94,7 @@ async function executeSync(runId: string, s: PackagingSettings, orgId: string, k
     const gone = [...existing].filter((p) => !seen.has(p));
     for (let i = 0; i < gone.length; i += 1000) await prisma.packProduct.deleteMany({ where: { partNumber: { in: gone.slice(i, i + 1000) } } });
     await prisma.packSyncRun.update({ where: { id: runId }, data: { status: "READY", total: done, removed: gone.length, finishedAt: new Date() } });
-    await audit(actor, "packaging.sync_ready", true, "PackSyncRun", runId, { products: done, created, updated, removed: gone.length, incomplete });
+    await audit(actor, "packaging.sync_ready", true, "PackSyncRun", runId, { products: done, created, updated, removed: gone.length, incomplete, casePacks, coresRead: cores.size });
     await pruneRuns();
     void analyseThenPush(actor).catch((err) => console.error("[packaging] analysis after sync:", errorMessage(err)));
   } catch (err) {

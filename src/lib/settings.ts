@@ -199,6 +199,24 @@ export type PackagingSettings = {
       packedHeight: string;
       packedWeight: string;
     };
+    /**
+     * Case Pack Program SKUs (`<core>-CASE-<qty>`): sized from the core SKU's record. A quantity equal to the core's
+     * inner or master carton quantity ships in that carton; any other quantity is that many units of the core SKU.
+     */
+    casePack: {
+      statusProperty: string;
+      statusValue: string;
+      innerQuantity: string;
+      innerLength: string;
+      innerWidth: string;
+      innerHeight: string;
+      innerWeight: string;
+      masterQuantity: string;
+      masterLength: string;
+      masterWidth: string;
+      masterHeight: string;
+      masterWeight: string;
+    };
   };
   /** Reading the product list from Salsify. The analysis runs after every sync. */
   sync: JobSchedule;
@@ -469,6 +487,20 @@ export const SETTING_DEFAULTS: SettingsMap = {
         packedHeight: "Shipping Height (Inches)",
         packedWeight: "Shipping Weight (Pounds)",
       },
+      casePack: {
+        statusProperty: "Inventory Status",
+        statusValue: "Case Pack Program",
+        innerQuantity: "Inner Carton Quantity",
+        innerLength: "Inner Carton Length (Inches)",
+        innerWidth: "Inner Carton Width (Inches)",
+        innerHeight: "Inner Carton Height (Inches)",
+        innerWeight: "Inner Carton Weight (Pounds)",
+        masterQuantity: "Master Carton Quantity",
+        masterLength: "Master Carton Length (Inches)",
+        masterWidth: "Master Carton Width (Inches)",
+        masterHeight: "Master Carton Height (Inches)",
+        masterWeight: "Master Carton Weight (Pounds)",
+      },
     },
     // nightly at 3 AM, after the Shipping Rates jobs
     sync: { enabled: false, frequency: "daily", weekday: 1, hour: 3, timezone: "America/Los_Angeles" },
@@ -704,7 +736,7 @@ function withPackagingDefaults(s: PackagingSettings): PackagingSettings {
   const d = SETTING_DEFAULTS.packagingConfigurator;
   return {
     engine: { ...d.engine, ...s.engine },
-    salsify: { ...d.salsify, ...s.salsify, fields: { ...d.salsify.fields, ...s.salsify?.fields } },
+    salsify: { ...d.salsify, ...s.salsify, fields: { ...d.salsify.fields, ...s.salsify?.fields }, casePack: { ...d.salsify.casePack, ...s.salsify?.casePack } },
     sync: { ...d.sync, ...s.sync },
     push: { ...d.push, ...s.push, properties: { ...d.push.properties, ...s.push?.properties } },
   };

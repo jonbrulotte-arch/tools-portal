@@ -114,6 +114,18 @@ const FIELD_LABELS: { key: keyof PackagingSettings["salsify"]["fields"]; label: 
   { key: "foldable", label: "Foldable (optional)", hint: "Yes/true/1 = can be folded flat" },
   { key: "shipsOwn", label: "Ships in own packaging (optional)", hint: "Yes/true/1 = its carton is the shipping box" },
 ];
+type CaseKey = keyof PackagingSettings["salsify"]["casePack"];
+const CASE_CARTON: { prefix: "inner" | "master"; label: string }[] = [
+  { prefix: "inner", label: "Inner carton" },
+  { prefix: "master", label: "Master carton" },
+];
+const CASE_PARTS: { suffix: "Quantity" | "Length" | "Width" | "Height" | "Weight"; label: string }[] = [
+  { suffix: "Quantity", label: "quantity" },
+  { suffix: "Length", label: "length (in)" },
+  { suffix: "Width", label: "width (in)" },
+  { suffix: "Height", label: "height (in)" },
+  { suffix: "Weight", label: "weight (lb)" },
+];
 const PACKED_LABELS: { key: keyof PackagingSettings["salsify"]["fields"]; label: string }[] = [
   { key: "packedLength", label: "Packaged length (in)" },
   { key: "packedWidth", label: "Packaged width (in)" },
@@ -155,6 +167,7 @@ export function SettingsClient({
 
   const setEngine = (patch: Partial<PackagingSettings["engine"]>) => setS((x) => ({ ...x, engine: { ...x.engine, ...patch } }));
   const setSalsify = (patch: Partial<PackagingSettings["salsify"]>) => setS((x) => ({ ...x, salsify: { ...x.salsify, ...patch } }));
+  const setCase = (k: CaseKey, v: string) => setS((x) => ({ ...x, salsify: { ...x.salsify, casePack: { ...x.salsify.casePack, [k]: v } } }));
   const setField = (k: keyof PackagingSettings["salsify"]["fields"], v: string) => setS((x) => ({ ...x, salsify: { ...x.salsify, fields: { ...x.salsify.fields, [k]: v } } }));
   const setProp = (k: keyof PackagingSettings["push"]["properties"], v: string) => setS((x) => ({ ...x, push: { ...x.push, properties: { ...x.push.properties, [k]: v } } }));
 
@@ -322,6 +335,38 @@ export function SettingsClient({
                 </div>
               ))}
             </div>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-900">Case Pack Program SKUs</p>
+            <p className="mb-2 text-xs text-gray-500">
+              Products with this status and a part number like 00062-CASE-10 are sized from the core SKU (00062): its inner or master carton when the quantity matches (shipped as is), otherwise
+              that many units of the core SKU. The carton fields are read from the core SKU. Leave the status blank to turn this off.
+            </p>
+            <div className="grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <Label htmlFor="cp-statusProperty">Status property</Label>
+                <Input id="cp-statusProperty" value={s.salsify.casePack.statusProperty} onChange={(e) => setCase("statusProperty", e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="cp-statusValue">Case pack value</Label>
+                <Input id="cp-statusValue" value={s.salsify.casePack.statusValue} onChange={(e) => setCase("statusValue", e.target.value)} />
+              </div>
+            </div>
+            {CASE_CARTON.map((c) => (
+              <div key={c.prefix} className="mt-3 grid max-w-4xl gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {CASE_PARTS.map((part) => {
+                  const k = `${c.prefix}${part.suffix}` as CaseKey;
+                  return (
+                    <div key={k}>
+                      <Label htmlFor={`cp-${k}`}>
+                        {c.label} {part.label}
+                      </Label>
+                      <Input id={`cp-${k}`} value={s.salsify.casePack[k]} onChange={(e) => setCase(k, e.target.value)} />
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={testList} disabled={!!busy || !s.salsify.listId}>

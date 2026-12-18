@@ -66,6 +66,7 @@ A product pushed this way **keeps its chosen packaging**: the scheduled push lea
 **Products** lists everything read from the Salsify list, with each product's size, weight, UPC, flags, and its best packaging and billed weight from the latest report. Search by part number, name or UPC, or filter by:
 - **Missing size or weight:** these can't be packed until they're filled in **in Salsify**. The next sync picks up the fix.
 - **No packaging fits**, **Foldable**, **Ships in own packaging**.
+- **Case packs:** Case Pack Program SKUs (like 00062-CASE-10), sized from their core SKU. The badge says how: *10 × 00062* (the size shown is one unit of 00062, packed 10 at a time) or *Inner carton of 24 (00062)* (shipped in that carton).
 
 **Pack it** opens the product in the Configurator.
 
@@ -101,5 +102,6 @@ The comparison lists show today's package ("Looks like" names the packaging it m
 
 - **"Not on the Salsify product list".** The part isn't on the list this tool reads, or it was added since the last sync. Ask whoever manages the tool to add it to the list or run a sync.
 - **"Can't be packed: Salsify has no …".** Fill in the product's size or weight in Salsify. It updates after the next sync.
+- **"Case pack of 00062: …".** A Case Pack Program SKU is sized from its core SKU (here 00062), so fix the core's size or weight in Salsify, not the case's. It updates after the next sync.
 - **A box I expected isn't offered.** It may be turned off, too small once the clearance is added (half an inch on each side by default), or too full with several units. See the methodology.
 - **No price on a method.** Its rate card stops below this weight, or it has none.

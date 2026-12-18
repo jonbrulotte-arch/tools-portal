@@ -15,6 +15,15 @@ Each product's **length, width, height (inches) and weight (pounds)** come from 
 
 A product missing any of the four values isn't packed or checked. The Products tab lists these.
 
+### Case Pack Program SKUs
+
+A product whose *Inventory Status* is *Case Pack Program* is named `<core SKU>-CASE-<quantity>`: **00062-CASE-10** is 10 units of **00062**. Its own size fields in Salsify aren't used. It's sized from the core SKU's record, read at each sync (from the list if the core is on it, otherwise straight from Salsify):
+- **The quantity matches the core's Inner Carton Quantity or Master Carton Quantity** (the inner is checked first): it's that carton's length, width, height and weight, and the carton **ships as is**, like *Ships in own packaging*. Example: 00062's inner carton holds 24, so 00062-CASE-24 ships in a 9.1 × 7.5 × 7.3 in. carton at 10.4 lb. A matching carton with a size or weight missing is skipped.
+- **Any other quantity:** it's packed as that many units of the core SKU's own size and weight. 00062-CASE-10 is checked as 10 boxes of 4.5 × 3.5 × 1.15 in. at 0.46 lb each, so 4.6 lb before the packaging. In the Configurator and Bulk, ordering 2 of it packs 20 units.
+- **The core can't be used** (it isn't in Salsify, or it's missing a size or weight), or the part number isn't in that form: the case is listed under *Missing size or weight* with the reason, and it isn't packed or pushed.
+
+The push writes the result to the case SKU's own *Calculated Shipping* fields, like any other product.
+
 ## 2. Does it fit?
 
 Sides are compared largest to largest, so a product can turn any way.

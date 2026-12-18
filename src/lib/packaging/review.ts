@@ -64,11 +64,13 @@ export function matchingPackaging(packed: Dims, packaging: Packaging[], recommen
   return packaging.find((p) => sameSize(packed, p))?.name ?? null;
 }
 
-/** Smaller than the product on any side (folded or not), so it can't be the real package. */
+/** Smaller than the product on any side (folded or not), or than a case pack's units, so it can't be the real package. */
 function undersized(packed: Dims, p: Product) {
   const box = sortedDims(packed.height, packed.width, packed.length);
   const fits = (q: Product) => sortedDims(q.height, q.width, q.length).every((v, i) => box[i] + 0.05 >= v);
-  return !fits(p) && !fits(foldedProduct(p));
+  if (!fits(p) && !fits(foldedProduct(p))) return true;
+  // a case pack of N units can't ship in less than N units' volume
+  return !!p.caseUnits && packed.height * packed.width * packed.length * 1.02 < p.height * p.width * p.length * p.caseUnits;
 }
 
 /**

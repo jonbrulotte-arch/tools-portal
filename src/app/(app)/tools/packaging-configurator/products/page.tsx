@@ -6,12 +6,13 @@ import { getSetting } from "@/lib/settings";
 import { PACKAGING_SETTINGS_PERMISSION, PACKAGING_TOOL } from "@/lib/packaging/access";
 import { latestReport } from "@/lib/packaging/jobs";
 import { normalizeVerdict } from "@/lib/packaging/review";
+import { caseLabel } from "@/lib/packaging/mapping";
 import { ProductsClient, type ProductRow } from "./products-client";
 
 export const metadata: Metadata = { title: "Packaging products" };
 
 const PAGE_SIZE = 50;
-const FILTERS = ["all", "incomplete", "noFit", "foldable", "shipsOwn"] as const;
+const FILTERS = ["all", "incomplete", "noFit", "foldable", "shipsOwn", "casePack"] as const;
 type Filter = (typeof FILTERS)[number];
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; page?: string }> }) {
@@ -27,12 +28,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const where: Prisma.PackProductWhereInput = {
     ...(q ? { OR: [{ partNumber: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { upc: { contains: q } }] } : {}),
-    ...(filter === "incomplete" ? { error: { not: null } } : filter === "foldable" ? { foldable: true } : filter === "shipsOwn" ? { shipsOwn: true } : filter === "noFit" ? { partNumber: { in: noFitParts } } : {}),
+    ...(filter === "incomplete" ? { error: { not: null } } : filter === "foldable" ? { foldable: true } : filter === "shipsOwn" ? { shipsOwn: true } : filter === "casePack" ? { caseOf: { not: null } } : filter === "noFit" ? { partNumber: { in: noFitParts } } : {}),
   };
   const [total, rows, counts] = await Promise.all([
     prisma.packProduct.count({ where }),
     prisma.packProduct.findMany({ where, orderBy: { partNumber: "asc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
-    Promise.all([prisma.packProduct.count(), prisma.packProduct.count({ where: { error: { not: null } } }), prisma.packProduct.count({ where: { foldable: true } }), prisma.packProduct.count({ where: { shipsOwn: true } })]),
+    Promise.all([prisma.packProduct.count(), prisma.packProduct.count({ where: { error: { not: null } } }), prisma.packProduct.count({ where: { foldable: true } }), prisma.packProduct.count({ where: { shipsOwn: true } }), prisma.packProduct.count({ where: { caseOf: { not: null } } })]),
   ]);
 
   const chosen = new Map((await prisma.packPush.findMany({ where: { manual: true, partNumber: { in: rows.map((r) => r.partNumber) } }, select: { partNumber: true, packagingName: true } })).map((c) => [c.partNumber, c.packagingName]));
@@ -48,6 +49,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       upc: p.upc,
       foldable: p.foldable,
       shipsOwn: p.shipsOwn,
+      casePack: caseLabel(p),
+      caseUnits: p.caseSource === "UNITS" ? p.caseQty : null,
       error: p.error,
       chosen: chosen.get(p.partNumber) ?? null,
       packed: p.packedLength != null ? { length: p.packedLength, width: p.packedWidth!, height: p.packedHeight!, weight: p.packedWeight! } : null,
@@ -64,7 +67,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       pageSize={PAGE_SIZE}
       q={q}
       filter={filter}
-      counts={{ all: counts[0], incomplete: counts[1], foldable: counts[2], shipsOwn: counts[3], noFit: noFitParts.length }}
+      counts={{ all: counts[0], incomplete: counts[1], foldable: counts[2], shipsOwn: counts[3], casePack: counts[4], noFit: noFitParts.length }}
       source={{ listId: s.salsify.listId, lastSync: lastSync?.finishedAt?.toISOString() ?? null, reportAt: latest?.run.finishedAt?.toISOString() ?? null }}
       canManage={user.can(PACKAGING_SETTINGS_PERMISSION)}
     />
