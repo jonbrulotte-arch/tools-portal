@@ -74,6 +74,16 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
     sortOrder: 35,
     settingsDescription: "Open the tool's Settings tab: the Walmart API keys, the email sender, which notification types are emailed (at once or daily) and to whom, the schedule and failure alerts.",
   },
+  {
+    slug: "salsify-tasks",
+    name: "Salsify Task Manager",
+    description: "Recurring jobs that keep our Salsify product content in order, starting with translating product content into French and Spanish.",
+    usage:
+      "Translations: for every product that isn't discontinued and has a Translation Language set, the tool translates the English (en-US) Item Name, Color, Product Description, Feature Bullets, Material, Size and Warning Description into each language listed, and writes them to Salsify. A value is translated when the language has none, or when its English has changed since it was translated. The Log lists every value written.",
+    icon: "Languages",
+    sortOrder: 45,
+    settingsDescription: "Open the tool's Settings tab: the Salsify organization and key, which products are included, the properties and languages translated, and the schedule.",
+  },
 ];
 
 export function toolHref(slug: string) {

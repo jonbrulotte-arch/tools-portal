@@ -234,6 +234,28 @@ export async function* iterateSalsifyRecords(apiKey: string, orgId: string, list
 }
 
 /** Every product on a Salsify list, a page at a time, mapped to weight and size (with the UPC fallback). */
+/** Every product matching a Salsify filter, a page at a time (deduplicated by product ID). */
+export async function* iterateSalsifyFilter(apiKey: string, orgId: string, filter: string, opts: { maxProducts?: number; wait?: Wait; pageSize?: number } = {}) {
+  if (!orgId) throw new Error("The Salsify organization ID isn't set (tool Settings → Salsify).");
+  const maxProducts = opts.maxProducts ?? 50_000;
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < 5000; page++) {
+    const r = await listPage(apiKey, orgId, "", cursor, opts.pageSize ?? LIST_PAGE_SIZE, opts.wait, filter);
+    const records: { id: string; record: Record<string, unknown> }[] = [];
+    for (const rec of r.records) {
+      const id = plainValue(rec["salsify:id"]);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      records.push({ id, record: rec });
+    }
+    if (seen.size > maxProducts) throw new Error(`More than ${maxProducts.toLocaleString("en-US")} products match ${filter}.`);
+    yield { records, total: r.total };
+    if (!r.cursor || !r.records.length) return;
+    cursor = r.cursor;
+  }
+}
+
 export async function* iterateSalsifyList(apiKey: string, orgId: string, listId: string, fields: SalsifyFieldMap, opts: { maxProducts?: number; wait?: Wait; pageSize?: number } = {}) {
   for await (const page of iterateSalsifyRecords(apiKey, orgId, listId, opts)) {
     yield { products: page.records.map((r) => mapProduct(r.record, fields, r.id)), total: page.total, ms: page.ms };
@@ -292,7 +314,10 @@ export async function updateSalsifyProduct(apiKey: string, orgId: string, partNu
 }
 
 /** Sets several properties on a product in one PUT (each property's values are replaced). Same retries as above. */
-export async function updateSalsifyProperties(apiKey: string, orgId: string, partNumber: string, properties: Record<string, string | string[] | boolean>, wait: Wait = sleep) {
+/** A value written to a property: text, a list, yes/no, or a localized value by locale ({ "fr-CA": "Rouge" }). */
+export type SalsifyWriteValue = string | string[] | boolean | Record<string, string | string[]>;
+
+export async function updateSalsifyProperties(apiKey: string, orgId: string, partNumber: string, properties: Record<string, SalsifyWriteValue>, wait: Wait = sleep) {
   const path = `/orgs/${encodeURIComponent(orgId)}/products/${encodeURIComponent(partNumber)}`;
   for (let attempt = 0; ; attempt++) {
     let res: Response;

@@ -315,6 +315,38 @@ export type WalmartSkuCleanupSettings = {
   schedule: JobSchedule;
 };
 
+/** A language the Salsify Task Manager translates into: its Salsify locale and Google Translate's code. */
+export type TranslationLanguage = {
+  /** As written in the Translation Language property, e.g. "French". */
+  name: string;
+  /** The Salsify locale its values are written to, e.g. "fr-CA". */
+  locale: string;
+  /** Google Translate's language code, e.g. "fr". */
+  google: string;
+};
+
+/** Salsify Task Manager → Translations: which products, which properties, which languages, and when it runs. */
+export type SalsifyTasksSettings = {
+  salsify: {
+    orgId: string;
+    /** Whose Salsify key scheduled runs use (a person starting a run uses their own when they have one). */
+    keyUserId: string | null;
+    /** Products with this value in the status property are left alone. */
+    statusProperty: string;
+    excludeValue: string;
+    /** Lists the languages a product needs (blank: no translation). */
+    languageProperty: string;
+  };
+  translations: {
+    /** The localized properties translated from the source locale. */
+    properties: string[];
+    /** The locale translated from. */
+    sourceLocale: string;
+    languages: TranslationLanguage[];
+    schedule: JobSchedule;
+  };
+};
+
 type SettingsMap = {
   branding: BrandingSettings;
   email: EmailSettings;
@@ -329,6 +361,7 @@ type SettingsMap = {
   productIdSync: ProductIdSyncSettings;
   walmartItemSync: WalmartItemSyncSettings;
   walmartSkuCleanup: WalmartSkuCleanupSettings;
+  salsifyTasks: SalsifyTasksSettings;
 };
 
 export const SETTING_DEFAULTS: SettingsMap = {
@@ -488,6 +521,19 @@ export const SETTING_DEFAULTS: SettingsMap = {
     // off until set up; Mondays at 6 AM once on
     schedule: { enabled: false, frequency: "weekly", weekday: 1, hour: 6, timezone: "America/Los_Angeles" },
   },
+  salsifyTasks: {
+    salsify: { orgId: "", keyUserId: null, statusProperty: "Inventory Status", excludeValue: "Discontinued", languageProperty: "Translation Language" },
+    translations: {
+      properties: ["Item Name", "Color", "Product Description", "Feature Bullets", "Material", "Size", "Warning Description"],
+      sourceLocale: "en-US",
+      languages: [
+        { name: "French", locale: "fr-CA", google: "fr" },
+        { name: "Spanish", locale: "es-MX", google: "es" },
+      ],
+      // off until set up; daily at 2 AM once on
+      schedule: { enabled: false, frequency: "daily", weekday: 1, hour: 2, timezone: "America/Los_Angeles" },
+    },
+  },
 };
 
 /** Fills nested Walmart settings (and notification types) added after a value was first saved. */
@@ -525,6 +571,12 @@ export async function getSetting<K extends keyof SettingsMap>(key: K): Promise<S
     const d = SETTING_DEFAULTS.walmartSkuCleanup;
     const m = merged as WalmartSkuCleanupSettings;
     return { ...m, property: m.property || d.property, discontinuedValue: m.discontinuedValue || d.discontinuedValue, maxPerRun: m.maxPerRun || d.maxPerRun, schedule: { ...d.schedule, ...m.schedule } } as SettingsMap[K];
+  }
+  if (key === "salsifyTasks") {
+    const d = SETTING_DEFAULTS.salsifyTasks;
+    const m = merged as SalsifyTasksSettings;
+    const t = { ...d.translations, ...m.translations };
+    return { salsify: { ...d.salsify, ...m.salsify }, translations: { ...t, schedule: { ...d.translations.schedule, ...t.schedule } } } as SettingsMap[K];
   }
   return (key === "shippingRates" ? withShippingDefaults(merged as ShippingRatesSettings) : merged) as SettingsMap[K];
 }

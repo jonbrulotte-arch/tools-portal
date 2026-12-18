@@ -1220,3 +1220,90 @@ model WalmartCleanupItem {
   @@index([runId, status])
   @@index([sku, status])
 }
+
+// ─── Salsify Task Manager ────────────────────────────────────────────────────
+
+enum SalsifyTaskRunStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum TranslationReason {
+  /// The language had no value.
+  MISSING
+  /// The English changed since the last translation.
+  ENGLISH_CHANGED
+}
+
+enum TranslationChangeStatus {
+  DONE
+  FAILED
+}
+
+/// One run of a Salsify task (today: TRANSLATIONS).
+model SalsifyTaskRun {
+  id              String                     @id @default(cuid())
+  task            String
+  status          SalsifyTaskRunStatus       @default(RUNNING)
+  trigger         String
+  startedById     String?
+  startedBy       String?
+  /// Products read from Salsify.
+  scanned         Int                        @default(0)
+  /// Products written back to Salsify.
+  productsUpdated Int                        @default(0)
+  /// Values translated and written.
+  translated      Int                        @default(0)
+  /// Existing translations recorded as current without translating (first time a value is seen).
+  baselined       Int                        @default(0)
+  /// Products with nothing to do.
+  skipped         Int                        @default(0)
+  /// Values that couldn't be translated or written.
+  failed          Int                        @default(0)
+  error           String?
+  phase           String?
+  progress        String?
+  stopRequestedBy String?
+  createdAt       DateTime                   @default(now())
+  /// Touched whenever the run makes progress; a running run untouched for 30 minutes has stopped responding.
+  updatedAt       DateTime                   @default(now()) @updatedAt
+  finishedAt      DateTime?
+  changes         SalsifyTranslationChange[]
+
+  @@index([task, createdAt])
+}
+
+/// A translated value written to Salsify (or one that failed). Kept 180 days.
+model SalsifyTranslationChange {
+  id        String                  @id @default(cuid())
+  runId     String?
+  run       SalsifyTaskRun?         @relation(fields: [runId], references: [id], onDelete: SetNull)
+  productId String
+  property  String
+  locale    String
+  reason    TranslationReason
+  /// The en-US value (a string or a list).
+  source    Json
+  before    Json?
+  after     Json?
+  status    TranslationChangeStatus
+  error     String?
+  createdAt DateTime                @default(now())
+
+  @@index([runId])
+  @@index([productId])
+  @@index([createdAt])
+}
+
+/// The en-US value a translation was made from (a hash), so a changed English value is translated again.
+model SalsifyTranslationState {
+  id         String   @id @default(cuid())
+  productId  String
+  property   String
+  locale     String
+  sourceHash String
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([productId, property, locale])
+}

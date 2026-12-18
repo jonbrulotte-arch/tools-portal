@@ -16,6 +16,7 @@ import { runScheduledZoneRefresh } from "@/lib/shipping/usps-zones";
 import { runScheduledProductIdSync } from "@/lib/shopify-listings/product-ids/runner";
 import { runScheduledItemSync } from "@/lib/walmart-comms/item-sync/runner";
 import { runScheduledCleanup } from "@/lib/walmart-comms/sku-cleanup/runner";
+import { runScheduledSalsifyTranslations } from "@/lib/salsify-tasks/translations/runner";
 import { zonedParts } from "@/lib/timezone";
 
 // Runs every hour on the hour and checks the backup, quote-run, Mango-import and Products schedules in settings,
@@ -38,6 +39,7 @@ export function startScheduler() {
     void runScheduledProductIdSync().catch((err) => console.error("[scheduler] Product ID Sync:", errorMessage(err)));
     void runScheduledItemSync().catch((err) => console.error("[scheduler] Item ID Sync:", errorMessage(err)));
     void runScheduledCleanup().catch((err) => console.error("[scheduler] SKU Clean Up:", errorMessage(err)));
+    void runScheduledSalsifyTranslations().catch((err) => console.error("[scheduler] Salsify translations:", errorMessage(err)));
     try {
       const s = await getSetting("backup");
       const now = zonedParts(new Date(), s.timezone);

@@ -25,6 +25,12 @@ export function toolSettingsPermission(slug: string): ToolPermission {
 // "<tool>: manage tool settings"; extra ones are listed per tool below.
 const EXTRA_TOOL_PERMISSIONS: ToolPermissionInfo[] = [
   {
+    key: "tool.salsify-tasks.run",
+    tool: "salsify-tasks",
+    label: "Salsify Task Manager: run now",
+    description: "Start and stop a Translations run (which writes translated values to Salsify).",
+  },
+  {
     key: "tool.shopify-listings.run",
     tool: "shopify-listings",
     label: "Shopify Listing Manager: run now",
