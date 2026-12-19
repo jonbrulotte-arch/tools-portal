@@ -29,7 +29,12 @@ To paste a long list, use **Import from Excel** with a sheet that has *Part Numb
   - **Volume used:** how full it is.
   - **Ships at:** for mailers, the sealed size. A mailer wraps around what's in it, so the thicker the contents, the smaller its length and width. See [How mailers work](/help/packaging-configurator-methodology#how-mailers-work).
   - **Products, Packaging, Actual weight, DIM weight, Billed weight.** DIM weight is amber when it's more than the actual weight.
-  - **Shipping methods:** each method that takes this billed weight, with the weight it bills, a **DIM** tag when it bills by dimensional weight, and its price from the rate card. The cheapest is marked **Cheapest**.
+  - **Carrier & blended rate:** what this package would really cost to ship, priced by the **Shipping Rates Generator** at the package's shipped size and actual weight:
+    - **Blended cost per package:** the expected cost across both warehouses, every zone, home and business addresses and both carriers, the same way the Shipping Rates Generator blends a product. For a one-part shipment it uses that part's own warehouse split and carrier mix; for several parts or sizes typed by hand, each warehouse's usual mix. Below it: the range from the nearest to the furthest zone, and the warehouse split. **Details** opens the full breakdown. It needs a processed cost report in Shipping Rates; without one, only the carrier prices show.
+    - **Carrier:** the average USPS Ground Advantage and UPS Ground price, with the cheaper one in green, and how the blend split the carriers.
+    - A *Live quotes* or *Simulated quotes* tag (the Shipping Rates Generator's mode), and a note when some zones had no price.
+    - Each option takes about 40 carrier quotes (every warehouse × zones 2–8 × USPS and UPS home/business), so the options are quoted **one at a time, best first**, a few seconds to half a minute each. **Stop quoting** ends it after the current option; **Get rates** or **Resume quoting** carries on. Only the options shown are quoted: **Show all** quotes the rest. Products that ship in their own carton are quoted per carton.
+    - Once every shown option is priced, the cheapest one is marked **Cheapest to ship**. The order stays best fit first.
   - Warnings for a loose fit, for DIM on every method, and for going **over the packaging's weight limit**. Options over their limit are always listed last.
 
 The top three options are shown; **Show all** lists the rest.

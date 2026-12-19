@@ -44,6 +44,7 @@ const SOURCE_LABELS: [keyof ApiReport["totals"]["bySource"], string][] = [
   ["quote_run", "quote runs"],
   ["product_run", "Products runs"],
   ["product_quote", "Product quotes"],
+  ["packaging_option", "Packaging Configurator"],
   ["settings_test", "Settings tests"],
   ["estimate", "estimated"],
 ];

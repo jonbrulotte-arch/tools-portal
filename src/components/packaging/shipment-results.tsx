@@ -5,6 +5,8 @@ import { Box, ChevronDown, ChevronRight, Download, Loader2, Truck } from "lucide
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { caseLabel } from "@/lib/packaging/mapping";
+import { CarrierBlendRow, rateRequest, useOptionRates, type RateState } from "@/components/packaging/option-rates";
+import { cheapestOption } from "@/lib/packaging/option-rates-view";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
@@ -12,7 +14,11 @@ import { cn } from "@/lib/utils";
 import { FIT_LABELS, PACKAGING_TYPE_LABELS, type FitQuality, type PackagingResult, type ShipmentAnalysis, type ShippingMatch, type StandaloneResult } from "@/lib/packaging/engine";
 
 // The Configurator's results: the shipment, LTL notice, products that ship in their own carton, and every
-// packaging option (best fit first) with each shipping method's billed weight and price.
+// packaging option (best fit first) with its carrier and blended rate from the Shipping Rates Generator
+// (or, without `rates`, each of this tool's shipping methods' billed weight and price).
+
+/** A card's carrier and blended rate (see option-rates.tsx). */
+type CardRate = { state: RateState; onResume: () => void; cheapest: boolean };
 
 const lb = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 3 })} lb`;
 const inches = (d: { height: number; width: number; length: number }) => `${d.length} × ${d.width} × ${d.height} in`;
@@ -56,7 +62,7 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: "wa
 /** Picking one packaging option (one at a time) to push to Salsify; `action` shows on the picked card. */
 export type OptionSelection = { selectedId: string | null; onSelect: (id: string) => void; action: React.ReactNode };
 
-function OptionCard({ r, rank, selection }: { r: PackagingResult; rank: number; selection?: OptionSelection }) {
+function OptionCard({ r, rank, selection, rate }: { r: PackagingResult; rank: number; selection?: OptionSelection; rate?: CardRate }) {
   const resized = r.shippedDims.height !== r.packaging.height || r.shippedDims.width !== r.packaging.width || r.shippedDims.length !== r.packaging.length;
   const selected = selection?.selectedId === r.packaging.id;
   return (
@@ -96,10 +102,14 @@ function OptionCard({ r, rank, selection }: { r: PackagingResult; rank: number; 
           <Tile label="DIM weight" value={lb(r.dimWeight)} tone={r.dimWeight > r.actualWeight ? "warn" : undefined} />
           <Tile label="Billed weight" value={lb(r.billedWeight)} tone="strong" />
         </div>
-        <div className="space-y-2 border-t border-gray-100 pt-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Shipping methods</p>
-          <MethodChips shipping={r.shipping} />
-        </div>
+        {rate ? (
+          <CarrierBlendRow s={rate.state} onResume={rate.onResume} cheapest={rate.cheapest} />
+        ) : (
+          <div className="space-y-2 border-t border-gray-100 pt-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Shipping methods</p>
+            <MethodChips shipping={r.shipping} />
+          </div>
+        )}
         {(r.fitQuality === "loose" || r.fitQuality === "large") && (
           <Alert variant="warning">Only {r.volumeUtilization}% of this packaging is used. A smaller option protects the product better and keeps the dimensional weight down.</Alert>
         )}
@@ -112,7 +122,7 @@ function OptionCard({ r, rank, selection }: { r: PackagingResult; rank: number; 
   );
 }
 
-function StandaloneCard({ s }: { s: StandaloneResult }) {
+function StandaloneCard({ s, rate }: { s: StandaloneResult; rate?: CardRate }) {
   return (
     <Card>
       <CardContent className="p-5 space-y-4">
@@ -140,19 +150,55 @@ function StandaloneCard({ s }: { s: StandaloneResult }) {
           <Tile label="Billed weight (each)" value={lb(s.unitBilledWeight)} tone="strong" />
           {s.quantity > 1 && <Tile label={`Billed (${s.quantity} cartons)`} value={lb(s.totalBilledWeight)} tone="strong" />}
         </div>
-        <div className="space-y-2 border-t border-gray-100 pt-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Shipping methods (each carton)</p>
-          <MethodChips shipping={s.shipping} />
-        </div>
+        {rate ? (
+          <CarrierBlendRow s={rate.state} onResume={rate.onResume} title="Carrier & blended rate (each carton)" />
+        ) : (
+          <div className="space-y-2 border-t border-gray-100 pt-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Shipping methods (each carton)</p>
+            <MethodChips shipping={s.shipping} />
+          </div>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-export function ShipmentResults({ a, onExport, exporting, selection, notice }: { a: ShipmentAnalysis; onExport: () => void; exporting: boolean; selection?: OptionSelection; notice?: React.ReactNode }) {
+/**
+ * `rates`: price each shown option with the Shipping Rates Generator. `catalog`: the products came from the
+ * Salsify list (a one-part shipment then blends at that part's own mix; sizes typed by hand don't).
+ */
+export function ShipmentResults({
+  a,
+  onExport,
+  exporting,
+  selection,
+  notice,
+  rates,
+}: {
+  a: ShipmentAnalysis;
+  onExport: () => void;
+  exporting: boolean;
+  selection?: OptionSelection;
+  notice?: React.ReactNode;
+  rates?: { catalog: boolean };
+}) {
   const [showAll, setShowAll] = useState(false);
   const needsBox = a.items.some((i) => !i.product.shipsOwn);
   const shown = showAll ? a.results : a.results.slice(0, 3);
+  // quoted in order: the shown options best fit first, then cartons that ship as they are
+  const parts = [...new Set(a.items.map((i) => i.product.partNumber))];
+  const onePart = rates?.catalog && parts.length === 1 ? parts[0] : null;
+  const optionReqs = rates ? shown.map((r) => rateRequest(r.packaging.name, onePart, { weight: r.actualWeight, ...r.shippedDims })) : [];
+  const cartonReqs = rates
+    ? a.standalone.map((st) => rateRequest(st.product.name, rates.catalog ? st.product.partNumber : null, { weight: st.product.weight, length: st.product.length, width: st.product.width, height: st.product.height }))
+    : [];
+  const q = useOptionRates([...optionReqs, ...cartonReqs]);
+  const cheapestKey = cheapestOption(
+    optionReqs.map((r) => r.key),
+    q.rates,
+  );
+  const cardRate = (key: string | undefined, isOption: boolean): CardRate | undefined =>
+    rates && key ? { state: q.state(key), onResume: q.resume, cheapest: isOption && key === cheapestKey } : undefined;
   return (
     <div className="space-y-6">
       <Card>
@@ -224,8 +270,8 @@ export function ShipmentResults({ a, onExport, exporting, selection, notice }: {
       {a.standalone.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-base font-semibold text-gray-900">Ships in own packaging</h2>
-          {a.standalone.map((s) => (
-            <StandaloneCard key={s.product.partNumber} s={s} />
+          {a.standalone.map((s, i) => (
+            <StandaloneCard key={s.product.partNumber} s={s} rate={cardRate(cartonReqs[i]?.key, false)} />
           ))}
         </div>
       )}
@@ -236,6 +282,25 @@ export function ShipmentResults({ a, onExport, exporting, selection, notice }: {
             {a.results.length ? `${a.results.length} packaging option${a.results.length === 1 ? "" : "s"} fit, best first` : "No packaging fits"}
           </h2>
           {notice}
+          {rates && a.results.length > 0 && (q.pending > 0 || q.stopped) && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+              {q.stopped ? (
+                <>
+                  Quoting stopped.{" "}
+                  <Button variant="outline" size="sm" onClick={q.resume}>
+                    Resume quoting
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Quoting each option with the Shipping Rates Generator, one at a time ({q.pending} to go).
+                  <Button variant="outline" size="sm" onClick={q.stop}>
+                    Stop quoting
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           {!a.results.length && (
             <Alert variant="warning">
               {a.ltlRequired
@@ -244,7 +309,7 @@ export function ShipmentResults({ a, onExport, exporting, selection, notice }: {
             </Alert>
           )}
           {shown.map((r) => (
-            <OptionCard key={r.packaging.id} r={r} rank={a.results.indexOf(r)} selection={selection} />
+            <OptionCard key={r.packaging.id} r={r} rank={a.results.indexOf(r)} selection={selection} rate={cardRate(optionReqs[shown.indexOf(r)]?.key, true)} />
           ))}
           {a.results.length > 3 && (
             <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>

@@ -94,6 +94,8 @@ What this means in practice:
 
 ## 6. Shipping methods
 
+> The Configurator's cards show the **Shipping Rates Generator's** carrier quotes and blended cost instead (see the Configurator guide). The shipping methods and rate cards below are what the **Report**, **Bulk**, the billed weight and the Excel exports use.
+
 For each active method (LTL methods aside):
 1. **DIM weight** at the method's own divisor, else the global one.
 2. **Does DIM apply?** Yes, unless the method has a **DIM threshold** and the package's volume is at or under it (USPS: 1,728 in³, one cubic foot).

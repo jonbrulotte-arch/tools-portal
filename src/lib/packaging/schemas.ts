@@ -135,3 +135,13 @@ export const packagingSettingsSchema = z
 
 /** Settings → test: read a few products from the list (with an optional part number to show). */
 export const listTestSchema = z.object({ settings: packagingSettingsSchema });
+
+/** Configurator: the carrier and blended rate for one packaging option (its shipped size and actual weight). */
+export const optionRatesSchema = z.object({
+  partNumber: z.string().max(100).nullable().default(null),
+  packaging: z.string().max(200).default(""),
+  weight: z.coerce.number().positive().max(150, "Over 150 lb: ship it LTL"),
+  length: z.coerce.number().positive().max(200),
+  width: z.coerce.number().positive().max(200),
+  height: z.coerce.number().positive().max(200),
+});

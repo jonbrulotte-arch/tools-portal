@@ -9,6 +9,7 @@ export const API_SOURCES = [
   "quote_run",
   "product_run",
   "product_quote",
+  "packaging_option",
   "settings_test",
   "estimate",
 ] as const;

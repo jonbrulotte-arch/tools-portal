@@ -246,6 +246,7 @@ export function apiReportCsv(r: ApiReport) {
     "Quote runs",
     "Products runs",
     "Product quotes",
+    "Packaging options",
     "Settings tests",
     "Estimated",
   ];
@@ -276,6 +277,7 @@ export function apiReportCsv(r: ApiReport) {
       a.bySource.quote_run,
       a.bySource.product_run,
       a.bySource.product_quote,
+      a.bySource.packaging_option,
       a.bySource.settings_test,
       a.bySource.estimate,
     ]

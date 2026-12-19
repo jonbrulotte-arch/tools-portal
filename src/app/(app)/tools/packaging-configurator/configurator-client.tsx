@@ -366,7 +366,7 @@ export function ConfiguratorClient({
         </CardContent>
       </Card>
 
-      {result && <ShipmentResults a={result.analysis} onExport={exportResult} exporting={exporting} selection={selection} notice={notice} />}
+      {result && <ShipmentResults a={result.analysis} onExport={exportResult} exporting={exporting} selection={selection} notice={notice} rates={{ catalog: result.mode === "parts" }} />}
       {!result && !error && (
         <p className="text-sm text-gray-500">
           Products, packaging and shipping methods are managed on their tabs. Packing many orders at once? Use <Link href="/tools/packaging-configurator/bulk" className="text-blue-600 hover:underline">Bulk</Link>.
