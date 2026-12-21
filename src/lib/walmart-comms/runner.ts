@@ -13,6 +13,7 @@ import {
   detectPerformanceRisk,
   detectReturns,
   detectShipDue,
+  detectCancelRequested,
   diffBuyBox,
   diffItems,
   pickItems,
@@ -23,6 +24,7 @@ import {
   weeklyScorecard,
   type MetricSummary,
   type NewEvent,
+  type Order,
   type ReturnStage,
 } from "@/lib/walmart-comms/detect";
 import { alertAfterCheck, decideWalmartAlerts, deliverPending, type AlertState } from "@/lib/walmart-comms/notify";
@@ -99,16 +101,21 @@ const iso = (d: Date) => d.toISOString();
 async function checkOrders(c: WalmartCreds, s: WalmartCommsSettings, since: Date | null, now: Date): Promise<NewEvent[]> {
   const tz = s.schedule.timezone;
   const events: NewEvent[] = [];
+  let changedRows: Order[] = [];
   if (since) {
     const changed = await walmartPaged(c, "/v3/orders", { lastModifiedStartDate: iso(new Date(since.getTime() - OVERLAP_MS)), limit: 200 }, pickOrders);
+    changedRows = changed.rows;
     events.push(...detectCancelled(changed.rows, now));
     events.push(...detectCreated(changed.rows.filter((o) => o.orderDate && o.orderDate.getTime() >= since.getTime() - OVERLAP_MS), tz));
   }
   const hours = s.thresholds.notAckHours;
-  const created = await walmartPaged(c, "/v3/orders", { status: "Created", createdStartDate: iso(new Date(now.getTime() - 10 * 86_400_000)), createdEndDate: iso(new Date(now.getTime() - hours * 3_600_000)), limit: 200 }, pickOrders);
+  // every open order is read (not only those old enough or due), so a customer's cancel request is seen on any of them
+  const created = await walmartPaged(c, "/v3/orders", { status: "Created", createdStartDate: iso(new Date(now.getTime() - 10 * 86_400_000)), limit: 200 }, pickOrders);
   events.push(...detectNotAcknowledged(created.rows, now, hours, tz));
-  const acked = await walmartPaged(c, "/v3/orders", { status: "Acknowledged", createdStartDate: iso(new Date(now.getTime() - 30 * 86_400_000)), toExpectedShipDate: iso(new Date(now.getTime() + 86_400_000)), limit: 200 }, pickOrders);
+  const acked = await walmartPaged(c, "/v3/orders", { status: "Acknowledged", createdStartDate: iso(new Date(now.getTime() - 30 * 86_400_000)), limit: 200 }, pickOrders);
   events.push(...detectShipDue(acked.rows, now, tz));
+  const open = new Map([...changedRows, ...created.rows, ...acked.rows].map((o) => [o.po, o]));
+  events.push(...detectCancelRequested([...open.values()], now, tz));
   return events;
 }
 

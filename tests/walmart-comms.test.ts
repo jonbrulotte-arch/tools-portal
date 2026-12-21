@@ -7,6 +7,7 @@ import {
   detectPerformanceRisk,
   detectReturns,
   detectShipDue,
+  detectCancelRequested,
   diffBuyBox,
   diffItems,
   pickItems,
@@ -77,6 +78,24 @@ describe("orders", () => {
     expect(due.map((e) => e.dedupeKey)).toEqual(["shipdue:1003:2026-12-09", "shipdue:1004:2026-12-09"]);
     expect(due[0].title).toBe("PO 1003 is past its ship-by date (Dec 7, 2026)");
     expect(due[1].title).toBe("PO 1004 must ship today");
+  });
+
+  it("reports open lines the customer asked to cancel (intentToCancel), once per line", () => {
+    const flagged = pickOrders(
+      ordersBody([
+        order("2001", 5, now.getTime(), [{ ...line(1, "E-1", "Acknowledged"), intentToCancel: "TRUE" }, { ...line(2, "E-2", "Acknowledged"), intentToCancel: "FALSE" }]),
+        order("2002", 5, now.getTime(), [{ ...line(1, "F-1", "Created"), intentToCancel: true }]),
+        order("2003", 5, now.getTime(), [{ ...line(1, "G-1", "Cancelled"), intentToCancel: "TRUE" }, { ...line(2, "G-2", "Shipped"), intentToCancel: "TRUE" }]),
+      ]),
+    ).rows;
+    expect(flagged[0].lines.map((l) => l.intentToCancel)).toEqual([true, false]);
+    const ev = detectCancelRequested(flagged, now, TZ);
+    expect(ev.map((e) => e.dedupeKey)).toEqual(["cancelreq:2001:1", "cancelreq:2002:1"]);
+    expect(ev[0]).toMatchObject({ type: "ORDER_CANCEL_REQUESTED", po: "2001", sku: "E-1", title: "PO 2001, line 1: customer asked to cancel (E-1)" });
+    expect(ev[0].details).toContainEqual({ label: "Status", value: "Acknowledged" });
+    const all = JSON.stringify(ev);
+    for (const v of Object.values(PII)) expect(all).not.toContain(v);
+    expect(detectCancelRequested(rows, now, TZ)).toEqual([]);
   });
 
   it("reads epoch seconds, epoch ms and ISO dates", () => {

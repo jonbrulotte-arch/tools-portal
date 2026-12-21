@@ -8,7 +8,7 @@ Walmart can't call our server (it's on the internal network), so the tool **asks
 
 | What | How often | Notification types |
 |---|---|---|
-| Orders | every check (15 minutes by default) | Order line cancelled, Order not acknowledged, Order due to ship, New order |
+| Orders | every check (15 minutes by default) | Cancellation requested, Order line cancelled, Order not acknowledged, Order due to ship, New order |
 | Returns | every check | Return started, Return delivered, Return completed |
 | Items | hourly | Item unpublished, no longer unpublished, out of stock, back in stock |
 | Seller performance | daily | Performance at risk, Weekly performance scorecard |
@@ -20,6 +20,7 @@ Each event is recorded **once**, so the same cancellation or return is never ema
 
 ## The notification types
 
+- **Cancellation requested**: a customer asked to cancel an order line that hasn't shipped. Walmart flags the line (*intentToCancel*) but leaves it open, so cancel it in Seller Center with the reason *Customer requested* before it ships. Every open order is checked, so the request is seen at the next check. Sent once per line.
 - **Order line cancelled**: an order line was cancelled, with Walmart's cancellation reason. Walmart doesn't say who cancelled (us, the customer or Walmart), only the reason.
 - **Order not acknowledged**: an order still isn't acknowledged a set number of hours after it was placed (12 by default). Walmart auto-cancels orders that aren't handled in time, and auto-cancellations hurt our metrics.
 - **Order due to ship**: an acknowledged order must ship today, or is past its ship-by date, and hasn't shipped. Sent once a day per order until it ships.

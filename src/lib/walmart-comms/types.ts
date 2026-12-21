@@ -21,6 +21,7 @@ export type WalmartEventTypeInfo = {
 const ALL: readonly Delivery[] = ["off", "immediate", "digest"];
 
 export const WALMART_EVENT_TYPES = [
+  { key: "ORDER_CANCEL_REQUESTED", source: "orders", group: "Orders", label: "Cancellation requested", description: "A customer asked to cancel an order line that hasn't shipped (Walmart flags it; the line stays open). Cancel it in Seller Center before it ships.", defaultDelivery: "immediate", deliveries: ALL },
   { key: "ORDER_CANCELLED", source: "orders", group: "Orders", label: "Order line cancelled", description: "An order line was cancelled (by Walmart, the customer or us), with Walmart's cancellation reason.", defaultDelivery: "immediate", deliveries: ALL },
   { key: "ORDER_NOT_ACKNOWLEDGED", source: "orders", group: "Orders", label: "Order not acknowledged", description: "An order is still not acknowledged after the set number of hours, so Walmart may auto-cancel it.", defaultDelivery: "immediate", deliveries: ALL },
   { key: "ORDER_SHIP_DUE", source: "orders", group: "Orders", label: "Order due to ship", description: "An acknowledged order must ship today, or is past its ship date, and hasn't shipped. Once a day per order.", defaultDelivery: "immediate", deliveries: ALL },

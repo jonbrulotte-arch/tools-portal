@@ -7,6 +7,7 @@ import type { WalmartEventType } from "@/lib/walmart-comms/types";
 const d = (label: string, value: string) => ({ label, value });
 
 const SAMPLES: Record<WalmartEventType, Omit<NewEvent, "type" | "dedupeKey" | "occurredAt">> = {
+  ORDER_CANCEL_REQUESTED: { title: "PO 1000000001, line 1: customer asked to cancel (SAMPLE-SKU-1)", po: "1000000001", sku: "SAMPLE-SKU-1", details: [d("Customer order", "200000000001"), d("Line", "1"), d("SKU", "SAMPLE-SKU-1"), d("Product", "Example product"), d("Quantity", "1"), d("Status", "Acknowledged"), d("Ship by", "Dec 9, 2026"), d("Action", "Cancel the line in Seller Center with reason Customer requested (CUSTOMER_REQUESTED_SELLER_TO_CANCEL) before it ships.")] },
   ORDER_CANCELLED: { title: "PO 1000000001, line 1 cancelled: SAMPLE-SKU-1", po: "1000000001", sku: "SAMPLE-SKU-1", details: [d("Customer order", "200000000001"), d("Line", "1"), d("SKU", "SAMPLE-SKU-1"), d("Product", "Example product"), d("Quantity cancelled", "1"), d("Reason", "CUSTOMER_REQUESTED_SELLER_TO_CANCEL")] },
   ORDER_NOT_ACKNOWLEDGED: { title: "PO 1000000002 not acknowledged after 14 hours", po: "1000000002", details: [d("Customer order", "200000000002"), d("Ordered", "Dec 8, 2026, 6:12 PM"), d("Ship by", "Dec 10, 2026"), d("Lines", "2 × SAMPLE-SKU-2 (Example product)")] },
   ORDER_SHIP_DUE: { title: "PO 1000000003 must ship today", po: "1000000003", details: [d("Customer order", "200000000003"), d("Ship by", "Dec 9, 2026"), d("Not shipped", "1 × SAMPLE-SKU-3 (Example product)")] },

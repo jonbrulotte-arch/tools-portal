@@ -10,7 +10,7 @@ import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
 
 type Status = { status: string; qty: string; reason: string; date: string | null };
-type Summary = { po: string; customerOrderId: string; orderDate: string | null; shipBy: string | null; lines: { line: string; sku: string; qty: string; statuses: Status[] }[] };
+type Summary = { po: string; customerOrderId: string; orderDate: string | null; shipBy: string | null; lines: { line: string; sku: string; qty: string; intentToCancel: boolean; statuses: Status[] }[] };
 type Found = { foundBy: "purchaseOrderId" | "customerOrderId"; orders: unknown[]; summary: Summary[] };
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -87,6 +87,7 @@ export function OrderLookup() {
                       <Th>Status qty</Th>
                       <Th>Reason</Th>
                       <Th>Status date</Th>
+                      <Th>Cancel requested</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -100,6 +101,7 @@ export function OrderLookup() {
                           <Td>{s.qty}</Td>
                           <Td className="font-mono text-xs">{s.reason}</Td>
                           <Td>{when(s.date)}</Td>
+                          <Td>{i === 0 && l.intentToCancel ? <span className="font-medium text-red-700">Yes</span> : ""}</Td>
                         </Tr>
                       )),
                     )}

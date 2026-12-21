@@ -32,7 +32,7 @@ export const localDate = (d: Date, timeZone: string) => d.toLocaleDateString("en
 
 // ─── Orders ───────────────────────────────────────────────────
 
-export type OrderLine = { line: string; sku: string; product: string; qty: string; statuses: { status: string; qty: string; reason: string; date: Date | null }[] };
+export type OrderLine = { line: string; sku: string; product: string; qty: string; /** Walmart's flag that the customer asked to cancel (the line stays open until we cancel it). */ intentToCancel: boolean; statuses: { status: string; qty: string; reason: string; date: Date | null }[] };
 export type Order = { po: string; customerOrderId: string; orderDate: Date | null; shipBy: Date | null; lines: OrderLine[] };
 
 /** GET /v3/orders → our order shape (list.elements.order[], next cursor list.meta.nextCursor). */
@@ -50,6 +50,7 @@ export function pickOrders(body: unknown): { rows: Order[]; next: string | null 
         sku: str(obj(l.item).sku),
         product: str(obj(l.item).productName),
         qty: str(obj(l.orderLineQuantity).amount),
+        intentToCancel: l.intentToCancel === true || str(l.intentToCancel).toUpperCase() === "TRUE",
         statuses: arr(obj(l.orderLineStatuses).orderLineStatus).map((st) => ({
           status: str(st.status),
           qty: str(obj(st.statusQuantity).amount),
@@ -81,6 +82,35 @@ export function detectCancelled(orders: Order[], now: Date): NewEvent[] {
           sku: l.sku,
           details: [...detail("Customer order", o.customerOrderId), ...detail("Line", l.line), ...detail("SKU", l.sku), ...detail("Product", l.product), ...detail("Quantity cancelled", s.qty || l.qty), { label: "Reason", value: s.reason || "Walmart gave no reason" }],
         });
+  return out;
+}
+
+/** Open lines the customer asked to cancel (Walmart's intentToCancel flag), once per line. */
+export function detectCancelRequested(orders: Order[], now: Date, timeZone: string): NewEvent[] {
+  const out: NewEvent[] = [];
+  for (const o of orders)
+    for (const l of o.lines) {
+      if (!l.intentToCancel || hasStatus(l, "Cancelled") || hasStatus(l, "Shipped") || hasStatus(l, "Delivered")) continue;
+      out.push({
+        type: "ORDER_CANCEL_REQUESTED",
+        dedupeKey: `cancelreq:${o.po}:${l.line}`,
+        occurredAt: now,
+        title: `PO ${o.po}, line ${l.line}: customer asked to cancel (${l.sku})`,
+        po: o.po,
+        customerOrderId: o.customerOrderId,
+        sku: l.sku,
+        details: [
+          ...detail("Customer order", o.customerOrderId),
+          ...detail("Line", l.line),
+          ...detail("SKU", l.sku),
+          ...detail("Product", l.product),
+          ...detail("Quantity", l.qty),
+          ...detail("Status", l.statuses.map((x) => x.status).join(", ")),
+          ...detail("Ship by", fmtDate(o.shipBy, timeZone)),
+          { label: "Action", value: "Cancel the line in Seller Center with reason Customer requested (CUSTOMER_REQUESTED_SELLER_TO_CANCEL) before it ships." },
+        ],
+      });
+    }
   return out;
 }
 
