@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableWrap, Th, Td, Tr } from "@/components/ui/table";
 import { apiFetch } from "@/lib/client-fetch";
+import { OrderLookup } from "@/components/walmart-comms/order-lookup";
 import { TIMEZONES, hourLabel } from "@/lib/timezone";
 import type { SavedHint } from "@/lib/saved-hint";
 import { WALMART_EVENT_TYPES, type Delivery, type WalmartEventType } from "@/lib/walmart-comms/types";
@@ -162,6 +163,7 @@ export function WalmartSettingsClient({ initial, userEmail, platformEmail }: { i
             <Plug className="h-4 w-4" /> {tests.api === "busy" ? "Connecting…" : "Save & test connection"}
           </Button>
           <TestResult r={tests.api} />
+          <OrderLookup />
         </CardContent>
       </Card>
 

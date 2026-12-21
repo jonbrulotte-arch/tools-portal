@@ -6,6 +6,8 @@ How to set up the Walmart MP Comms Manager. You need the tool's *manage tool set
 2. Create a key for **your own account** (not a solution provider), with **read** access to Orders, Returns, Items, Pricing and Insights. The tool only reads: it never acknowledges, cancels or changes anything on Walmart.
 3. In the tool's **Settings → Walmart API**, enter the **Client ID** and **Client Secret** and press **Save & test connection**. A working key shows how many orders came in during the last 7 days.
 
+**Look up an order** (under the keys) reads one order from Walmart, by purchase order or customer order number, and shows it exactly as the API returns it: each line's status, quantity, cancellation reason and date, then the full record with a **Copy** button. It's read-only. Customer names, addresses, phone numbers and emails are removed before it reaches the page. Use it to see what Walmart has filled in, for example after a customer asks to cancel. Walmart documents a customer's cancellation *request* only as a push notification, not in the orders the tool reads. So *Order line cancelled* is sent once the line is cancelled in Seller Center, not when the customer asks.
+
 The keys are encrypted, never shown again and never sent to the browser. Type new ones to replace them.
 
 ## 2. Email sender

@@ -60,3 +60,6 @@ export const walmartSampleSchema = z.object({ type: z.enum([...WALMART_EVENT_KEY
 
 // Filters shared by the Events tab and its CSV export.
 export type EventQuery = { type?: string; status?: string; q?: string; from?: string; to?: string; page?: string; event?: string };
+
+/** Settings → look up an order: a purchase order or customer order number. */
+export const orderLookupSchema = z.object({ id: z.string().trim().regex(/^\d{1,20}$/, "Enter the order number (digits only)") });
