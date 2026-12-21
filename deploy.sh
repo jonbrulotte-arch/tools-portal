@@ -182,6 +182,17 @@ acquire_lock() {
 }
 
 # ─── Checks ──────────────────────────────────────────────────────────────────
+# Building the image needs about 3 GB free.
+readonly MIN_BUILD_KB=3145728
+readonly FREE_SPACE_HINT="Free space with: docker builder prune -af && docker image prune -f (never prune volumes: the database is in one). ./deploy.sh status shows what Docker uses."
+free_kb() { df -Pk . | awk 'NR==2 {print $4}'; }
+# Docker's build cache grows with every build; drop what's older than a week (recent layers keep builds fast) and
+# untagged images. Never touches volumes, so the database is safe.
+prune_docker() {
+  docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
+}
+
 preflight() {
   step "Pre-flight checks"
   have docker || die "Docker is not installed. See https://docs.docker.com/engine/install/ (e.g. curl -fsSL https://get.docker.com | sudo sh)."
@@ -198,9 +209,14 @@ preflight() {
   have git || warn "git is not installed; 'update' will not be able to pull new code."
 
   local avail_kb
-  avail_kb=$(df -Pk . | awk 'NR==2 {print $4}')
-  if [[ -n $avail_kb && $avail_kb -lt 3145728 ]]; then
-    warn "Only $((avail_kb / 1024)) MB free on this disk; building the image needs about 3 GB."
+  avail_kb=$(free_kb)
+  if [[ -n $avail_kb && $avail_kb -lt $MIN_BUILD_KB ]]; then
+    info "Only $((avail_kb / 1024)) MB free; clearing Docker's old build cache and unused images"
+    prune_docker
+    avail_kb=$(free_kb)
+  fi
+  if [[ -n $avail_kb && $avail_kb -lt $MIN_BUILD_KB ]]; then
+    warn "Only $((avail_kb / 1024)) MB free on this disk; building the image needs about 3 GB. $FREE_SPACE_HINT"
   else
     ok "Disk space OK ($((avail_kb / 1024 / 1024)) GB free)"
   fi
@@ -320,6 +336,11 @@ create_env() {
 # ─── Docker operations ───────────────────────────────────────────────────────
 build_image() {
   step "Building the application image"
+  local avail_kb
+  avail_kb=$(free_kb)
+  if [[ -n $avail_kb && $avail_kb -lt $MIN_BUILD_KB ]]; then
+    die "Only $((avail_kb / 1024)) MB free; the build needs about 3 GB and would fail near the end. Stopped before building: the running version (if any) stays up. $FREE_SPACE_HINT"
+  fi
   export APP_VERSION
   APP_VERSION=$(app_version)
   info "Version: $APP_VERSION"
@@ -528,7 +549,7 @@ cmd_update() {
   if wait_healthy; then
     http_check
     record_success update
-    docker image prune -f >/dev/null 2>&1 || true
+    prune_docker
     ok "Update complete: now running $(app_version)"
     return 0
   fi
@@ -647,6 +668,7 @@ cmd_status() {
   tail -n 5 "$STATE_DIR/history" 2>/dev/null || info "(no history)"
   step "Disk"
   df -h . | sed 's/^/  /'
+  docker system df 2>/dev/null | sed 's/^/  /' || true
 }
 
 cmd_logs() {

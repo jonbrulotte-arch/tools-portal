@@ -46,6 +46,8 @@ git clone https://github.com/jonbrulotte-arch/tools-portal.git && cd tools-porta
 | `./deploy.sh logs [app\|db]`, `start`, `stop`, `restart` | Day-to-day operations. |
 | `./deploy.sh env-check` | Validates `.env`: secret strength, a URL-safe DB password and URL format. |
 
+Building needs about 3 GB free. Each successful update clears Docker build cache older than a week, and a build with less than 3 GB free first clears it, then stops before building if that isn't enough. To free more by hand: `docker builder prune -af && docker image prune -f`. Never prune Docker volumes: the database lives in one.
+
 Every run is logged to `.deploy/deploy.log`. The last 10 database dumps are kept (`--keep N` changes this). `./deploy.sh help` lists all options. The app exposes `GET /api/public/health` (database check plus running version), which Docker's healthcheck and the script use.
 
 ## Deploying manually (Docker, http://10.0.10.106:8016)
